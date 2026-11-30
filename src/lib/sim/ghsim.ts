@@ -44,6 +44,8 @@ interface GhState {
   prs: { n: number; title: string; by: string }[];
   seats: Seat[];
   audit: { action: string; actor: string; user?: string; at: string }[];
+  /** What the current interactive conversation has been about (simplified chat history). */
+  topic?: string;
 }
 
 const SEED_FILES: Record<string, string> = {
@@ -124,6 +126,45 @@ function plan(w: World, text: string, agent?: string): Plan {
   const head = notes.length ? `${notes.join('\n')}\n` : '';
   const usesJest = /jest/i.test(instr ?? '');
 
+  // Prompt craft (gh-prompting lab). A prompt with goal, context and format gets exactly that back.
+  if (/\bgoal\b/.test(t) && /\bcontext\b/.test(t) && /\bformat\b/.test(t)) {
+    return {
+      kind: 'structured-prompt',
+      say: `${head}1. cartTotal loops over the items and adds price × qty for each one.\n  2. It passes that subtotal and the discount code to applyDiscount in src/discount.js.\n  3. applyDiscount looks the code up in CODES and subtracts that percentage from the subtotal.`,
+      actions: [],
+    };
+  }
+  // Log-line requests: examples in the prompt (few-shot) decide the format; without them (zero-shot) Copilot picks a common one.
+  if (/\blog (line|entry|message)\b/.test(t) && !/backup|script/.test(t)) {
+    const examples = text.match(/\[(INFO|WARN|ERROR|DEBUG)\]/gi)?.length ?? 0;
+    if (examples) {
+      return {
+        kind: 'few-shot',
+        say: `${head}[ERROR] 2026-11-19 10:04 | payments | Payment failed for order 1004\n  (Same layout as your ${examples === 1 ? 'example (one-shot)' : `${examples} examples`}: [LEVEL], date and time, | module |, message.)`,
+        actions: [],
+      };
+    }
+    return {
+      kind: 'zero-shot',
+      say: `${head}2026-11-19T10:04:00Z ERROR Payment failed for order 1004\n  (No examples given, so this is a common format, not necessarily your team's. Paste two or three of your own log lines if the layout matters.)`,
+      actions: [],
+    };
+  }
+  // Follow-up questions only make sense with chat history (gh-prompting lab: ask, follow up, /clear, ask again).
+  if (/what happens|what about|and if|why is that/.test(t) && !/@|src\//.test(t)) {
+    if (s.session && s.topic === 'discount') {
+      return { kind: 'followup', say: `${head}(From earlier in this conversation: applyDiscount in src/discount.js.)\n  For an unknown code, CODES[code] is undefined, so the maths gives NaN and the cart total shows NaN. Defaulting the percentage to 0 would fix it.`, actions: [] };
+    }
+    return { kind: 'no-history', say: `${head}There's nothing earlier in this conversation, so I can't tell which code or function you mean. Add the file with @src/discount.js or name the function in your question.`, actions: [] };
+  }
+  if (/explain|what does|how does/.test(t) && /legacy|report/.test(t)) {
+    return { kind: 'explain-legacy', say: `${head}src/legacy/report.js takes rows like { name, total }, builds one "name,total" line per row with a for loop, and hands the CSV text to a Node-style callback cb(err, out). It uses var and module.exports, so it's CommonJS. Callers depend on the exact output: one line per row, each ending in a newline.`, actions: [] };
+  }
+  if (/explain|what does|how does/.test(t) && /discount/.test(t) && !/cart/.test(t)) {
+    if (s.session) s.topic = 'discount';
+    return { kind: 'explain', say: `${head}applyDiscount takes a total and a code, looks the code up in CODES (SAVE10 is 10%, HALF is 50%) and subtracts that percentage from the total.`, actions: [] };
+  }
+
   // Questions about issues and PRs go to the GitHub MCP server (checked before "bug"/"fix").
   if (/\bissues?\b|pull requests?|\bprs?\b/.test(t) && !/\bfix\b/.test(t)) {
     const gh = s.mcp.find((m) => m.builtin);
@@ -170,7 +211,7 @@ function plan(w: World, text: string, agent?: string): Plan {
   if (/moderni[sz]e|legacy|refactor/.test(t)) {
     return {
       kind: 'modernize', say: `${head}src/legacy/report.js uses var, a callback and string concatenation in a loop. I'll rewrite it as an ES module with const, map/join and a plain return value, and keep the same output so callers don't break.`,
-      actions: [{ tool: 'write', label: 'Edit src/legacy/report.js', run: () => { s.files['src/legacy/report.js'] = "// Modernized with Copilot: same CSV output as before\nexport function report(rows) {\n  return rows.map((r) => `${r.name},${r.total}`).join('\\n') + '\\n';\n}"; w.emit('gh.modernize', { file: 'src/legacy/report.js' }); return '✔ Edited src/legacy/report.js (7 → 4 lines)'; } }],
+      actions: [{ tool: 'write', label: 'Edit src/legacy/report.js', run: () => { s.files['src/legacy/report.js'] = "// Modernized with Copilot: same CSV output as before\nexport function report(rows) {\n  return rows.map((r) => `${r.name},${r.total}\\n`).join('');\n}"; w.emit('gh.modernize', { file: 'src/legacy/report.js' }); return ['✔ Edited src/legacy/report.js (7 → 4 lines)', '- var report = function (rows, cb) {', "-   var out = '';", "-   for (var i = 0; i < rows.length; i++) { out = out + rows[i].name + ',' + rows[i].total + '\\n'; }", '-   cb(null, out);', '- };', '- module.exports = report;', '+ export function report(rows) {', "+   return rows.map((r) => `${r.name},${r.total}\\n`).join('');", '+ }', 'Heads-up: callers that used report(rows, cb) or require() must change to report(rows) and import.'].join('\n'); } }],
     };
   }
   if (/sample data|seed|fake|mock data/.test(t)) {
@@ -180,7 +221,7 @@ function plan(w: World, text: string, agent?: string): Plan {
     };
   }
   if (/doc|readme|comment/.test(t)) {
-    return { kind: 'docs', say: `${head}I'll add JSDoc to cartTotal and applyDiscount describing the parameters and the return value.`, actions: [{ tool: 'write', label: 'Edit src/cart.js and src/discount.js', run: () => { s.files['src/cart.js'] = `/**\n * Sums price × qty for every item, then applies a discount code.\n * @param {{price:number, qty:number}[]} items\n * @param {string} [code]\n * @returns {number}\n */\n${s.files['src/cart.js']}`; w.emit('gh.docs', {}); return '✔ Added JSDoc to 2 functions'; } }] };
+    return { kind: 'docs', say: `${head}I'll add JSDoc to cartTotal and applyDiscount describing the parameters and the return value.`, actions: [{ tool: 'write', label: 'Edit src/cart.js and src/discount.js', run: () => { s.files['src/cart.js'] = s.files['src/cart.js'].replace('export function cartTotal', '/**\n * Sums price × qty for every item, then applies a discount code.\n * @param {{price:number, qty:number}[]} items Line items in the cart.\n * @param {string} [code] Optional discount code, for example SAVE10.\n * @returns {number} The total after the discount.\n */\nexport function cartTotal'); s.files['src/discount.js'] = s.files['src/discount.js'].replace('export function applyDiscount', '/**\n * Takes a percentage off the total for a known discount code.\n * @param {number} total The cart total before the discount.\n * @param {string} [code] A key of CODES, for example HALF.\n * @returns {number} The discounted total.\n */\nexport function applyDiscount'); w.emit('gh.docs', {}); return '✔ Added JSDoc to cartTotal (src/cart.js) and applyDiscount (src/discount.js). Run cat on both files to review them.'; } }] };
   }
   if (/explain|what does|how does/.test(t)) {
     return { kind: 'explain', say: `${head}cartTotal multiplies price by qty for each item, adds them up and passes the total to applyDiscount, which looks the code up in CODES and subtracts that percentage. Watch out: an unknown code makes CODES[code] undefined, so the result is NaN.`, actions: [] };
@@ -223,6 +264,7 @@ function startSession(w: World, first?: string, resume?: boolean): DevResult {
   const s = st(w);
   const open = (): DevResult => {
     s.session = true;
+    if (!resume) { s.topic = undefined; s.turns = 0; }
     if (!resume || !s.sessions.length) { s.sessionId = (s.sessions.at(-1)?.id ?? 0) + 1; s.sessions.push({ id: s.sessionId, title: first?.slice(0, 40) ?? 'New session', turns: 0 }); }
     w.emit('copilot.session', { resumed: Boolean(resume), id: s.sessionId });
     const hello = [`GitHub Copilot CLI · model: ${s.model} · ${s.loggedIn ? 'signed in as learner' : 'not signed in'}`, resume ? `↺ Resumed session #${s.sessionId} (${s.sessions.find((x) => x.id === s.sessionId)?.turns ?? 0} turns).` : '', s.loggedIn ? 'Type a request, a /command, @file to add a file, or !cmd to run a shell command. /exit leaves.' : 'You are not signed in. Type /login to continue.'].filter(Boolean).join('\n');
@@ -291,7 +333,7 @@ function slash(w: World, line: string): DevResult {
     case '/usage': w.emit('copilot.usage', {}); return ok(`This session: ${s.turns} requests · ~${s.tokens.toLocaleString()} tokens · model ${s.model}\nUsage counts toward your plan's allowance (example numbers).`, COPILOT_PROMPT);
     case '/context': w.emit('copilot.context', {}); return ok(`Context window: ~${Math.min(95, 8 + s.turns * 9)}% used\nFiles in context: ${s.context.join(', ') || '(none added with @)'}\nTip: /compact summarizes the history to free space; /clear starts fresh.`, COPILOT_PROMPT);
     case '/compact': s.tokens = Math.round(s.tokens * 0.3); w.emit('copilot.compact', {}); return ok('✔ Summarized the conversation. Context window: ~12% used.', COPILOT_PROMPT);
-    case '/clear': case '/new': case '/reset': s.context = []; s.turns = 0; s.approvals = []; w.emit('copilot.clear', {}); return ok('✔ New conversation. Earlier messages are no longer in context.', COPILOT_PROMPT);
+    case '/clear': case '/new': case '/reset': s.context = []; s.turns = 0; s.approvals = []; s.topic = undefined; w.emit('copilot.clear', {}); return ok('✔ New conversation. Earlier messages are no longer in context.', COPILOT_PROMPT);
     case '/init': {
       s.files['.github/copilot-instructions.md'] ??= '# Copilot instructions for contoso-shop\n- Node.js 22, ES modules.\n- Tests use the Node test runner (node --test), one behaviour per test.\n- Never log or commit secrets; read config from environment variables.';
       w.emit('gh.file', { path: '.github/copilot-instructions.md', by: 'init' });
