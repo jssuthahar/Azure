@@ -48,8 +48,12 @@ const related = entry.data.related.map((slug) => nav.find((t) => t.slug === slug
 const { Content, headings } = await render(entry);
 const questions = await getTopicQuestions(topicSlug!, exam.slug);
 // Labs for the Practice Lab tab: those the lesson text mentions first, then the topic's labs.
+// Topic slugs repeat across exams (GH-300 and AI-901 both have responsible-ai-principles),
+// so only this exam's own labs are offered: a GitHub lesson must never open an Azure portal lab.
 const tryItLabs = [...(entry.body ?? '').matchAll(/<TryIt labs="([^"]+)"/g)].flatMap((m) => m[1].split(',').map((x) => x.trim()));
-const labs = [...new Set([...tryItLabs, ...labsForTopic(topicSlug!).map((l) => l.id)])].map((id) => ALL_LABS.find((l) => l.id === id)).filter((l): l is NonNullable<typeof l> => Boolean(l));
+const labs = [...new Set([...tryItLabs, ...labsForTopic(topicSlug!).map((l) => l.id)])]
+  .map((id) => ALL_LABS.find((l) => l.id === id))
+  .filter((l): l is NonNullable<typeof l> => Boolean(l) && (l!.exam ?? 'az-900') === exam.slug);
 const d = entry.data;
 const hasSims = Boolean(exam.lessonSims[topicSlug!]);
 const examTips = d.revision.examTips ?? [];

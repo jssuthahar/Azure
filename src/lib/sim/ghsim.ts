@@ -78,6 +78,10 @@ function st(w: World): GhState {
   } satisfies GhState;
   return d.gh as GhState;
 }
+/** Read-only view of the repo and Copilot CLI state, for the VS Code window around the practice terminal. */
+export const devView = (w: World) => { const s = st(w); return { files: s.files as Readonly<Record<string, string>>, installed: s.installed, loggedIn: s.loggedIn, session: s.session, model: s.model }; };
+/** True for files the learner (or Copilot) added to the starter repo. */
+export const isNewDevFile = (path: string) => !(path in SEED_FILES);
 
 /* ------------------------------------------------------------------ */
 /* helpers                                                             */

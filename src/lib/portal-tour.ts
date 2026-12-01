@@ -285,8 +285,8 @@ function market(sc: Extract<Screen, { s: 'market' }>) {
 
 /* ---------------- VS Code (GH-300) ---------------- */
 const KW = /^(import|from|export|function|const|let|var|return|for|of|if|else|await|async|new|class|def|test|describe|expect|it)$/;
-/** One-pass highlighter: comments, then strings, then keywords (never re-scans its own markup). */
-const tok = (l: string) => {
+/** One-pass highlighter: comments, then strings, then keywords (never re-scans its own markup). Shared with the GH-300 practice lab. */
+export const tok = (l: string) => {
   const re = /(\/\/.*$|^\s*#.*$)|("[^"]*"|'[^']*'|`[^`]*`)|\b([A-Za-z_]+)\b|([^]?)/g;
   let out = '';
   for (const m of l.matchAll(re)) {
