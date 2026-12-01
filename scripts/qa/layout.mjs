@@ -25,7 +25,10 @@ for (const [name, w, h] of DEVICES) {
   const p = await ctx.newPage();
   watch(p, errs);
   for (const u of PAGES) {
-    await p.goto(BASE + u, { waitUntil: 'networkidle' });
+    // networkidle alone flakes on /az-900/3d-explorer/ (lazy WebGL iframe at iPad sizes never reports idle,
+    // with no request open): wait for load, then give the network up to 10s to settle before measuring.
+    await p.goto(BASE + u, { waitUntil: 'load' });
+    await p.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
     await p.waitForTimeout(200);
     const r = await p.evaluate(() => {
       const W = document.documentElement.clientWidth;
@@ -54,9 +57,18 @@ for (const w of [320, 360, 393]) {
   });
   const p = await ctx.newPage();
   const fb = [];
-  p.on('request', (q) => { if (/firebase|firestore|googleapis/i.test(q.url())) fb.push(q.url()); });
+  // Real Firebase traffic: calls to Google's Firebase/Firestore hosts, or any local chunk carrying the SDK
+  // (Vite names those index.esm.*.js, so match on content, not file name). A file merely *named*
+  // firebase*.js, like the shared config's project id + REST URL (~150 bytes), isn't Firebase.
+  const reads = [];
+  p.on('response', (r) => {
+    const u = r.url();
+    if (/googleapis\.com|firebaseio\.com|firebaseapp\.com|gstatic\.com\/firebasejs/i.test(u)) return fb.push(u);
+    if (u.startsWith(BASE) && /\.m?js(\?|$)/.test(u)) reads.push(r.text().then((t) => { if (t.includes('@firebase/')) fb.push(u); }, () => {}));
+  });
   await p.goto(BASE + '/az-900/cloud-concepts/iaas/', { waitUntil: 'networkidle' });
   await p.waitForTimeout(2500); // past the idle callbacks
+  await Promise.all(reads);
   // Signed-out learners don't load Firebase here (sign-in loads Auth; only the live site loads Firestore Lite for counts).
   if (fb.length) fail.push(`Firebase loaded for a signed-out visitor at ${w}px: ${fb[0]}`);
   const auth = await p.evaluate(() => ({ state: document.documentElement.dataset.auth, btn: !!document.querySelector('[data-account-signin]') }));
