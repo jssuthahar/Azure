@@ -7,7 +7,10 @@
  * dashboard) or want the full width; the exam menu stays.
  */
 import Base from './Base.astro';
-import LearnShell from '../components/LearnShell.astro';
+import LearnShell from '@msdevbuild/config/components/learn/LearnShell.astro';
+import LearnProgress from '../components/LearnProgress.astro';
+import { learnCourse } from '../lib/learn-course';
+import { examFromPath } from '../data/exams';
 import type { NavTopic } from '../lib/learn';
 
 type BaseProps = Omit<Parameters<typeof Base>[0], 'chrome'>;
@@ -24,14 +27,16 @@ type Props = BaseProps & {
 };
 const { nav, currentKey, prev, next, sections, shareText, shell = true, ...base } = Astro.props;
 const hasAside = Astro.slots.has('aside');
+const course = learnCourse(examFromPath(Astro.url.pathname), nav);
 ---
 <Base {...base} chrome="learn">
   {shell ? (
-  <LearnShell nav={nav} currentKey={currentKey} prev={prev} next={next} sections={sections} shareText={shareText}>
+  <LearnShell course={course} currentKey={currentKey} prev={prev} next={next} sections={sections} shareText={shareText}>
     <slot />
     {hasAside && <Fragment slot="aside"><slot name="aside" /></Fragment>}
   </LearnShell>
   ) : (
     <div class="px-4 py-6 sm:px-8 lg:py-8"><slot /></div>
   )}
+  <LearnProgress />
 </Base>

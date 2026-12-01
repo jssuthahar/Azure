@@ -10,6 +10,7 @@
  * reaches learners. Open a page with ?ads=debug to preview it as a grey dashed box.
  */
 import { SUPPORT } from '../../config';
+import { ADSENSE } from '@msdevbuild/config';
 
 export type UnitKey = 'inArticle' | 'multiplex' | 'leaderboard' | 'sidebar';
 
@@ -28,7 +29,7 @@ export const LIVE_HOST = 'azure.msdevbuild.com';
 
 export const MONETIZATION = {
   adsEnabled: true, // global kill switch
-  adClient: 'ca-pub-3425499927549926',
+  adClient: ADSENSE.client, // shared AdSense account (@msdevbuild/config)
   units: {
     inArticle: {
       // fluid in-article ad, between content blocks

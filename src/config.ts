@@ -1,4 +1,4 @@
-import { BRAND, SOCIAL as SHARED_SOCIAL } from '@msdevbuild/config';
+import { BRAND, SOCIAL as SHARED_SOCIAL, ANALYTICS as SHARED_ANALYTICS } from '@msdevbuild/config';
 
 export const SITE = {
   url: 'https://azure.msdevbuild.com',
@@ -28,7 +28,7 @@ export const SITE = {
  * analytics.google.com > Admin > Data streams. Empty = off. Loaded by AnalyticsHead.astro, live site only.
  */
 export const ANALYTICS = {
-  measurementId: 'G-WE1YPG1387',
+  measurementId: SHARED_ANALYTICS.azure, // shared list in @msdevbuild/config
 } as const;
 
 /** Buy Me a Coffee: the only way to support the site. Shown by <SupportCoffee /> (footer, About, certificate). Never mid-lesson. */

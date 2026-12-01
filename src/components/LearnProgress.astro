@@ -1,0 +1,38 @@
+---
+/**
+ * Paints Azure progress into the shared learning screens (sidebar, curriculum,
+ * learner card from @msdevbuild/config). Include once on any page that shows them;
+ * Astro bundles the script once however many times it is included.
+ */
+---
+<script>
+  import { paintLearn } from '@msdevbuild/config/learn';
+  import { load, levelFor, streak } from '../lib/progress';
+  import { loadCert } from '../lib/certificate';
+  const paint = () => {
+    const s = load();
+    let name = '';
+    try { name = loadCert()?.name ?? ''; } catch {}
+    let lastUrl: string | undefined;
+    try { lastUrl = JSON.parse(localStorage.getItem('msdb-last-lesson') || 'null')?.url; } catch {}
+    paintLearn({
+      done: (k) => Boolean(s.done[k]),
+      xp: s.xp,
+      streak: streak(s),
+      level: levelFor(s.xp),
+      name,
+      lastUrl,
+      stats: (keys) => {
+        const set = new Set(keys);
+        const best = s.mocks.reduce((b, m) => Math.max(b, m.percent), -1);
+        return {
+          quiz: String(Object.entries(s.quizzes).filter(([k, q]) => set.has(k) && q.score / q.total >= 0.75).length),
+          labs: String(Object.keys(s.labs).length),
+          mock: best >= 0 ? `${best}%` : 'Not yet',
+        };
+      },
+    });
+  };
+  paint();
+  window.addEventListener('progress-change', paint);
+</script>
