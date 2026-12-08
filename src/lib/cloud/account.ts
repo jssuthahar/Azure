@@ -10,7 +10,7 @@ import type { User, AuthProvider } from 'firebase/auth';
 import type { AuthProviderId } from '../../config';
 import type {} from '@msdevbuild/config/account'; // declares window.msdbAccount
 // One sign-in across MSDEVBUILD sites (shared with the blog): see msdevbuild-config src/sso.ts.
-import { ssoShare, ssoToken, ssoSignOut, ssoState, ssoSignedOutElsewhere } from '@msdevbuild/config/sso';
+import { ssoKeep, ssoToken, ssoSignOut, ssoState, ssoWatch } from '@msdevbuild/config/sso';
 
 /** Set while this site is signing someone in, so that sign-in is shared rather than undone. */
 let fresh = false;
@@ -52,8 +52,10 @@ async function watch() {
     // Only the first report on a page is the remembered user (see msdevbuild-config src/account.ts).
     const remembered = firstReport && !fresh;
     firstReport = false;
-    if (u && remembered && ssoSignedOutElsewhere()) {
-      // Remembered from before, but they signed out on the blog since.
+    if (u && !(await ssoKeep(u, !remembered))) {
+      // Remembered from before, but the shared sign-in has ended since (signed
+      // out on another MSDEVBUILD site) or now belongs to someone else.
+      // A new sign-in here is shared instead (ssoKeep).
       const { signOut: out } = await import('firebase/auth');
       await out(a);
       return;
@@ -67,7 +69,6 @@ async function watch() {
       }
     }
     if (u) {
-      if (ssoState() !== 'in') void u.getIdToken().then(ssoShare).catch(() => {});
       const h = { uid: u.uid, name: u.displayName || 'Learner', email: u.email || '', photo: u.photoURL || '' };
       setHint(h);
       render(h);
@@ -121,6 +122,11 @@ export async function signIn(id: AuthProviderId = 'google') {
 /** Signs out here and on every MSDEVBUILD site. */
 export async function signOut() {
   await ssoSignOut();
+  await signOutHere();
+}
+
+/** Signs out on this site only. */
+async function signOutHere() {
   const [{ signOut: out }, { auth }, { stopSync }] = await Promise.all([import('firebase/auth'), import('./firebase'), import('./sync')]);
   stopSync();
   await out(await auth());
@@ -151,6 +157,8 @@ export function initAccount() {
     const go = () => void watch();
     'requestIdleCallback' in window ? requestIdleCallback(go, { timeout: 3000 }) : setTimeout(go, 1);
   }
+  // Signed out on another MSDEVBUILD site while this tab sat open: follow on focus.
+  ssoWatch(() => { if (hint()) void signOutHere(); });
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     // [data-account-signin] opens the sign-in dialog (SignInDialog.astro); this handles sign-out.
