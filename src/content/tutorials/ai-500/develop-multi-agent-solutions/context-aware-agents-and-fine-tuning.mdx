@@ -1,0 +1,177 @@
+---
+title: "Context-Aware Agents and a Fine-Tuning Strategy"
+seoTitle: "Context-Aware Agents and Fine-Tuning Strategy | AI-500"
+description: "Make agents adapt to signals such as channel, tier and history, and decide when and how to fine-tune with curated data and a retrain trigger. AI-500 2.1.2 and 2.1.3."
+answer: "A **context-aware** agent changes what it does based on signals such as **channel, customer tier and history**. **Fine-tuning** changes the model itself, so try a better prompt, examples and retrieval first. Tune only for a style or format you can't hold otherwise, with a few hundred **curated** examples, and retrain when **evaluations** drop, not on a calendar."
+updated: 2026-12-09
+readingMinutes: 11
+keyTerms:
+  - term: "Context signal"
+    definition: "A fact about the request, such as channel, tier, locale or history, that changes how the agent behaves."
+  - term: "Context-aware behaviour"
+    definition: "Different actions or styles chosen from signals, not just different wording."
+  - term: "Fine-tuning"
+    definition: "Training a model further on your examples so its behaviour changes."
+  - term: "Supervised fine-tuning"
+    definition: "Fine-tuning on pairs of input and ideal output."
+  - term: "Validation set"
+    definition: "Examples held back from training to check the tuned model generalises."
+  - term: "Retrain trigger"
+    definition: "The condition, such as an evaluation score drop, that starts a new tuning run."
+interview:
+  - level: beginner
+    q: "What does context-aware mean for an agent?"
+    a: "The agent looks at signals, such as the channel, the customer's tier and what happened before, and changes what it does. On a voice call it gives one short sentence. For a gold customer with repeated delays it offers a callback."
+    followUps: []
+  - level: intermediate
+    q: "When is fine-tuning the right choice?"
+    a: "When I need a consistent style or format at high volume, a better prompt, examples and retrieval haven't held it, and I have good examples. It isn't a way to add facts that change."
+    followUps: []
+  - level: experienced
+    q: "How do you decide how often to retrain?"
+    a: "From evidence, not a calendar. I run a fixed evaluation on a schedule and retrain when scores drop below a threshold, or when the product, policy or base model changes. Fine-tuned models also have a lifecycle, so I plan for the base model being retired."
+    followUps: []
+  - level: scenario
+    q: "A team wants to fine-tune on 20 support chats pulled from logs. What do you say?"
+    a: "Not yet. Try a clearer prompt, a few examples and retrieval first. If tuning is still needed, collect a few hundred reviewed examples, hold some back for validation, and define what score means success."
+    followUps: []
+revision:
+  keyPoints:
+    - "Context signals change behaviour: channel, tier, locale and history."
+    - "Cheaper levers come first: prompt, examples, then retrieval."
+    - "Fine-tune for style, format or a narrow task at volume, not for fresh facts."
+    - "Data quality beats quantity: curated, reviewed, with a validation set."
+    - "Retrain on evaluation drops or changes, not on a fixed date."
+  mistakes:
+    - "Fine-tuning to teach facts that change weekly."
+    - "Training on raw logs with no review."
+    - "Retraining on a fixed calendar with no evaluation behind it."
+  examTips:
+    - "\"Adapt to the customer's tier and channel\" is **context-aware behaviour**, handled with signals and rules."
+    - "\"Consistent brand tone at high volume that prompts can't hold\" is a fine-tuning case."
+    - "\"Answers must reflect this week's policy\" is retrieval, not fine-tuning."
+  quick:
+    - q: "What is a context signal?"
+      a: "A fact such as channel, tier or history that changes behaviour."
+    - q: "What comes before fine-tuning?"
+      a: "A better prompt, examples and retrieval."
+    - q: "Does fine-tuning add fresh facts reliably?"
+      a: "No, use retrieval for that."
+    - q: "What should training data be?"
+      a: "Curated and reviewed, with a validation set held back."
+    - q: "What should start a retrain?"
+      a: "An evaluation drop or a real change, not a calendar date."
+references:
+  - title: "Customize a model with fine-tuning"
+    url: https://learn.microsoft.com/azure/ai-foundry/openai/how-to/fine-tuning
+  - title: "Prompt engineering techniques"
+    url: https://learn.microsoft.com/azure/ai-foundry/openai/concepts/prompt-engineering
+  - title: "What is Foundry Agent Service?"
+    url: https://learn.microsoft.com/azure/ai-foundry/agents/overview
+related:
+  - advanced-prompt-engineering-for-agents
+  - multi-agent-rag-architecture
+  - multi-agent-memory-strategies
+---
+
+## Start with a question
+
+<Story question="Same question, same agent: why should two customers get different answers?">
+
+A gold customer asks about a parcel that is late for the third time. A first-time buyer asks the same thing on a voice call. If both get the same paragraph with a tracking link, one of them is going to be annoyed.
+
+A **context-aware** agent reads the situation first. And when the team notices the replies still sound off-brand, someone says, "Let's fine-tune!" That's a big step, and it's usually not the first one.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A good shopkeeper looks at who walks in. A regular who has waited three weeks gets an apology and a free gift. A stranger on the phone gets one quick sentence. Same shop, different handling, because the shopkeeper noticed **signals**.
+
+Fine-tuning is like sending the shopkeeper to a long training course so they always speak in the shop's style. It's useful, but it takes time and money, so first try writing the style on a card (the prompt), showing a few samples, and letting them look things up.
+
+</Eli10>
+
+## The technical explanation
+
+### Context-aware behaviour
+
+Pass **signals** with every call and give the agent rules for them. Signals come from your systems, not from the model's guess.
+
+| Signal | Where it comes from | Behaviour it can change |
+| --- | --- | --- |
+| **Channel** | The app (chat, voice, email) | Length, links, formatting |
+| **Customer tier** | CRM | Escalation speed, offers |
+| **History** | Case summary, long-term memory | Skip questions already answered |
+| **Locale and time** | Request metadata | Language, units, business hours |
+| **Risk** | Policy checks | Whether to ask for approval |
+
+Two ways to apply them: put the signals in the prompt (dynamic context injection) and write rules for them, or let **code** decide the branch and call a differently configured agent. If a branch must be exact, such as "gold customers after two delays get a callback", put it in code.
+
+In a team, decide **who** is allowed to read each signal. A billing agent may need the tier, and a writer agent probably doesn't.
+
+### A strategy for fine-tuning
+
+Climb the ladder one rung at a time:
+
+1. **Prompt**: clearer role, rules, format.
+2. **Examples**: a few shots in the prompt.
+3. **Retrieval**: put current facts in the context.
+4. **Fine-tune**: change the model's behaviour.
+
+Fine-tuning pays off for a **consistent style or format at volume**, a narrow task a small model can learn, or a long prompt you want to shorten. It is poor at adding facts, because facts change and a tuned model needs retraining to learn them.
+
+### The data
+
+- **Quality over quantity.** A few hundred reviewed examples usually beat thousands of raw logs.
+- **Same format as production.** For chat models, training files use chat messages in JSONL.
+- **Cover the edge cases**, including refusals and hand-offs.
+- **Hold out a validation set** so you can tell learning from memorising.
+- **Remove personal data** you don't need, and check the licence and consent of the source.
+
+```json
+{"messages": [{"role": "system", "content": "You are Contoso support. Friendly, plain English, under 60 words."}, {"role": "user", "content": "Where is order 1042?"}, {"role": "assistant", "content": "Order 1042 left our Chennai warehouse yesterday and should reach you on Friday."}]}
+```
+
+### Frequency
+
+Don't pick a calendar date. Run a fixed **evaluation** on a schedule, and retrain when:
+
+- the score drops under a threshold you set up front,
+- the product, policy or tone guide changes, or
+- the base model is updated or scheduled for retirement.
+
+Compare each tuned model with the prompt-only baseline on the same evaluation, and keep the data and settings so you can reproduce the run. A tuned deployment has a hosting cost, so check that the gain pays for it.
+
+<TryIt labs="mas-build-prompts-tuning" text="Change channel and tier signals, then ask the planner whether 20 and 300 examples justify fine-tuning." />
+
+<Callout type="exam">
+Separate the two ideas. "Behave differently by channel, tier or history" is **context-aware** behaviour. "Facts must be current" is **retrieval**. "Consistent style or format at high volume after prompts and examples failed" is the **fine-tuning** case, with **curated data**, a **validation set** and a **retrain trigger** from evaluations.
+</Callout>
+
+<DeepDive title="Why not tune on raw chat logs?">
+
+Logs contain the agent's old mistakes, inconsistent tone and personal data. Tuning on them teaches the mistakes. Have people pick or rewrite good replies, remove personal data, and keep a separate set for validation.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fabrikam Telecom (fictional)"
+  industry="Telecommunications"
+  problem="Support replies were polite but inconsistent in tone across 40,000 chats a month, and the large model was costly."
+  service="Signals (channel, tier, delay count) passed into the prompt first. When prompts and retrieval still couldn't hold the brand tone, a small model was fine-tuned on 350 reviewed replies with 50 held back, and evaluated monthly."
+  why="Signals fixed the behaviour, and tuning fixed the style on a cheaper model, while policy facts stayed in retrieval so they never needed retraining."
+  outcome="Tone scores rose from 3.4 to 4.5 out of 5, the cost per chat fell, and a retrain was triggered only once, when a new plan changed the wording."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Behaviour depends on tier, channel, locale or history.", "A style or format must stay consistent across thousands of calls.", "A small tuned model could replace a larger prompted one."]}
+  avoid={["You haven't tried a better prompt, examples and retrieval.", "The goal is to teach changing facts. Use retrieval.", "You have only a few dozen unreviewed examples."]}
+  alternatives={["<strong>Prompt and examples</strong> for most format problems.", "<strong>RAG</strong> for current facts.", "<strong>Routing</strong> to a different model or agent by signal."]}
+/>

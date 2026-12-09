@@ -9,5 +9,6 @@ import { TOURS_DEV as DEV } from './ai-200/portal-tours';
 import { TOURS_GH as GH } from './gh-300/portal-tours';
 import { TOURS_ADMIN as ADM } from './az-104/portal-tours';
 import { TOURS_AGENT as AGT } from './ai-103/portal-tours';
+import { TOURS_MULTI as MAS } from './ai-500/portal-tours';
 
-export const TOURS = { ...AZ, ...AI, ...DEV, ...GH, ...ADM, ...AGT };
+export const TOURS = { ...AZ, ...AI, ...DEV, ...GH, ...ADM, ...AGT, ...MAS };

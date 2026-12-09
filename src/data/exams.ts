@@ -81,6 +81,17 @@ import { EXAM_ITEMS as ai103Items } from './ai-103/exam-items';
 import { PROBLEM_SOLUTION as ai103Problems } from './ai-103/problem-solution';
 import { SERVICES as ai103Services } from './ai-103/services';
 import { SORT_SETS as ai103Sort, RIDDLES as ai103Riddles } from './ai-103/games';
+import * as ai500 from './ai-500/syllabus';
+import { COURSE as ai500Course } from './ai-500/course';
+import { SIMS3D_MULTI as ai500Sims3d } from './ai-500/sims3d';
+import { TOURS_MULTI as ai500Tours } from './ai-500/portal-tours';
+import { EMBED_LESSON_3D as ai500Embed3d } from './ai-500/embeds';
+import { LESSON_SIMS as ai500Sims } from './ai-500/lesson-sims';
+import { COMPARISONS as ai500Compare } from './ai-500/compare';
+import { EXAM_ITEMS as ai500Items } from './ai-500/exam-items';
+import { PROBLEM_SOLUTION as ai500Problems } from './ai-500/problem-solution';
+import { SERVICES as ai500Services } from './ai-500/services';
+import { SORT_SETS as ai500Sort, RIDDLES as ai500Riddles } from './ai-500/games';
 
 
 export interface Exam {
@@ -281,6 +292,32 @@ const EXAMS: Record<string, Exam> = {
     lesson3d: ai103Embed3d,
     tours: ai103Tours,
     services: ai103Services,
+  },
+  'ai-500': {
+    slug: 'ai-500',
+    code: 'AI-500',
+    name: info('ai-500').name,
+    info: info('ai-500'),
+    accent: '#b4009e',
+    modules: ai500.MODULES,
+    skillsMeasuredAsOf: ai500.SKILLS_MEASURED_AS_OF,
+    syllabusVerifiedOn: ai500.SYLLABUS_VERIFIED_ON,
+    studyGuideUrl: ai500.STUDY_GUIDE_URL,
+    courseUrl: 'https://learn.microsoft.com/en-us/training/courses/ai-500t00',
+    facts: ai500.EXAM_FACTS,
+    lessonSims: ai500Sims,
+    comparisons: ai500Compare,
+    whatIfs: [],
+    examItems: ai500Items,
+    visuals: {},
+    problems: ai500Problems,
+    games: { sortSets: ai500Sort, riddles: ai500Riddles },
+    activities: {},
+    course: ai500Course,
+    sims3d: ai500Sims3d,
+    lesson3d: ai500Embed3d,
+    tours: ai500Tours,
+    services: ai500Services,
   },
   'gh-300': {
     slug: 'gh-300',

@@ -1,0 +1,190 @@
+---
+title: 'Decompose Goals into Workflows, Agents and Tools'
+seoTitle: 'Decompose Goals into Agents and Workflows | AI-500'
+description: 'Turn a business goal into a workflow, narrow agents and a few tools each, with control loops, subagents and human-in-the-loop steps, the way AI-500 expects.'
+answer: >-
+  **Decompose a goal** by writing the steps first, then giving each step to an **agent** with one job and a few **tools**. A **workflow** (or orchestrator) owns the order, the **control loops** with a maximum number of rounds, and the **human-in-the-loop** steps. Use **subagents** for independent subtasks that can run in parallel. Start with one agent and split only when instructions or tools begin to collide.
+updated: 2026-12-09
+readingMinutes: 11
+keyTerms:
+  - term: Decomposition
+    definition: >-
+      Breaking a goal into steps that map to workflows, agents and tools.
+  - term: Workflow
+    definition: >-
+      The structure that decides the order of steps, loops, branches and approvals.
+  - term: Subagent
+    definition: >-
+      An agent that an orchestrator calls to handle one part of a larger task, often in parallel with others.
+  - term: Control loop
+    definition: >-
+      A step that repeats until a condition is met, with a maximum number of rounds so it always ends.
+  - term: Human-in-the-loop
+    definition: >-
+      A step where a person reviews, approves or overrides before the workflow continues.
+interview:
+  - level: beginner
+    q: 'Why not give one agent every tool?'
+    a: >-
+      The more tools and instructions one agent has, the more often it picks the wrong tool, and the harder it is to test. Narrow agents with two or three tools are easier to reason about.
+    followUps: []
+  - level: intermediate
+    q: 'Where do loops and approvals belong?'
+    a: >-
+      In the workflow, not in the prompt. The workflow can cap a loop at three rounds and pause for a person before money moves. A prompt can only ask the model to behave.
+    followUps: []
+  - level: experienced
+    q: 'How do you decide between a fixed workflow and an orchestrator agent?'
+    a: >-
+      If I can write the steps down in advance, I use a workflow, because it's predictable and cheaper. If the steps depend on what the agents discover, I let an orchestrator decide, and I limit rounds and log every turn.
+    followUps: []
+  - level: scenario
+    q: 'A claims goal has intake, a fraud check and a damage estimate. How do you split it?'
+    a: >-
+      Intake first. Then fraud check and estimate are independent, so they can run as parallel subagents. A person approves any payout over the limit, and a payout agent runs only after that approval.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Decompose by steps first, then assign one narrow agent per step.'
+    - 'The workflow owns order, loops and human approvals.'
+    - 'Cap every control loop with a maximum number of rounds.'
+    - 'Independent subtasks can run as parallel subagents.'
+    - 'Start with one agent and split when tools or instructions collide.'
+  mistakes:
+    - 'One agent with a long prompt and many tools.'
+    - 'A loop with no round limit.'
+    - 'Putting an approval only in the prompt instead of the workflow.'
+  examTips:
+    - '"Steps known in advance, approvals required" points to a **workflow**.'
+    - '"Independent tasks, save time" points to **parallel subagents**.'
+    - '"Agent retries until good enough" needs a **maximum number of rounds**.'
+  quick:
+    - q: 'What owns the order of steps?'
+      a: 'The workflow or orchestrator.'
+    - q: 'How do you stop a control loop from running forever?'
+      a: 'Set a maximum number of rounds.'
+    - q: 'When can subagents run in parallel?'
+      a: 'When their tasks are independent.'
+    - q: 'Where should a payment approval live?'
+      a: 'In the workflow, as a human-in-the-loop step.'
+    - q: 'How many agents should you start with?'
+      a: 'One, then split when needed.'
+references:
+  - title: 'AI agent orchestration patterns'
+    url: https://learn.microsoft.com/azure/architecture/ai-ml/guide/ai-agent-design-patterns
+  - title: 'Microsoft Agent Framework workflows'
+    url: https://learn.microsoft.com/agent-framework/user-guide/workflows/orchestrations/overview
+  - title: 'What is Foundry Agent Service?'
+    url: https://learn.microsoft.com/azure/ai-foundry/agents/overview
+related:
+  - agent-personas-scopes-and-autonomy
+  - tool-permissions-and-agent-protocols
+  - human-ai-experience-and-responsible-design
+---
+
+## Start with a question
+
+<Story question="How does a busy insurance office settle a car claim?">
+
+Nobody at the office does the whole thing. A clerk takes the details, an assessor looks at the damage, someone checks for fraud, and a manager signs off on big payouts. The office has a **process** that says who does what, in which order, and when a person must say yes.
+
+Designing a multi-agent system starts the same way. You write the **goal**, break it into **steps**, give each step to an **agent** with a narrow job, and use a **workflow** to hold the order together.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine planning a school fair. You don't ask one kid to do everything.
+
+One kid makes posters. One counts the money. Two kids set up tables at the same time because they don't need each other. And the teacher says "yes" before anyone spends the money.
+
+The plan on the whiteboard, who goes first and when the teacher checks, is the **workflow**. Each kid is an **agent**.
+
+</Eli10>
+
+## The technical explanation
+
+### From goal to design in four moves
+
+1. **Write the goal** as an outcome: "settle a motor claim correctly and within policy".
+2. **List the steps** a good human team would follow. Mark which steps depend on each other and which don't.
+3. **Give each step to an agent** with one job, a few tools and its own instructions. Merge steps that always travel together.
+4. **Put the control in a workflow**: the order, the loops, the branches and the approvals.
+
+| Design piece | Question it answers | Example |
+| --- | --- | --- |
+| **Workflow** | In what order, and when does a person step in? | Intake, check, estimate, approve, pay |
+| **Agent** | Who does this step? | `adjuster-agent` estimates repairs |
+| **Subagent** | Which parts can run side by side? | Fraud check and damage estimate in parallel |
+| **Tool** | What can the agent actually do? | `get_claim`, `estimate_repair` |
+| **Control loop** | When may it try again? | Ask for more photos, at most 3 rounds |
+| **Human-in-the-loop** | Who must say yes? | A person approves payouts over ₹20,000 |
+
+### Workflows, orchestrators and subagents
+
+A **workflow** fixes the structure in advance. It's predictable, cheap to run and easy to test. An **orchestrator agent** lets a model decide the next step. It copes with open-ended work, but it costs more model calls and is harder to predict. In **Microsoft Agent Framework** you can build either, and a **subagent** is simply an agent that the workflow or orchestrator calls for one part of the work.
+
+```text
+claim-settlement workflow
+  start: claim received
+  step 1: intake-agent            -> structured claim facts
+  step 2 (parallel):
+            fraud-agent           -> risk score
+            adjuster-agent        -> repair estimate (loop: ask for evidence, max 3 rounds)
+  step 3: if payout > ₹20,000 -> human approval
+  step 4: payout-agent            -> issue payment (approval already recorded)
+  end:    reply to the customer
+```
+
+### Rules that keep the design honest
+
+- **Every loop has an exit.** A maximum number of rounds plus a clear success condition.
+- **Approvals live in the workflow**, next to the step they protect, and the approval id travels with the run.
+- **Pass structured results** between agents (fields, not paragraphs), so the next agent doesn't re-parse prose.
+- **One agent, one reason to change.** If two different people would edit the same prompt for different reasons, split it.
+- **Don't split for fashion.** Each agent adds model calls, latency and something to test. A single agent with three tools is a fine design.
+
+<TryIt labs="mas-arch-design-review" text="Run a design checker on a claims team draft and see what it says about the workflow, the tools and the autonomy." />
+
+<Callout type="exam">
+Read for who decides the next step. "Steps known in advance, with approvals and loop limits" is a **workflow**. "Open-ended work where the plan depends on what is found" suits an **orchestrator**. "Independent checks to save time" means **parallel subagents**. Any "retry until good" needs a **maximum number of rounds**.
+</Callout>
+
+<DeepDive title="Why one big agent fails slowly">
+
+A single agent with eleven tools has to pick among eleven schemas on every turn, and its prompt grows each time someone adds a rule. Nothing fails loudly. It just picks the wrong tool a little more often, and the reason is buried in a long prompt. Splitting turns one hard-to-test agent into several small ones with their own tests, and it gives you places to put limits: a tool list per agent, a loop cap in the workflow and an approval before the risky step.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Northwind Insurance (fictional)"
+  industry="Insurance"
+  problem="One claims agent had eleven tools, including payments. It sometimes picked a delete tool when it wanted a lookup, and a retry loop once ran for twenty minutes."
+  service="A claim-settlement workflow in Microsoft Agent Framework: intake, then a fraud agent and an adjuster agent in parallel, a loop limit of three rounds, and a human approval before the payout agent."
+  why="Each agent has two or three tools and short instructions, and the workflow owns the loop cap and the approval, so neither depends on the model behaving."
+  outcome="Wrong-tool errors dropped sharply in testing, no loop ran past three rounds, and every payout over the limit carried a recorded approval."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Different steps need different tools, rules or models.',
+    'You need loop limits and approvals you can enforce in code.',
+    'Independent checks can run in parallel to save time.',
+  ]}
+  avoid={[
+    'One agent with a few tools already does the job.',
+    'The task is a fixed script with no judgement. Plain code is simpler.',
+    'You can\'t afford the extra latency and tokens of several model calls.',
+  ]}
+  alternatives={[
+    '<strong>A single agent</strong> with a small tool set.',
+    '<strong>A workflow of fixed steps</strong> with an agent in only the steps that need judgement.',
+    '<strong>An orchestrator agent</strong> when the plan can\'t be written in advance.',
+  ]}
+/>

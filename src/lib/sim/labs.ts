@@ -8,6 +8,7 @@ import { AI_LABS } from './labs-ai';
 import { DEV_LABS } from './labs-dev';
 import { ADMIN_LABS } from './labs-admin';
 import { AGENT_LABS } from './labs-agent';
+import { MULTI_LABS } from './labs-multi';
 import { CHALLENGES } from './labs-challenge';
 import { GH_LABS, GH_SANDBOX } from './labs-gh';
 
@@ -534,6 +535,7 @@ export const LABS: Lab[] = [
   ...DEV_LABS,
   ...ADMIN_LABS,
   ...AGENT_LABS,
+  ...MULTI_LABS,
   ...CHALLENGES,
   ...GH_LABS,
 ];

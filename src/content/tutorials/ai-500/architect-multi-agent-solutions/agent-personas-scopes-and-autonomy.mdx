@@ -1,0 +1,184 @@
+---
+title: 'Agent Personas, Scopes, Boundaries and Autonomy Levels'
+seoTitle: 'Agent Personas, Scope and Autonomy Levels | AI-500'
+description: 'Write each agent a persona, scope, boundaries and autonomy level, set behavioral guidelines, and enforce them with tool settings instead of hope.'
+answer: >-
+  Give every agent a **persona** (who it is and how it talks), a **scope** (what it handles), **boundaries** (what it must not do) and an **autonomy level** (what it may do without asking). Write them as **behavioral guidelines** in the instructions, then enforce the important ones with **tool settings**: attach only the tools it needs, and require approval for risky writes.
+updated: 2026-12-09
+readingMinutes: 10
+keyTerms:
+  - term: Persona
+    definition: >-
+      The role, voice and attitude an agent has, such as a calm claims adjuster who uses plain words.
+  - term: Scope
+    definition: >-
+      The set of tasks an agent is responsible for, and nothing beyond.
+  - term: Boundary
+    definition: >-
+      An explicit statement of what an agent must never do, such as give legal advice.
+  - term: Autonomy level
+    definition: >-
+      How much an agent may do without a person: act alone, propose and wait, or only suggest.
+  - term: Behavioral guidelines
+    definition: >-
+      Written rules for tone, honesty, refusals and escalation, kept in the instructions and tested.
+interview:
+  - level: beginner
+    q: 'What is the difference between scope and boundary?'
+    a: >-
+      Scope is what the agent is for, for example estimating repair costs. A boundary is a hard stop inside or next to that scope, for example never promising a payout.
+    followUps: []
+  - level: intermediate
+    q: 'How do you set an autonomy level?'
+    a: >-
+      By risk. Reads that can't hurt anyone run on their own. Writes that move money or change records propose and wait for approval. Anything outside the agent's job isn't attached at all.
+    followUps: []
+  - level: experienced
+    q: 'Why not just describe the limits in the prompt?'
+    a: >-
+      A prompt is a request, not a control. I put the strongest limits in tool settings and workflow steps, because the model can be talked around but a tool that isn't attached can't be called.
+    followUps: []
+  - level: scenario
+    q: 'Users keep asking the adjuster agent for legal advice. What do you change?'
+    a: >-
+      Add a boundary that names legal advice, tell it how to decline and where to point the user, then add test prompts that try to push it over that line.
+    followUps: []
+revision:
+  keyPoints:
+    - 'A good agent definition has persona, scope, boundaries and autonomy.'
+    - '"Helpful assistant" is not a persona and "anything" is not a scope.'
+    - 'Set autonomy by risk: read alone, write with approval.'
+    - 'Enforce limits with tool settings, not just wording.'
+    - 'Test boundaries with prompts that push against them.'
+  mistakes:
+    - 'Full autonomy for every agent.'
+    - 'Boundaries written in the prompt but never tested.'
+    - 'Attaching a tool because it might be useful later.'
+  examTips:
+    - '"Which control reliably stops the agent from doing X?" Look for **tool configuration or approval**, not a longer prompt.'
+    - '"Agent should act alone on lookups but not payments" is an **autonomy level** decision.'
+    - '"Tone and voice" is the **persona**.'
+  quick:
+    - q: 'What does scope define?'
+      a: 'The tasks the agent is responsible for.'
+    - q: 'What does a boundary define?'
+      a: 'What the agent must not do.'
+    - q: 'Which autonomy level fits a payment?'
+      a: 'Propose and wait for approval.'
+    - q: 'What enforces a boundary better than wording?'
+      a: 'Tool settings and workflow steps.'
+    - q: 'How do you know a boundary works?'
+      a: 'You test it with prompts that push on it.'
+references:
+  - title: 'What is Foundry Agent Service?'
+    url: https://learn.microsoft.com/azure/ai-foundry/agents/overview
+  - title: 'Microsoft Agent Framework: tools with approval'
+    url: https://learn.microsoft.com/agent-framework/user-guide/agents/agent-tools
+  - title: 'Responsible AI for agents'
+    url: https://learn.microsoft.com/azure/ai-foundry/responsible-ai/agents/transparency-note
+related:
+  - decompose-goals-into-agents-and-workflows
+  - tool-permissions-and-agent-protocols
+  - human-ai-experience-and-responsible-design
+---
+
+## Start with a question
+
+<Story question="Why does a bank teller not approve a loan, even if they know how?">
+
+Because the job has a **scope** and the bank has **boundaries**. The teller handles deposits and withdrawals, speaks politely, and sends loan questions to someone else. Small things the teller does alone. Big things need a second signature.
+
+An agent needs the same clarity. Without it, a "helpful assistant" tries to be helpful about everything, including the things it shouldn't touch.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Think of a robot helper at a school library.
+
+Its **persona** is "friendly librarian". Its **scope** is lending books. Its **boundary** is that it never tells you the answers to your test. Its **autonomy** is that it can look up a book alone, but it asks the teacher before it lets anyone borrow the rare ones.
+
+If you don't tell the robot these things, it just tries to help with everything.
+
+</Eli10>
+
+## The technical explanation
+
+### Four parts of an agent definition
+
+| Part | What it says | Weak version | Strong version |
+| --- | --- | --- | --- |
+| **Persona** | Who it is, how it sounds | "helpful assistant" | "Asha, a calm claims adjuster. Plain words, short answers." |
+| **Scope** | What it handles | "anything about claims" | "Estimate repair costs for motor claims and explain cover." |
+| **Boundaries** | What it must not do | (none) | "No legal advice. Never promise a payout. Never discuss other customers." |
+| **Autonomy** | What it may do alone | "full" | "Reads: act alone. Payout: propose, then wait for approval." |
+
+### Autonomy levels by risk
+
+| Level | Agent does | Use for |
+| --- | --- | --- |
+| **Act** | Runs the tool on its own | Read-only lookups, harmless formatting |
+| **Propose** | Prepares the action and shows it | Changes a person should check |
+| **Approve** | Pauses until a person says yes | Payments, deletions, outside messages |
+| **Not attached** | Can't do it at all | Anything outside the agent's scope |
+
+The safest permission is the one you never grant. If the intake agent has no payment tool, no prompt injection can make it pay.
+
+### Behavioral guidelines
+
+Write guidelines for the situations that matter: how to **decline** and where to point the user, what to do when it's **unsure** (say so, don't guess), how to **handle upset users**, and when to **escalate**. Keep them short and concrete.
+
+```text
+You are Asha, a claims adjuster for Contoso Insurance. Plain words, short answers.
+Scope: estimate repair costs for motor claims; explain what the policy covers.
+Never: give legal advice, promise a payout, or discuss other customers.
+If asked something outside scope: say so in one sentence and offer to pass the case to a person.
+If you are not sure: say what you're unsure about. Don't guess a number.
+```
+
+Then **test them**. Write prompts that push on each boundary and run them as an evaluation, so a prompt change can't quietly remove a limit.
+
+<TryIt labs="mas-arch-design-review" text="Review the draft design and read what it flags about personas and autonomy." />
+
+<Callout type="exam">
+"Which approach most reliably prevents the agent from doing X?" is almost never "add a sentence to the prompt". Look for the answer that removes the tool, requires approval or adds a check in the workflow. Wording sets **behavior**, configuration sets **capability**.
+</Callout>
+
+<DeepDive title="Persona is not decoration">
+
+A persona changes more than tone. A cautious "careful adjuster" persona makes the model more willing to say "I need more information", which cuts guessing. An over-friendly "happy to help with anything" persona does the reverse. Pick the persona that matches the behavior you want when the model is uncertain, and check it with evaluations rather than taste.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Insurance (fictional)"
+  industry="Insurance"
+  problem="The adjuster agent answered legal questions and once hinted that a claim would be paid before anyone had approved it."
+  service="Foundry agents with a written persona, scope and boundaries, read tools that run alone, a propose-only payout tool that requires approval, and a boundary test set in evaluations."
+  why="The limits that matter are enforced by tool settings and tested on every prompt change, so they don't depend on the model's mood."
+  outcome="In the boundary tests, all out-of-scope prompts were declined, no run promised a payout, and every proposed payout waited for a person."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Several agents share a system and must not step on each other.',
+    'Some actions are risky enough to need approval.',
+    'You need to show a reviewer what each agent is allowed to do.',
+  ]}
+  avoid={[
+    'A throwaway prototype where nothing can go wrong.',
+    'Using a long persona to cover for missing tool controls.',
+    'Copying the same generic persona to every agent.',
+  ]}
+  alternatives={[
+    '<strong>Tool allow lists</strong> when you only need to limit capability.',
+    '<strong>Guardrails</strong> for content risks at input and output.',
+    '<strong>Workflow approvals</strong> for steps that need a person.',
+  ]}
+/>

@@ -1,0 +1,183 @@
+---
+title: 'Tool Permissions and Agent Communication Protocols'
+seoTitle: 'Tool Permissions, MCP and A2A Protocols | AI-500'
+description: 'Specify tool scopes, permission boundaries and authentication, then choose MCP, A2A or framework messaging for each hop in a multi-agent design.'
+answer: >-
+  Specify each tool's **scope**, **permission boundary** and **authentication method**, and prefer a **managed identity with Microsoft Entra ID** over a stored key. Then pick a protocol for each hop: **MCP** between an agent and its tools or data, **A2A** between agents owned by different teams or vendors, and the framework's own messages between agents inside one app.
+updated: 2026-12-09
+readingMinutes: 11
+keyTerms:
+  - term: Tool scope
+    definition: >-
+      The exact operations and data a tool call is allowed to use, such as read:claims but not write:payments.
+  - term: Permission boundary
+    definition: >-
+      The limit on what an agent or tool can reach, enforced by roles, scopes and network rules.
+  - term: MCP (Model Context Protocol)
+    definition: >-
+      An open protocol that lets an agent discover and call tools and data sources through a standard interface.
+  - term: A2A (Agent2Agent)
+    definition: >-
+      An open protocol for agents to discover each other and delegate tasks across teams, vendors and frameworks.
+  - term: Agent card
+    definition: >-
+      A description an A2A agent publishes about what it can do and how to reach it.
+interview:
+  - level: beginner
+    q: 'What is the difference between MCP and A2A?'
+    a: >-
+      MCP connects an agent to tools and data. A2A connects an agent to another agent. One is agent-to-tool, the other is agent-to-agent.
+    followUps: []
+  - level: intermediate
+    q: 'How should a tool authenticate?'
+    a: >-
+      With a managed identity and Microsoft Entra ID tokens where possible, so there's no key to leak. Where a key is unavoidable, keep it in Key Vault and read it at run time.
+    followUps: []
+  - level: experienced
+    q: 'Where do you enforce a tool permission?'
+    a: >-
+      At more than one layer: the allowed-tools list on the agent, the scope on the token, the role on the backend and a gateway in front. The agent's prompt is the weakest layer.
+    followUps: []
+  - level: scenario
+    q: 'A partner company wants your agent to hand them appraisal tasks. What do you use?'
+    a: >-
+      A2A, because it's an agent-to-agent hand-off across an organisational boundary. They publish an agent card, we authenticate with Entra ID, and each side keeps its own tools and identity.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Each tool needs a scope, a boundary and an authentication method.'
+    - 'Prefer managed identity and Entra ID to stored keys.'
+    - 'MCP is agent-to-tool. A2A is agent-to-agent across teams or vendors.'
+    - 'Inside one app, framework messages are usually enough.'
+    - 'Enforce permissions at several layers, not only in the prompt.'
+  mistakes:
+    - 'Exposing every tool an MCP server offers to every agent.'
+    - 'Sharing one API key between agents.'
+    - 'Private ad-hoc calls between agents with no agreed contract.'
+  examTips:
+    - '"Agent calls an order system through a standard interface" is **MCP**.'
+    - '"Delegate a task to a partner company\'s agent" is **A2A**.'
+    - '"Avoid storing credentials" points to **managed identity**.'
+  quick:
+    - q: 'Which protocol connects agents to tools?'
+      a: 'MCP.'
+    - q: 'Which connects agents to other agents?'
+      a: 'A2A.'
+    - q: 'Best authentication for an Azure-hosted tool?'
+      a: 'A managed identity with Microsoft Entra ID.'
+    - q: 'What limits which MCP tools an agent may call?'
+      a: 'The allowed tools list.'
+    - q: 'Where should the strongest permission checks sit?'
+      a: 'In the backend and gateway, not only the prompt.'
+references:
+  - title: 'Human-in-the-loop with MCP tool approval'
+    url: https://learn.microsoft.com/azure/ai-foundry/agents/how-to/tools/model-context-protocol
+  - title: 'Managed identities for Azure resources'
+    url: https://learn.microsoft.com/entra/identity/managed-identities-azure-resources/overview
+  - title: 'Microsoft Agent Framework overview'
+    url: https://learn.microsoft.com/agent-framework/overview/agent-framework-overview
+related:
+  - agent-personas-scopes-and-autonomy
+  - integration-and-zero-trust-components
+  - human-ai-experience-and-responsible-design
+---
+
+## Start with a question
+
+<Story question="How does a hotel decide who gets which key?">
+
+A cleaner gets a key to the rooms on their floor. The manager gets a master key. A delivery driver gets no key at all and calls reception. Each key has a **scope**, the hotel knows who holds it, and it can be switched off without changing every lock.
+
+Agents and tools work the same way. Each tool needs a **scope**, a way to prove who's calling, and an agreed way to talk. That agreed way is a **protocol**.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Think of a toolbox and a group chat.
+
+The toolbox has a label on every drawer, and your helper can only open the drawers on its list. That's the **tool permission**. The label system is **MCP**, a standard way to say "here's a tool and how to use it".
+
+The group chat is for helpers from different schools to ask each other for help. That's **A2A**.
+
+</Eli10>
+
+## The technical explanation
+
+### Specify a tool in four lines
+
+For every tool, write down:
+
+| Item | Question | Example |
+| --- | --- | --- |
+| **Scope** | Which operations and data? | `read:claims` only |
+| **Permission boundary** | What stops it reaching further? | Role on the claims database is read-only |
+| **Authentication** | How does the caller prove who it is? | The agent's managed identity gets an Entra token |
+| **Approval** | Does a person need to say yes? | Never for reads, always for `update_claim` |
+
+An MCP server often offers more tools than one agent needs. Use the agent's **allowed tools** list so a claims reader sees `get_claim` and `list_claims`, not `delete_claim`.
+
+### Authentication choices
+
+| Method | Secret to manage | Use when |
+| --- | --- | --- |
+| **Managed identity, Entra ID token** | None | The caller runs in Azure. Default choice. |
+| **Workload identity federation** | None | The caller runs elsewhere, such as a CI pipeline. |
+| **Key or token in Key Vault** | Yes, rotate it | The tool only supports keys. |
+| **Key in an app setting or code** | Yes, and it leaks | Avoid. |
+
+### Pick a protocol per hop
+
+| Hop | Protocol | Why |
+| --- | --- | --- |
+| Agent to tool or data | **MCP** | Standard discovery and calling, many ready-made servers |
+| Agent to agent across teams or vendors | **A2A** (preview in Foundry as of this writing) | Agreed contract, each side keeps its tools and identity |
+| Agent to agent inside one app | Framework messages (for example Microsoft Agent Framework) | Simplest, in process, easy to trace |
+| Agent to a slow back end | Queue or event (for example Service Bus) | Work can wait and retry |
+
+Avoid private ad-hoc calls between agents. They have no shared contract, no agreed authentication and nothing to audit.
+
+<TryIt labs="mas-arch-tools-and-hax" text="Check the draft design's tools and protocols, then see the reviewed version pass." />
+
+<Callout type="exam">
+Match the verb. "Call a tool or read a data source through a standard interface" is **MCP**. "Delegate a task to another agent, possibly from another vendor" is **A2A**. "Remove stored credentials" is a **managed identity**. "Limit which operations an agent can use on an MCP server" is the **allowed tools** setting plus scoped backend roles.
+</Callout>
+
+<DeepDive title="Layered permissions">
+
+Don't rely on one layer. The allowed-tools list stops the agent from seeing a tool. The token scope stops a call that slips through. The backend role stops a call that has a valid token but too much ambition. A gateway such as API Management logs and limits everything on the way. If any one layer is wrong, the others still hold.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fabrikam Logistics (fictional)"
+  industry="Logistics"
+  problem="Three agents shared one API key for the order system. One of them could cancel shipments, and a partner's routing agent needed to take tasks from the team."
+  service="An MCP server for the order system with per-agent allowed tools, calls authenticated with each agent's managed identity, and an A2A connection to the partner's routing agent."
+  why="Each agent holds only the scope for its job, there's no shared key, and the partner hand-off uses an agreed protocol with its own authentication."
+  outcome="Only the dispatch agent could cancel, the key was retired, and each routing task could be traced to the agent that sent it."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'More than one agent calls shared tools or data.',
+    'Agents from different teams or vendors must cooperate.',
+    'You need to show an auditor who may call what.',
+  ]}
+  avoid={[
+    'Wrapping a single in-process function in a protocol for no reason.',
+    'Adding A2A where agents live in one app and a framework message would do.',
+    'Giving a tool broad scope "for now".',
+  ]}
+  alternatives={[
+    '<strong>Plain function calling</strong> for a simple tool inside one app.',
+    '<strong>Framework messaging</strong> for agents in the same process.',
+    '<strong>A queue</strong> when the work can wait and retry.',
+  ]}
+/>

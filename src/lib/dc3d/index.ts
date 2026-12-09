@@ -29,8 +29,13 @@ import { agentgen } from './agent/agentgen';
 import { agentvision } from './agent/agentvision';
 import { agenttext } from './agent/agenttext';
 import { agentextract } from './agent/agentextract';
+import { masarch } from './multi/masarch';
+import { masbuild } from './multi/masbuild';
+import { mastools } from './multi/mastools';
+import { maseval } from './multi/maseval';
+import { massecure } from './multi/massecure';
 
-const BUILDERS: Record<Mode3D, (c: Ctx) => Ctl> = { datacenter, zones, regions, redundancy, scale, network, governance, identity, responsible, genai, foundry, perception, containers, vectordata, messaging, observe, copilotflow, copilotcontext, copilotagent, copilotgov, adminidentity, adminstorage, admincompute, adminapps, adminnet, adminops, agentplan, agentgen, agentvision, agenttext, agentextract };
+const BUILDERS: Record<Mode3D, (c: Ctx) => Ctl> = { datacenter, zones, regions, redundancy, scale, network, governance, identity, responsible, genai, foundry, perception, containers, vectordata, messaging, observe, copilotflow, copilotcontext, copilotagent, copilotgov, adminidentity, adminstorage, admincompute, adminapps, adminnet, adminops, agentplan, agentgen, agentvision, agenttext, agentextract, masarch, masbuild, mastools, maseval, massecure };
 
 export function webglOk() {
   try {
