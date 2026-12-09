@@ -17,9 +17,11 @@ import Datacenter3D from './Datacenter3D.astro';
 import PortalTour from './PortalTour.astro';
 import Explainer from './Explainer.astro';
 import InteractiveLearningActivity from '../InteractiveLearningActivity.astro';
+import StickScene from '@msdevbuild/config/components/StickScene.astro';
 
 /** Components available in every tutorial MDX file without an import. */
 export const mdxComponents = {
+  StickScene,
   Eli10,
   Callout,
   Story,
