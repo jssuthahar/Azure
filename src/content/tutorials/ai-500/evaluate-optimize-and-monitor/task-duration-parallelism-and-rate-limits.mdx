@@ -1,0 +1,202 @@
+---
+title: 'Cut Task Duration: Parallelism and Rate Limits'
+seoTitle: 'Task Duration, Parallelism, Rate Limits | AI-500'
+description: 'Shorten multi-agent run time with parallel work and stay under tokens-per-minute limits using concurrency caps, backoff and smaller prompts.'
+answer: >-
+  Run **independent** sub-tasks **in parallel** and the total drops to about the slowest one, but parallel calls share the deployment's **tokens-per-minute** limit, and going over it returns **HTTP 429**. Cap the **concurrency**, **back off** and honour **Retry-After**, and send **fewer tokens per call**. Dependent steps stay sequential, so shorten them one by one.
+updated: 2026-12-09
+readingMinutes: 11
+keyTerms:
+  - term: Parallelism
+    definition: >-
+      Running independent tasks at the same time and merging the results.
+  - term: Tokens per minute (TPM)
+    definition: >-
+      The rate limit on tokens a deployment accepts each minute.
+  - term: HTTP 429
+    definition: >-
+      The status code returned when a rate limit is exceeded.
+  - term: Retry-After
+    definition: >-
+      A response header telling the caller how long to wait before retrying.
+  - term: Critical path
+    definition: >-
+      The chain of dependent steps that sets the minimum total time.
+interview:
+  - level: beginner
+    q: >-
+      When does parallel help?
+    a: >-
+      When the tasks don't need each other's output. Five independent lookups can finish in the time of the slowest one instead of five times that.
+    followUps: []
+  - level: intermediate
+    q: >-
+      You went parallel and now see 429s. What do you do?
+    a: >-
+      I cap how many calls run at once, wait for the Retry-After value with backoff and jitter, and trim the prompts so each call uses fewer tokens.
+    followUps: []
+  - level: experienced
+    q: >-
+      Would you just raise the quota?
+    a: >-
+      It treats the symptom and costs more. I do it after concurrency caps, backoff and prompt trimming, and I check quota for the model and region first.
+    followUps: []
+  - level: scenario
+    q: >-
+      Step 2 needs step 1, and step 3 needs step 2. How do you speed it up?
+    a: >-
+      Parallelism can't help a chain. I make each step faster: smaller prompts, a smaller model for easy steps, or caching.
+    followUps: []
+revision:
+  keyPoints:
+    - >-
+      Parallelise independent work only.
+    - >-
+      Parallel calls share one tokens-per-minute limit.
+    - >-
+      429 means wait: honour Retry-After with backoff and jitter.
+    - >-
+      Cap concurrency so tokens per call times calls stays under the limit.
+    - >-
+      Smaller prompts and a small model for easy steps reduce pressure.
+    - >-
+      Dependent steps set the critical path.
+  mistakes:
+    - >-
+      Retrying instantly in a loop.
+    - >-
+      Running dependent steps in parallel.
+    - >-
+      Adding concurrency without checking the limit.
+  examTips:
+    - >-
+      "Independent tasks, reduce elapsed time" means **parallel**.
+    - >-
+      "429 with Retry-After" means **backoff**, not an immediate retry.
+  quick:
+    - q: >-
+        What does HTTP 429 mean?
+      a: >-
+        A rate limit was exceeded.
+    - q: >-
+        What should a client do on 429?
+      a: >-
+        Wait for Retry-After and back off.
+    - q: >-
+        What decides if parallel is safe?
+      a: >-
+        The tasks must be independent.
+    - q: >-
+        How do you lower tokens per call?
+      a: >-
+        Trim prompts and tool results.
+    - q: >-
+        What limits total time for dependent steps?
+      a: >-
+        The critical path.
+references:
+  - title: 'Manage Azure OpenAI in Foundry Models quota'
+    url: https://learn.microsoft.com/azure/foundry/openai/how-to/quota
+  - title: 'AI gateway capabilities in Azure API Management'
+    url: https://learn.microsoft.com/azure/api-management/genai-gateway-capabilities
+  - title: 'Observability in generative AI (Foundry)'
+    url: https://learn.microsoft.com/azure/foundry/concepts/observability
+related:
+  - token-usage-limits-and-loop-controls
+  - agent-spawning-batching-and-concurrency
+  - cost-quotas-allocations-and-chargebacks
+---
+## Start with a question
+
+<Story question="Why did running everything at once make the job slower?">
+
+A kitchen has one gas line that can feed three burners. If five cooks all turn on a burner, the flame drops and everyone waits. Three cooks working together would have finished faster.
+
+A deployment's **tokens-per-minute** limit is that gas line. **Parallelism** helps until you ask for more than the line can give.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Five friends each need to colour one picture, and you have three crayon boxes. If all five grab at once, they fight and nobody finishes. If three work, then the other two take the boxes back, everybody finishes quickly.
+
+When the teacher says 'wait eight seconds', you wait. You don't keep shouting.
+
+</Eli10>
+
+## The technical explanation
+
+### Serial or parallel
+
+Say five sub-tasks take four seconds each. In a line that's 20 seconds. If they're independent, run them together and merge, and it's about four seconds.
+
+### The limit you share
+
+Every deployment has a **tokens-per-minute** limit and a matching requests-per-minute limit. All callers share it. Suppose the limit is 50,000 and each call sends 20,000 tokens. Two calls fit. A third pushes you over, and the service answers **HTTP 429** with a **Retry-After** header.
+
+| Fix | Why it works |
+| --- | --- |
+| Cap concurrency | Calls times tokens stays under the limit |
+| Exponential backoff with jitter | Waits instead of piling on, and retries don't line up |
+| Honour Retry-After | The service tells you how long to wait |
+| Trim prompts and tool results | Fewer tokens per call, so more calls fit |
+| A small model for easy steps | Its own deployment and its own limit |
+| More quota or another deployment | Last, and it costs more |
+
+```python
+sem = asyncio.Semaphore(3)                       # at most 3 calls at once
+async def run(task):
+    async with sem:
+        for attempt in range(4):
+            try:
+                return await call_model(task)
+            except RateLimitError as e:          # HTTP 429
+                wait = float(e.response.headers.get("retry-after", 2 ** attempt))
+                await asyncio.sleep(wait + random.random())
+```
+
+Dependent steps can't overlap, so the chain of them is your **critical path**. Shorten each step instead.
+
+<TryIt labs="mas-evaluate-speed-context" text="Run five tasks serially, then in parallel, hit the 429s and fix them with a cap, backoff and trimmed prompts." />
+
+<Callout type="exam">
+**Independent tasks plus a time goal** means parallel. **429 with Retry-After** means wait and back off. Raising quota is rarely the first answer, and a chain of dependent steps can't be parallelised.
+</Callout>
+
+<DeepDive title="Quota is a pool">
+
+Quota for a model is allocated per subscription and region, and you split it across your deployments. If every team shares one deployment, one team's burst can throttle the rest. The cost lesson covers per-team allocations.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fabrikam Support (fictional)"
+  industry="Customer service"
+  problem="A research coordinator ran five sub-agents one after another and took 20 seconds. When the team ran them all at once, three calls got 429 and the answers were incomplete."
+  service="Concurrency capped at three with backoff that honours Retry-After, and prompts trimmed to half their size."
+  why="Three calls at 10,000 tokens each stay under the 50,000 per minute limit, so nothing was throttled."
+  outcome="The run finished in about 8 seconds with every task complete."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Sub-tasks are independent and the user is waiting.',
+    'Latency matters more than the cost of a few extra calls.',
+    'You can measure tokens per call.',
+  ]}
+  avoid={[
+    'Steps depend on each other. Parallel can\'t start early.',
+    'You have no handling for 429. Parallel will make things worse.',
+  ]}
+  alternatives={[
+    '<strong>Caching</strong> repeated calls.',
+    '<strong>A small model</strong> for simple steps.',
+    '<strong>Batching</strong> for offline work.',
+  ]}
+/>

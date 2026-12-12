@@ -1,0 +1,181 @@
+{
+ "cert": "ai-500",
+ "domain": 2,
+ "topic": "agent-spawning-batching-and-concurrency",
+ "questions": [
+  {
+   "id": "mas-b-spawn-1",
+   "type": "single",
+   "scenario": "An orchestrator starts 40 worker agents at once. Most calls return 429 and the job finishes later than expected.",
+   "question": "Which change is MOST appropriate?",
+   "options": [
+    {
+     "text": "Apply a concurrency cap near the quota and retry with backoff",
+     "why": "Limiting concurrency avoids throttling."
+    },
+    {
+     "text": "Start 400 workers to compensate",
+     "why": "This increases throttling."
+    },
+    {
+     "text": "Remove retries",
+     "why": "Failures would not be recovered."
+    },
+    {
+     "text": "Increase the temperature",
+     "why": "Temperature does not affect rate limits."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Agents share one quota.",
+   "objective": "2.4.4"
+  },
+  {
+   "id": "mas-b-spawn-2",
+   "type": "single",
+   "scenario": "A nightly job reviews 5,000 documents and results are needed by the next morning. Interactive agents need the live quota during the day.",
+   "question": "Which approach is MOST appropriate?",
+   "options": [
+    {
+     "text": "Run all documents through the live deployment at noon",
+     "why": "This competes with interactive users."
+    },
+    {
+     "text": "Submit the work as a batch job",
+     "why": "Batch is cheaper and uses a separate queue."
+    },
+    {
+     "text": "Spawn unlimited agents",
+     "why": "This causes throttling."
+    },
+    {
+     "text": "Use the highest temperature",
+     "why": "Temperature is unrelated."
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "Batch suits work nobody is waiting for.",
+   "objective": "2.4.4"
+  },
+  {
+   "id": "mas-b-spawn-3",
+   "type": "single",
+   "scenario": "A worker agent can start its own worker agents. A bug causes the chain to grow without end.",
+   "question": "Which controls should be added?",
+   "options": [
+    {
+     "text": "A longer system prompt",
+     "why": "Prompts do not enforce limits."
+    },
+    {
+     "text": "A larger context window",
+     "why": "This does not limit spawning."
+    },
+    {
+     "text": "A maximum spawn depth and a cap on the total number of agents",
+     "why": "Depth and total caps stop runaway chains."
+    },
+    {
+     "text": "A second embedding model",
+     "why": "Embeddings are unrelated."
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "Spawning needs depth and total limits.",
+   "objective": "2.4.4"
+  },
+  {
+   "id": "mas-b-spawn-4",
+   "type": "single",
+   "scenario": "Many workers receive 429 responses and all retry immediately, which keeps the deployment saturated.",
+   "question": "What retry strategy is MOST appropriate?",
+   "options": [
+    {
+     "text": "Retry in a tight loop",
+     "why": "This sustains the overload."
+    },
+    {
+     "text": "Retry once per second from every worker at the same time",
+     "why": "Callers stay in lockstep."
+    },
+    {
+     "text": "Never retry",
+     "why": "Transient failures would become permanent."
+    },
+    {
+     "text": "Exponential backoff with jitter, honouring Retry-After",
+     "why": "Spreading retries lets the quota recover."
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "Backoff with jitter is the standard response to rate limits.",
+   "objective": "2.4.4"
+  },
+  {
+   "id": "mas-b-spawn-5",
+   "type": "single",
+   "scenario": "A deployment allows 200,000 tokens per minute. Each worker call uses about 3,000 tokens.",
+   "question": "Which starting concurrency choice is MOST reasonable?",
+   "options": [
+    {
+     "text": "One thousand concurrent workers",
+     "why": "This far exceeds the quota."
+    },
+    {
+     "text": "A small cap such as four to eight, then adjust from measured retries and time",
+     "why": "The arithmetic permits about 60 calls per minute, so a small cap is safe."
+    },
+    {
+     "text": "Exactly one worker forever",
+     "why": "This may waste capacity."
+    },
+    {
+     "text": "No cap, because the platform scales automatically",
+     "why": "Quota still limits throughput."
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "Start from quota arithmetic and tune with measurement.",
+   "objective": "2.4.4"
+  },
+  {
+   "id": "mas-b-spawn-6",
+   "type": "single",
+   "scenario": "A spawn function reaches its maximum depth. The team debates what the system should do.",
+   "question": "What is the BEST behaviour?",
+   "options": [
+    {
+     "text": "Refuse the spawn, stop that branch and report the limit in the trace",
+     "why": "Failing closed keeps limits meaningful."
+    },
+    {
+     "text": "Ignore the limit and continue",
+     "why": "This defeats the control."
+    },
+    {
+     "text": "Increase the limit automatically",
+     "why": "This removes the protection."
+    },
+    {
+     "text": "Delete the trace",
+     "why": "The event should be visible."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Limits should fail closed and be visible.",
+   "objective": "2.4.4"
+  }
+ ]
+}

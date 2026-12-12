@@ -1,0 +1,187 @@
+---
+title: 'Hugging Face Transformers in a Multi-Agent Solution'
+seoTitle: 'Hugging Face Transformers for Agents on Azure | AI-500'
+description: 'Use small Hugging Face models as specialist tools for agents: deploy to managed compute in Foundry, pin revisions and keep remote code off.'
+answer: >-
+  The **Hugging Face Transformers** library and the **Hugging Face collection** in the Foundry model catalog give agents **small specialist models** for narrow jobs such as classification. Call one as a **tool** from a planner agent, deploy it to **managed compute** or load it in your own code, **pin the revision**, read the model card, and keep **trust_remote_code** off until you have reviewed the repository.
+updated: 2026-12-09
+readingMinutes: 10
+keyTerms:
+  - term: Transformers
+    definition: >-
+      The Hugging Face Python library for loading and running pretrained models, often through a pipeline.
+  - term: Specialist model
+    definition: >-
+      A small model trained for one job, such as sentiment labelling, that is faster and cheaper than a large general model for that job.
+  - term: Managed compute
+    definition: >-
+      The Foundry deployment option where you choose the virtual machine size and instance count that serve the model.
+  - term: Revision pinning
+    definition: >-
+      Loading a model at a fixed commit so its weights can't change under you.
+  - term: trust_remote_code
+    definition: >-
+      A setting that lets a model repository run its own code on your machine. Keep it off unless you have reviewed that code.
+interview:
+  - level: beginner
+    q: 'Why use a small Hugging Face model when a large model can do the job?'
+    a: >-
+      Cost and speed. Labelling 50,000 reviews is a narrow task. A small classifier does it in minutes for a fraction of the price, and the large model stays free for hard reasoning.
+    followUps: []
+  - level: intermediate
+    q: 'How do you run a Hugging Face model in Foundry?'
+    a: >-
+      I find it in the Hugging Face collection of the model catalog, read the model card, and deploy it to managed compute. I pick the VM size and instance count, and I pay for those machines while the deployment exists.
+    followUps: []
+  - level: experienced
+    q: 'What supply-chain controls do you apply to Hub models?'
+    a: >-
+      I use an allow-list of reviewed models, pin the revision, keep trust_remote_code off unless I've read the code, check the licence, and evaluate on my own data before production.
+    followUps: []
+  - level: scenario
+    q: 'Predictions changed overnight and nobody changed the code. What happened?'
+    a: >-
+      Likely the model repo was updated and we loaded the latest revision. Pinning the revision would have prevented it. I'd pin it now and re-evaluate before moving to a newer one.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Use small specialist models for narrow, high-volume tasks.'
+    - 'Hugging Face collection models deploy to managed compute in Foundry.'
+    - 'Pin the model revision.'
+    - 'Keep trust_remote_code off for unreviewed repositories.'
+    - 'Read the model card and evaluate on your own data.'
+  mistakes:
+    - 'Sending every simple task to the largest model.'
+    - 'Loading the latest revision in production.'
+    - 'Trusting a leaderboard instead of testing on your data.'
+  examTips:
+    - '"Label thousands of items cheaply" = a **specialist model** as a tool.'
+    - '"Weights changed without a code change" = **pin the revision**.'
+    - '"Model repo wants to run its own code" = **review it first**.'
+  quick:
+    - q: 'Which library loads Hugging Face models in Python?'
+      a: 'transformers.'
+    - q: 'Where do you choose the VM for a Hugging Face deployment?'
+      a: 'On managed compute, during deployment.'
+    - q: 'How do you keep the same weights every time?'
+      a: 'Pin the revision.'
+    - q: 'What should stay off for unreviewed models?'
+      a: 'trust_remote_code.'
+    - q: 'What do you read before using a model?'
+      a: 'The model card.'
+references:
+  - title: 'Managed compute in Microsoft Foundry'
+    url: https://learn.microsoft.com/azure/foundry/concepts/managed-compute-overview
+  - title: 'Get started with LangChain and LangGraph with Foundry'
+    url: https://learn.microsoft.com/azure/foundry/how-to/develop/langchain
+  - title: 'Transformers documentation'
+    url: https://huggingface.co/docs/transformers
+related:
+  - agent-framework-langchain-and-langgraph
+  - function-calling-and-dynamic-tool-use
+  - agent-middleware-logging-auth-and-errors
+---
+
+## Start with a question
+
+<Story question="Do you need a lorry to carry a letter?">
+
+You don't. A bicycle courier does it faster and cheaper. A big language model is the lorry: brilliant when you have a lot to carry, wasteful for one envelope.
+
+Labelling reviews as positive or negative is an envelope job. A small **Hugging Face** model trained for exactly that does it quickly and costs very little, and your planner agent can call it like any other tool.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A school has a head teacher who knows a bit about everything, and a few **specialist helpers**: one who only checks spelling, one who only sorts photos.
+
+When 50,000 homework sheets need a spelling check, you don't bother the head teacher. You give the pile to the spelling helper.
+
+But before a new helper joins, you read their badge (the **model card**), write down exactly which version they are, and you never let them bring their own mystery toolbox into the school.
+
+</Eli10>
+
+## The technical explanation
+
+### The model as a tool
+
+A **planner agent** decides what to do. A **specialist** does one narrow job. The agent reaches the specialist through a tool, the same way it reaches any function or MCP server.
+
+```python
+from transformers import pipeline
+
+MODEL = "cardiffnlp/twitter-roberta-base-sentiment-latest"
+REVISION = "3216a57f2a0d9c45a2e6c20157c20c49fb4bf9c7"      # pinned commit
+
+classifier = pipeline("text-classification", model=MODEL, revision=REVISION,
+                      trust_remote_code=False)
+
+def label_reviews(texts):
+    """The tool the planner calls."""
+    return classifier(texts, batch_size=32, truncation=True)
+```
+
+Batching makes the job fast. The planner agent keeps the large model for the work only it can do, such as writing the summary for the manager.
+
+### Two ways to host it
+
+| Option | How | Good when |
+| --- | --- | --- |
+| **Managed compute in Foundry** | Pick a model from the **Hugging Face** collection in the model catalog, choose the **VM size** and **instance count**, deploy to an endpoint | You want a managed endpoint with Microsoft Entra authentication |
+| **Your own code** | Load with `transformers` inside a function, container or job | You need custom pre- or post-processing |
+
+With managed compute you pay for the virtual machines while the deployment exists, so delete it when you finish a test.
+
+### Treat the Hub like any dependency
+
+- **Read the model card:** licence, training data, languages and known limits.
+- **Pin the revision** so deployments are repeatable.
+- **Keep `trust_remote_code` off.** Some repositories ask to run their own Python. That code runs in your environment with your permissions. Review it first, and keep an allow-list of approved models.
+- **Evaluate on your data.** A public leaderboard doesn't know your reviews, your languages or your slang.
+- **Choose the right size.** A small classifier can't plan a six-step task. Use it for the subtask only.
+
+<TryIt labs="mas-tools-frameworks-hf" text="Label reviews with a specialist, compare with the large model, then try an unreviewed repo that wants remote code." />
+
+<Callout type="exam">
+"High volume, simple, cost-sensitive" points to a **specialist model**. "Predictions drifted with no code change" points to **pinning the revision**. "The model repository must run its own code" points to **review first, keep trust_remote_code off**. In Foundry, Hugging Face models run on **managed compute**.
+</Callout>
+
+<DeepDive title="Why batching and truncation matter">
+
+A pipeline that handles one review at a time wastes the GPU. Batching sends many reviews through together. Truncation cuts reviews that exceed the model's input length, so a very long review doesn't crash the job. Log how many were truncated, because that tells you whether the model fits your data.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Northwind Traders (fictional)"
+  industry="Wholesale"
+  problem="Every night 50,000 reviews went to a large model for sentiment labels. The bill was high and the job overran its window."
+  service="A sentiment model from the Hugging Face collection deployed to managed compute, pinned to one revision, called as a tool by the planner agent. The large model only writes the weekly summary."
+  why="The narrow task runs on a small model built for it, and the pinned revision keeps results repeatable."
+  outcome="The nightly job finished well inside its window at a small fraction of the cost, and the summary quality stayed the same."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'The task is narrow, repeated and high volume, such as classification or entity extraction.',
+    'You need low latency and a predictable cost per item.',
+    'A reviewed, licensed model fits your language and domain.',
+  ]}
+  avoid={[
+    'The task needs multi-step reasoning or tool planning.',
+    'The repository needs trust_remote_code and nobody has reviewed it.',
+    'You haven\'t tested the model on your own data.',
+  ]}
+  alternatives={[
+    '<strong>A small Foundry-deployed language model</strong> for flexible simple tasks.',
+    '<strong>A Foundry Tool</strong> such as Azure Language for sentiment, with no model to host.',
+    '<strong>A large reasoning model</strong> for the hard parts.',
+  ]}
+/>

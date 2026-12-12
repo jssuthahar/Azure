@@ -1,0 +1,183 @@
+---
+title: "Agent Spawning, Batching and Concurrent Execution"
+seoTitle: "Agent Spawning, Batching and Concurrency | AI-500"
+description: "Control how many agents start, how many run at once and what runs as a batch: concurrency caps, rate limits, spawn depth and batch deployments. AI-500 2.4.4."
+answer: "Agents share one **rate limit**, so more agents at once can make a job slower. Set a **concurrency cap** near what your quota supports, a **maximum spawn depth** and a **total agent cap**, retry **429** errors with backoff, and send work nobody is waiting for as a **batch**, which costs less and uses its own quota."
+updated: 2026-12-09
+readingMinutes: 11
+keyTerms:
+  - term: "Spawning"
+    definition: "An agent starting other agents to do subtasks."
+  - term: "Concurrency cap"
+    definition: "The maximum number of agents or calls allowed to run at the same time."
+  - term: "Rate limit (429)"
+    definition: "A response saying the deployment's tokens or requests per minute are used up."
+  - term: "Backoff with jitter"
+    definition: "Waiting longer after each failure, with a random offset, before retrying."
+  - term: "Batch"
+    definition: "Submitting many requests as a job that finishes later, at a lower price."
+  - term: "Spawn depth"
+    definition: "How many layers of agents starting agents are allowed."
+interview:
+  - level: beginner
+    q: "Why can starting more agents make a job slower?"
+    a: "They all use the same quota. Past the limit, calls get 429 errors and retry, so time is wasted on retries and the whole job finishes later."
+    followUps: []
+  - level: intermediate
+    q: "How do you choose a concurrency cap?"
+    a: "From the quota and the cost of a call. I take tokens per minute, divide by the tokens a call uses, and start lower than that, then watch retries and completion time and adjust."
+    followUps: []
+  - level: experienced
+    q: "How do you stop a runaway spawn chain?"
+    a: "A maximum depth, a total agent cap per job, a token and time budget, and a check in the spawn function that refuses when any limit is reached. I trace parent and child so I can see who started what."
+    followUps: []
+  - level: scenario
+    q: "A nightly review of 5,000 documents must finish by morning. Live or batch?"
+    a: "Batch, because nobody is waiting. It costs less and doesn't use the live quota the daytime agents need. I'd confirm the 24-hour window fits, and keep a smaller live path for urgent documents."
+    followUps: []
+revision:
+  keyPoints:
+    - "Agents share one quota, so unlimited concurrency causes throttling."
+    - "Cap concurrency, depth and total agents, and queue the rest."
+    - "Retry 429 errors with backoff and jitter, and honour Retry-After."
+    - "Batch work nobody waits for: cheaper, separate quota, results later."
+    - "Measure retries and completion time, then tune the cap."
+  mistakes:
+    - "Spawning one agent per item with no limit."
+    - "Retrying instantly in a tight loop after a 429."
+    - "Sending interactive requests through a batch deployment."
+  examTips:
+    - "\"429 errors after fan-out\" means a **concurrency cap and backoff**."
+    - "\"Overnight, nobody waiting\" means **batch**."
+    - "\"Workers keep starting workers\" means a **maximum spawn depth**."
+  quick:
+    - q: "What does 429 mean?"
+      a: "A rate limit was reached."
+    - q: "What bounds concurrent agents?"
+      a: "A concurrency cap."
+    - q: "What bounds nested spawning?"
+      a: "A maximum depth and total cap."
+    - q: "Which work suits batch?"
+      a: "Work nobody is waiting for."
+    - q: "How should retries wait?"
+      a: "Backoff with jitter."
+references:
+  - title: "Azure OpenAI quotas and limits"
+    url: https://learn.microsoft.com/azure/ai-foundry/openai/quotas-limits
+  - title: "Batch processing with Azure OpenAI"
+    url: https://learn.microsoft.com/azure/ai-foundry/openai/how-to/batch
+  - title: "Agent Framework workflows orchestrations"
+    url: https://learn.microsoft.com/agent-framework/user-guide/workflows/orchestrations/overview
+related:
+  - multi-agent-orchestration-patterns
+  - prompt-semantic-and-response-caching
+  - human-in-the-loop-approvals-and-overrides
+---
+
+## Start with a question
+
+<Story question="Forty documents, forty agents at once: why did the job get slower?">
+
+The orchestrator was proud: one worker per document, all started together. Seconds later the deployment answered most of them with 429 Too Many Requests. Every worker waited and retried at the same moment, and the job finished later than it would have with four careful workers.
+
+Starting agents is easy. **Deciding how many may run, how deep they may go and what can wait for tonight** is the design.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A bakery has one oven that fits four trays. If forty bakers rush in with trays, they block the door and nothing gets baked. A good bakery lets four trays in at a time, and the others wait in line (**concurrency cap**).
+
+If a baker starts hiring other bakers who hire more bakers, the shop floods, so there's a rule: only two levels of helpers (**depth limit**). Orders for next week can go on the overnight oven, which is cheaper (**batch**).
+
+</Eli10>
+
+## The technical explanation
+
+### Why limits matter
+
+Every agent call spends **tokens per minute (TPM)** and **requests per minute (RPM)** from the deployment's quota. Fan-out multiplies the calls, and when quota runs out the service returns **429**. Retrying together makes the pile-up worse, and each retry still costs time.
+
+### The three caps
+
+| Cap | Controls | Typical failure without it |
+| --- | --- | --- |
+| **Concurrency** | Agents or calls running at once | 429 storms, slower job |
+| **Depth** | Layers of agents starting agents | A chain nobody asked for |
+| **Total** | Agents per job | A cost surprise |
+
+```python
+import asyncio
+sem = asyncio.Semaphore(4)                # concurrency cap near what the quota supports
+
+async def review(doc, depth=0):
+    if depth > MAX_DEPTH or spawned.count >= MAX_TOTAL:
+        raise RuntimeError("spawn limit reached")
+    async with sem:
+        return await with_backoff(lambda: agent.run(doc))
+
+results = await asyncio.gather(*(review(d) for d in docs))
+```
+
+Pick the starting cap from arithmetic: if a call uses about 3,000 tokens and the deployment allows 200,000 TPM, around 60 calls per minute fit, so four to eight concurrent workers is plenty. Then **measure** retries and completion time and adjust.
+
+### Handling 429
+
+- Honour the `Retry-After` header when it's present.
+- Use **exponential backoff with jitter**, so callers don't retry in lockstep.
+- Set a maximum number of retries, then fail or fall back (for example to a second deployment).
+- Spread load across deployments or regions only as part of a planned design.
+
+### Batching
+
+A **batch** is a job of many requests that completes later, typically within 24 hours, on a separate batch quota at a lower price. Use it for work nobody is waiting for: nightly document review, bulk classification, evaluation runs.
+
+| | Live | Batch |
+| --- | --- | --- |
+| Result time | Seconds | Hours, up to a window |
+| Cost | Standard | Lower |
+| Quota | Your deployment's TPM and RPM | A separate batch queue |
+| Good for | Conversations | Overnight jobs |
+
+You can also group several small items into **one request** when the model can handle them together, which cuts the number of calls, but check accuracy on your data first.
+
+### Controlling spawning
+
+1. **Cap depth.** A subagent may start helpers, but only to a set depth.
+2. **Cap the total** per job, and **budget** tokens and time.
+3. **Queue** the rest, for example with a Service Bus queue and workers that pull at a safe rate.
+4. **Trace parent and child** with one correlation id, so you can see who started whom.
+5. **Fail closed.** When a limit is hit, stop and report. Don't quietly keep going.
+
+<TryIt labs="mas-build-spawning" text="Spawn 40 agents at once, cap them at four, run the job as a batch and stop a runaway worker." />
+
+<Callout type="exam">
+Diagnose and fix. "429 after fan-out" is solved with a **concurrency cap and backoff**. "Overnight, cheaper, no one waiting" is **batch**. "Workers start workers without end" needs a **maximum depth and total cap**. More agents don't add quota.
+</Callout>
+
+<DeepDive title="A faster job with fewer agents">
+
+With a quota that supports about four concurrent workers, forty at once means most calls are rejected and retried. Four at a time with no retries can finish sooner. When you tune, plot completion time against the cap. It usually falls, flattens, then rises again as retries take over.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fabrikam Legal (fictional)"
+  industry="Legal services"
+  problem="An orchestrator started one worker per contract, hit 429 errors, and a worker that spawned its own helpers once started over 200 agents."
+  service="A concurrency cap of 4 matched to quota, backoff with jitter, a maximum depth of 2 and 60 agents per job, with the nightly 5,000-contract review sent as a Global Batch job."
+  why="Interactive work keeps its quota, the nightly job costs less, and spawning can't run away."
+  outcome="Retries fell to zero, the interactive review finished in about six minutes instead of fourteen, and the batch job cost noticeably less."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["A task fans out into many similar subtasks.", "Agents can start other agents.", "Part of the work isn't time-sensitive."]}
+  avoid={["A single request that needs one agent.", "Interactive users are waiting. Don't batch.", "You have no quota numbers. Measure first."]}
+  alternatives={["<strong>A queue with workers</strong> that pull at a steady rate.", "<strong>One agent that loops</strong> over the items.", "<strong>Provisioned throughput</strong> for steady, predictable load."]}
+/>

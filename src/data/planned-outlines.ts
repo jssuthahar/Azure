@@ -68,16 +68,6 @@ export const PLANNED_OUTLINES: Record<string, PlannedOutline> = {
     ],
     note: 'Microsoft changes the AB-620 skills outline on 18 December 2026 (the outline shown here). If you sit the exam before then, check the current study guide.',
   },
-  'ai-500': {
-    asOf: '', verifiedOn: '2026-11-20', passingScore: 700, owner: 'Microsoft',
-    domains: [
-      { title: 'Architect multi-agent solutions', weight: '15–20%' },
-      { title: 'Develop multi-agent solutions in Azure', weight: '30–35%' },
-      { title: 'Evaluate, optimize, and monitor multi-agent solutions', weight: '20–25%' },
-      { title: 'Secure, govern, and deploy multi-agent solutions', weight: '20–25%' },
-    ],
-    note: 'Passing AI-500 alone does not earn the certification. You also need AI-103 (the retired AI-102 does not count).',
-  },
   'ab-100': {
     asOf: 'November 16, 2026', verifiedOn: '2026-11-20', passingScore: 700, owner: 'Microsoft',
     domains: [

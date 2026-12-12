@@ -1,0 +1,196 @@
+---
+title: 'Middleware for Logging, Authorization and Exceptions'
+seoTitle: 'Agent Middleware: Logging, Auth and Errors | AI-500'
+description: 'Design reusable middleware around agent runs and tool calls for logging, authorization and exception handling in Microsoft Agent Framework.'
+answer: >-
+  **Middleware** wraps agent runs, tool calls and model calls so **logging, authorization and exception handling** live in one reusable place instead of every tool. In Microsoft Agent Framework there is **agent**, **function** and **chat** middleware. Each layer calls `call_next`, and a layer can stop the chain by raising **MiddlewareTermination**. Register logging first so it also records denials and errors.
+updated: 2026-12-09
+readingMinutes: 10
+keyTerms:
+  - term: Middleware
+    definition: >-
+      Code that wraps a call, can act before and after it, and can stop or change it.
+  - term: Function middleware
+    definition: >-
+      Agent Framework middleware that intercepts the tool (function) calls an agent makes.
+  - term: call_next
+    definition: >-
+      The callback a middleware layer awaits to pass control to the next layer or to the real call.
+  - term: MiddlewareTermination
+    definition: >-
+      The exception a layer raises, with a result, to end the chain early so the rest never runs.
+  - term: Masking
+    definition: >-
+      Replacing secrets and personal data in a log entry, for example showing only the last digits of a card.
+interview:
+  - level: beginner
+    q: 'What is middleware in an agent system?'
+    a: >-
+      Code that wraps every agent run or tool call. It does the repeated jobs, like logging and checking permissions, once, so each tool doesn't carry its own copy.
+    followUps: []
+  - level: intermediate
+    q: 'How does authorization middleware stop a tool from running?'
+    a: >-
+      It checks the caller's roles before calling call_next. If they're missing, it sets a result such as "Not allowed for your role" and raises MiddlewareTermination. The chain ends and the tool never runs.
+    followUps: []
+  - level: experienced
+    q: 'Why does the order of middleware matter?'
+    a: >-
+      The first registered layer is outermost. If authorization sits outside logging, a denied call ends before logging sees it. I put logging first, then authorization, then exception handling closest to the tool.
+    followUps: []
+  - level: scenario
+    q: 'A tool times out and users see a stack trace. What do you add?'
+    a: >-
+      Exception middleware. It catches the error, logs the full detail for operators, and returns a short safe message such as "A person will follow up". No stack traces or connection strings reach the user.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Agent Framework has agent, function and chat middleware.'
+    - 'Each layer awaits call_next to continue the chain.'
+    - 'MiddlewareTermination with a result stops the chain early.'
+    - 'First registered is outermost: put logging first.'
+    - 'Log who, tool, outcome and duration, and mask secrets.'
+  mistakes:
+    - 'Copying checks into every tool.'
+    - 'Authorization outside logging, so denials vanish.'
+    - 'Logging whole prompts with card numbers.'
+  examTips:
+    - '"Run code on every tool call" = **function middleware**.'
+    - '"Block the call before the tool runs" = **MiddlewareTermination**.'
+    - '"Safe message instead of a stack trace" = **exception handling middleware**.'
+  quick:
+    - q: 'Which middleware type intercepts tool calls?'
+      a: 'Function middleware.'
+    - q: 'How does a layer continue the chain?'
+      a: 'It awaits call_next.'
+    - q: 'How does a layer stop the chain?'
+      a: 'It raises MiddlewareTermination.'
+    - q: 'Which layer should be outermost to see denials?'
+      a: 'Logging.'
+    - q: 'What should logs never contain?'
+      a: 'Unmasked secrets and personal data.'
+references:
+  - title: 'Agent middleware in Microsoft Agent Framework'
+    url: https://learn.microsoft.com/agent-framework/agents/middleware/
+  - title: 'Microsoft Agent Framework overview'
+    url: https://learn.microsoft.com/agent-framework/overview/agent-framework-overview
+related:
+  - agent-framework-langchain-and-langgraph
+  - tool-errors-fallbacks-and-validation
+  - function-calling-and-dynamic-tool-use
+---
+
+## Start with a question
+
+<Story question="Why does a building have one security desk at the door instead of a guard inside every room?">
+
+Because the same checks apply to everyone, and one desk does them the same way every time. It signs people in, checks passes and calls for help when something goes wrong.
+
+**Middleware** is that desk for your agents. Every run and every tool call walks past it, so logging, permissions and error handling happen once and consistently.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Think of a school corridor with three helpers standing in a row.
+
+The first writes down who walks past. The second checks your pass and says "sorry, not you" if it's wrong. The third waits at the end with a plaster in case someone trips.
+
+Every kid goes through the same three helpers to reach the classroom. If the second helper says no, the kid never reaches the class, but the first helper still wrote the name down.
+
+</Eli10>
+
+## The technical explanation
+
+### Three kinds in Agent Framework
+
+| Type | Wraps | Typical use |
+| --- | --- | --- |
+| **Agent middleware** | A whole agent run | Logging a run, input checks, timing |
+| **Function middleware** | Each tool (function) call | Authorization, argument checks, error handling |
+| **Chat middleware** | The request to the model | Redacting prompts, adding headers, caching |
+
+Each layer is a function or class that receives a **context** and a `call_next` callback. It does something before, awaits `call_next()` to run the rest of the chain, then does something after. Layers of the same type form a chain. Agent-level middleware wraps run-level middleware, so for agent layers `[A1, A2]` and run layers `[R1, R2]` the order is `A1, A2, R1, R2, agent, R2, R1, A2, A1`.
+
+### The three jobs
+
+```python
+@agent_middleware
+async def logging_mw(context: AgentContext, call_next):
+    log.info("run start user=%s", context.metadata.get("user"))     # who, not what
+    await call_next()
+    log.info("run end")
+
+@function_middleware
+async def authz_mw(context: FunctionInvocationContext, call_next):
+    if context.function.name in PRIVILEGED and "refunds" not in roles_of(context):
+        context.result = "Not allowed for your role."
+        raise MiddlewareTermination(result=context.result)          # the tool never runs
+    await call_next()
+
+@function_middleware
+async def errors_mw(context: FunctionInvocationContext, call_next):
+    try:
+        await call_next()
+    except Exception:
+        log.exception("tool failed: %s", context.function.name)     # full detail for operators
+        context.result = "I couldn't reach that system. A person will follow up."
+
+agent = Agent(client=client, name="refund-agent", tools=[issue_refund],
+              middleware=[logging_mw, authz_mw, errors_mw])
+```
+
+- **Logging:** record the user or caller id, the tool name, the outcome and the duration. Mask secrets and personal data before writing. Never log whole prompts that may hold card numbers.
+- **Authorization:** check the caller's role or scope before the tool runs. Stop the chain with a result. Middleware is a second line: also give the agent a narrowly scoped identity.
+- **Exceptions:** catch, log the detail privately, return safe text. Combine with retries, breakers and validation from the tool-error lesson.
+
+### Order matters
+
+The first registered layer is the **outermost**. Put **logging first** so denied calls and handled errors are still recorded, then **authorization**, then **exception handling** closest to the tool so it sees the tool's own failures. If a chain looks wrong in tests, print the order before changing logic.
+
+Send the logs to **Application Insights** or your log store through OpenTelemetry, so the same fields work across agents and across frameworks. In other frameworks the idea is the same: LangGraph uses wrappers around nodes, and a gateway such as API Management applies policies in front of MCP servers.
+
+<TryIt labs="mas-tools-middleware" text="Run as an allowed user, as an intern, with a failing tool and with a card number in the prompt." />
+
+<Callout type="exam">
+Match the requirement to the layer. "Intercept every tool call" is **function middleware**. "Stop the call before the tool runs" is **MiddlewareTermination**. "Show a safe message, keep the detail in logs" is **exception handling**. "Denials missing from logs" means **logging is registered too late**.
+</Callout>
+
+<DeepDive title="Middleware is not your only control">
+
+Middleware runs inside your application, so a bug or a bypass in the app skips it. Treat it as one layer. Give each agent its own scoped identity, restrict tools at the platform (such as `allowed_tools` for MCP), and enforce hard limits inside the tool itself. For rules that must never be broken, such as a maximum refund, code them where the money moves.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="Three agent teams copied their own role checks and logging into each tool. Denials were logged by one team, silently ignored by another, and one tool leaked a stack trace to a customer."
+  service="A shared middleware package for Microsoft Agent Framework: logging first with card-number masking, authorization by role, and exception handling with a safe message."
+  why="One implementation applies the same rules to every agent, and denials and errors always appear in the logs."
+  outcome="Audits could count denials by tool, the leaked stack trace never recurred, and a new tool got all three protections by being registered on the agent."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'The same check or log is needed around many tools or agents.',
+    'You want denials and handled errors recorded consistently.',
+    'Several teams should share one tested implementation.',
+  ]}
+  avoid={[
+    'A rule that must never be broken. Enforce it inside the tool too.',
+    'Heavy business logic that belongs in the tool or workflow.',
+    'Logging that stores secrets or full prompts.',
+  ]}
+  alternatives={[
+    '<strong>A gateway policy</strong> in API Management for MCP and API traffic.',
+    '<strong>A workflow step</strong> for approvals and checks.',
+    '<strong>Tool-level checks</strong> for hard limits.',
+  ]}
+/>

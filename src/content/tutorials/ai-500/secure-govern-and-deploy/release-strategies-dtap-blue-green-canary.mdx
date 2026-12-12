@@ -1,0 +1,197 @@
+---
+title: "Release Strategies: DTAP, Blue/Green, Canary and Rollback"
+seoTitle: "DTAP, Blue/Green and Canary Releases | AI-500"
+description: "Choose between DTAP, blue/green and canary releases for agent systems, and plan multi-environment rollout and rollback on Azure. AI-500 4.3.1 and 4.3.2."
+answer: "**DTAP** moves one build through **Development, Test, Acceptance and Production** with a gate between each. **Blue/green** runs two full copies and switches all traffic between them, so a rollback is a switch back. A **canary** sends a small share of live traffic to the new version first and grows it while metrics stay healthy, rolling back automatically if they don't. They combine: DTAP before production, then blue/green or a canary in production. Always keep the previous version running until the new one has proved itself."
+updated: 2026-12-09
+readingMinutes: 12
+keyTerms:
+  - term: "DTAP"
+    definition: "Development, Test, Acceptance, Production: the ordered environments a build passes through."
+  - term: "Blue/green deployment"
+    definition: "Two identical environments, one live and one idle. You deploy to the idle one and switch traffic to it."
+  - term: "Canary release"
+    definition: "Sending a small, growing percentage of production traffic to a new version while watching its health."
+  - term: "Rollback"
+    definition: "Returning traffic to the last good version, ideally by changing a pointer or weight and not by rebuilding."
+  - term: "Revision"
+    definition: "A versioned snapshot of a Container Apps application. In multiple revision mode, traffic can be split between revisions."
+  - term: "Deployment slot"
+    definition: "A live staging copy of an App Service app. Swapping a slot with production switches traffic between versions."
+interview:
+  - level: beginner
+    q: "What is the difference between blue/green and canary?"
+    a: "Blue/green switches all traffic from one full copy to another, in one step. A canary sends only a small share to the new version first and grows it. Blue/green is a quick switch, canary is a careful ramp."
+    followUps: []
+  - level: intermediate
+    q: "Why not just test in staging and release to everyone?"
+    a: "Staging never matches production traffic perfectly, and agents are non-deterministic. A canary shows how the new version behaves with real users while only a few are exposed."
+    followUps: []
+  - level: experienced
+    q: "What should a canary watch for an agent system?"
+    a: "Failed requests and latency per version, plus a quality signal such as an evaluation score on sampled traffic, tool error rates and cost per request. I watch the canary's own numbers and not the blended average."
+    followUps: []
+  - level: scenario
+    q: "v2 of the support agent shows a 6% error rate on a 10% canary with a 2% limit. What happens?"
+    a: "Traffic goes back to v1 automatically or by the first person who sees the alert, the failed revision stays up for investigation, and I fix, add a test, and retry with a smaller canary."
+    followUps: []
+revision:
+  keyPoints:
+    - "DTAP is about environments and gates. Blue/green is about two copies and a switch. Canary is about a growing traffic share."
+    - "Rollback should be a pointer change, not a rebuild."
+    - "Keep the previous version running until the new one proves itself."
+    - "Canary needs per-version metrics and an agreed limit."
+    - "On Azure: deployment slots swap for blue/green, Container Apps revisions with traffic weights for canary."
+  mistakes:
+    - "A canary with no error limit and nobody watching it."
+    - "Looking at the blended error rate and missing a bad canary."
+    - "Deleting the old version at the moment of the swap."
+  examTips:
+    - "\"Promote through Dev, Test, Acceptance, Production\" = **DTAP**."
+    - "\"Swap and swap back\" = **blue/green**."
+    - "\"5% of traffic first\" = **canary**."
+    - "\"Fastest rollback\" = **switch traffic back to the still-running version**."
+  quick:
+    - q: "What does the A in DTAP stand for?"
+      a: "Acceptance."
+    - q: "Which strategy runs two full copies?"
+      a: "Blue/green."
+    - q: "Which strategy exposes only some users?"
+      a: "Canary."
+    - q: "What does an App Service slot swap do?"
+      a: "Switches traffic between two versions of an app."
+    - q: "How do you split traffic in Container Apps?"
+      a: "Use multiple revision mode and set revision weights."
+references:
+  - title: "Container Apps traffic splitting"
+    url: https://learn.microsoft.com/azure/container-apps/traffic-splitting
+  - title: "Container Apps revisions"
+    url: https://learn.microsoft.com/azure/container-apps/revisions
+  - title: "Set up staging environments in App Service"
+    url: https://learn.microsoft.com/azure/app-service/deploy-staging-slots
+  - title: "Foundry deployments overview"
+    url: https://learn.microsoft.com/azure/ai-foundry/concepts/deployments-overview
+related:
+  - testing-strategy-for-agent-systems
+  - cicd-and-infrastructure-as-code-for-agents
+  - configure-model-and-agent-deployments
+---
+
+## Start with a question
+
+<Story question="What if version 2 is worse and everybody already has it?">
+
+Anil's team releases version 2 of the support agent on Monday at 9 a.m., to all customers at once. By 9:20 the tool error rate has tripled and 400 customers have seen wrong answers. Rolling back means rebuilding version 1 and redeploying, which takes an hour.
+
+The release wasn't unusually risky. It was **unusually exposed**: no stages, no small test group and no old copy ready to switch back to.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A restaurant adds a new dish. It could swap the whole menu overnight and hope. Or it can:
+
+**Practise** the dish in the kitchen, then with the staff, then with a friendly table. That's **DTAP**.
+
+Have two kitchens, one cooking the old menu and one the new, and move the customers over at once. If the new kitchen burns the soup, they move back. That's **blue/green**.
+
+Or offer the new dish to one table in ten, watch the faces, and offer it to more tables if people smile. That's a **canary**.
+
+</Eli10>
+
+## The technical explanation
+
+### Three strategies, three questions
+
+| | **DTAP** | **Blue/green** | **Canary** |
+| --- | --- | --- | --- |
+| **Question** | Where is the build tested? | Which copy serves traffic? | How much traffic gets the new version? |
+| **Users exposed to a bad version** | None until production | Everyone, until you swap back | Only the canary share |
+| **Rollback** | Don't promote, or redeploy | Swap back in seconds | Set the new version to 0% |
+| **Extra cost** | Several environments | Two full copies during release | Two versions running |
+| **Needs** | Gates and test results | Smoke tests before the swap | Per-version metrics and a limit |
+
+They aren't alternatives. A mature release uses **DTAP before production** and a **canary or blue/green in production**.
+
+### DTAP
+
+The same build is promoted through **Development, Test, Acceptance, Production**. Each step has a gate: unit tests in Dev, integration and evaluations in Test, a rehearsal with realistic data and business sign-off in Acceptance. On Azure the environments are often separate resource groups or subscriptions deployed from the same Bicep with different parameters, and a pipeline environment can require approval before Production. Foundry projects and agent versions follow the same idea: build and evaluate in dev, publish the tested version to prod.
+
+**Rule**: promote the same artefact, not a rebuild. What passed Acceptance is what runs in Production.
+
+### Blue/green
+
+You run **blue** (live) and **green** (new) at the same time. Deploy to green, smoke test it, then swap. On **App Service** the idle copy is a **deployment slot**:
+
+```bash
+az webapp deployment slot swap -g rg-agents -n app-support-agent --slot green --target-slot production
+```
+
+Rollback is the same command in the other direction, which is quick because the old version is still warm. Check slot-specific settings (such as connection strings that should stay with an environment) before you swap.
+
+### Canary
+
+Send a small percentage to the new version and increase it in steps. On **Azure Container Apps**, switch to **multiple revision mode**, deploy the new revision with a label, and set **traffic weights**:
+
+```bash
+az containerapp ingress traffic set -n ca-support-agent -g rg-agents \
+  --revision-weight ca-support-agent--v1=90 ca-support-agent--v2=10
+```
+
+Define the limits before you start: for example "error rate under 2%, p95 latency within 20% of v1, groundedness score on sampled answers at least 4.0". A pipeline step or alert action can read the metrics and either raise the weight or move it back.
+
+### Rollback
+
+- **Pointer, not rebuild**: swap a slot, set weights, point the agent endpoint back at the previous published version.
+- **Keep the old version running** until the new one has run cleanly for an agreed time.
+- **Investigate with the failed revision still available**, then fix, add a test, and try again with a smaller exposure.
+- **Plan for data**: a rollback can't undo a schema change or a sent email. Make schema changes backward compatible, and have tools be safe to retry.
+
+### Agents add two twists
+
+Agent behaviour varies from run to run, so watch quality signals as well as errors. And a model version change is a release too: pin versions, test the new one in a lower environment and canary it in production.
+
+<TryIt labs="mas-secure-release" text="Promote through DTAP in order, swap and roll back blue/green, then run a healthy canary and an unhealthy one that rolls itself back." />
+
+<Callout type="exam">
+Match the strategy to the wording. "Environments in order" is **DTAP**. "Two copies, switch and switch back" is **blue/green**. "Small share first, monitor, grow" is **canary**. "Fastest rollback" is **changing traffic to a version that is still running**. On Azure, **slots** are the blue/green tool for App Service and **revisions with weights** are the canary tool for Container Apps.
+</Callout>
+
+<DeepDive title="Rollback has limits">
+
+Switching traffic back is easy. Undoing what the new version already did is not. If v2 sent emails, wrote rows in a new format or changed a schema, v1 may not understand the result. Plan for it: make database changes backward compatible for two versions, keep tools idempotent so a retry doesn't double a refund, and use approval for irreversible actions. The best rollback is a release that never needed one.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fabrikam Retail (fictional)"
+  industry="Retail"
+  problem="A Monday release of the support agent went to every customer at once. The error rate tripled, and the rollback took an hour."
+  service="DTAP environments deployed from one Bicep, then a canary on Container Apps: v2 gets 10% of traffic, then 25% and 100% only while errors stay under 2% and sampled groundedness stays at 4.0 or more. v1 keeps running until the end."
+  why="A bad version now reaches only a small share of users, and the metrics move the traffic back without a person."
+  outcome="The next faulty release was caught on the 10% step with about 40 customers affected and rolled back in under a minute."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    "A new agent version could behave differently with real users.",
+    "You need a very fast rollback (blue/green) or a small blast radius (canary).",
+    "Compliance wants separate, gated environments (DTAP).",
+  ]}
+  avoid={[
+    "You have no per-version metrics, so a canary tells you nothing.",
+    "You delete the old version at the moment of the swap.",
+    "You rebuild the artefact for each environment so Production is not what was tested.",
+  ]}
+  alternatives={[
+    "<strong>Feature flags</strong> to turn a behaviour on for some users without a deployment.",
+    "<strong>Agent versions</strong> in Foundry: publish a version and point the endpoint at the last good one to roll back.",
+    "<strong>Shadow traffic</strong> to test a new version on copies of requests with no user impact.",
+  ]}
+/>

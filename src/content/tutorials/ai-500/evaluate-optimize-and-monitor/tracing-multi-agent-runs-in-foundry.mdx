@@ -1,0 +1,202 @@
+---
+title: 'Tracing Multi-Agent Runs in Foundry'
+seoTitle: 'Tracing Multi-Agent Runs in Foundry | AI-500'
+description: 'Trace a multi-agent run end to end in Foundry: Application Insights, spans, tokens, correlation IDs, trace context propagation and alerts on failing spans.'
+answer: >-
+  A **trace** is one request, and **spans** are its steps: each **invoke_agent**, **plan**, **execute_tool** and model call, with tokens and timings. Connect **Application Insights** to the Foundry project for **server-side traces**, instrument your own code with **OpenTelemetry**, and **pass the trace context and a correlation ID** on every hop so one request is one trace. Add **alerts** on failing spans and **redact** sensitive content.
+updated: 2026-12-09
+readingMinutes: 12
+keyTerms:
+  - term: Trace
+    definition: >-
+      The record of one request as it moves through agents, models and tools.
+  - term: Span
+    definition: >-
+      One timed step inside a trace, with attributes such as tokens and tool arguments.
+  - term: Correlation ID
+    definition: >-
+      An identifier carried on every hop so telemetry from one request can be joined.
+  - term: Trace context
+    definition: >-
+      The W3C traceparent information passed between services so spans link into one trace.
+  - term: Server-side tracing
+    definition: >-
+      Traces Foundry records for hosted agents once Application Insights is connected.
+interview:
+  - level: beginner
+    q: >-
+      What is a span?
+    a: >-
+      One step in a run, such as a model call or a tool call, with its start and end time.
+    followUps: []
+  - level: intermediate
+    q: >-
+      Why do my three agents show three traces?
+    a: >-
+      The orchestrator probably didn't pass the trace context. I inject the W3C traceparent when calling each agent and extract it on the other side.
+    followUps: []
+  - level: experienced
+    q: >-
+      What do you put in traces and what do you keep out?
+    a: >-
+      Tokens, timings, tool names and a conversation ID, yes. Secrets and unneeded personal data, no. I redact before it reaches telemetry and restrict who can read it.
+    followUps: []
+  - level: scenario
+    q: >-
+      A customer reports a bad answer. How do you find the run?
+    a: >-
+      I search the traces by the conversation ID from their chat. One query returns the whole run and I read the slowest or failing span.
+    followUps: []
+revision:
+  keyPoints:
+    - >-
+      A trace is a request, spans are its steps.
+    - >-
+      Connect Application Insights to enable server-side traces for Foundry agents.
+    - >-
+      Server-side traces are kept for 90 days in the portal.
+    - >-
+      Pass trace context so spans join one trace.
+    - >-
+      Use a conversation or correlation ID to find a run.
+    - >-
+      Redact sensitive content and limit access.
+  mistakes:
+    - >-
+      Not propagating trace context between agents.
+    - >-
+      Recording prompts with personal data unredacted.
+    - >-
+      No alert on error spans.
+  examTips:
+    - >-
+      **Three agents, three traces** means context was not propagated.
+    - >-
+      **Span names** to know: invoke_agent, plan, execute_tool.
+  quick:
+    - q: >-
+        What is a span?
+      a: >-
+        One timed step in a trace.
+    - q: >-
+        Where are Foundry traces stored?
+      a: >-
+        Application Insights.
+    - q: >-
+        What joins agents into one trace?
+      a: >-
+        Trace context propagation.
+    - q: >-
+        How do you find a customer's run?
+      a: >-
+        Search by conversation ID.
+    - q: >-
+        Which span shows a tool call?
+      a: >-
+        execute_tool.
+references:
+  - title: 'Agent tracing overview'
+    url: https://learn.microsoft.com/azure/foundry/observability/concepts/trace-agent-concept
+  - title: 'Set up tracing in Foundry'
+    url: https://learn.microsoft.com/azure/foundry/observability/how-to/trace-agent-setup
+  - title: 'Monitor agents with the Agent Monitoring Dashboard'
+    url: https://learn.microsoft.com/azure/foundry/observability/how-to/how-to-monitor-agents-dashboard
+related:
+  - reliability-monitoring-drift-and-remediation
+  - human-review-of-agents-in-foundry
+  - observability-and-monitoring-components
+---
+## Start with a question
+
+<Story question="A customer says the team was slow. Which of the three agents was it?">
+
+A parcel passes through a sorting hub, a van and a local depot. If each stage writes its own tracking number, the customer can't see the journey. If the parcel carries one number, one search shows every stop and where it sat for two days.
+
+A **trace ID** and a **correlation ID** are that number.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+You pass a note along a line of kids. Each kid writes their name and the time on the note. When it gets to the end, you can read who held it longest.
+
+If a kid starts a new note instead of using the same one, you can't follow it any more.
+
+</Eli10>
+
+## The technical explanation
+
+### Foundry tracing
+
+Foundry stores traces in **Application Insights**, using OpenTelemetry semantic conventions. Connect a resource under **Build > Agents > Traces**, and Foundry logs **server-side traces** for prompt agents, hosted agents and workflows (workflow agents are preview), with no code changes, kept 90 days in the portal. To read them you need the **Log Analytics Reader** role.
+
+### Spans in a multi-agent run
+
+| Span | Meaning |
+| --- | --- |
+| invoke_agent | An agent run, nested when one agent calls another |
+| invoke_workflow | A coordinated workflow |
+| plan | A planning phase |
+| execute_tool | A tool call, with arguments and result |
+| model call | Tokens and duration |
+
+Microsoft and Cisco Outshift contribute multi-agent semantic conventions that build on OpenTelemetry GenAI and **W3C Trace Context**. They are in development status, so names can change. The slowest span points to the fix: in the lab it's the delivery tool, not the model.
+
+### Make it one trace
+
+```python
+with tracer.start_as_current_span("invoke_agent orchestrator") as root:
+    root.set_attribute("gen_ai.conversation.id", conversation_id)
+    headers = {}; propagate.inject(headers)     # W3C traceparent
+    call_agent("billing", headers)              # the agent calls propagate.extract(headers)
+```
+
+Skip the inject and each agent starts its own trace, so you get orphans. For code you write, opt in with `AZURE_EXPERIMENTAL_ENABLE_GENAI_TRACING=true`.
+
+### Privacy and alerts
+
+Traces can hold user input and tool arguments. Don't put secrets in span attributes, redact personal data, and treat traces like production logs with the same access and retention. Add an alert on failing spans so a failure sends a link to the trace.
+
+<TryIt labs="mas-evaluate-tracing" text="Switch tracing on, run the team with and without context propagation, then find the run by conversation ID." />
+
+<Callout type="exam">
+**Separate traces for one request** means missing context propagation. **Find one customer's run** means a conversation or correlation ID. **Where do traces live** means Application Insights.
+</Callout>
+
+<DeepDive title="Server-side or client-side">
+
+Start with server-side traces, which Foundry records for hosted agents. Add client-side OpenTelemetry for your own orchestration code, or for agents that run outside Foundry, which you register as external agents and send traces to the same Application Insights.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Woodgrove Logistics (fictional)"
+  industry="Logistics"
+  problem="A customer said the support team was slow, and the logs of the orchestrator, billing and delivery agents had unrelated IDs."
+  service="Application Insights connected to Foundry, OpenTelemetry in the orchestrator with trace context injected on each agent call, and an alert on error spans."
+  why="One conversation ID returned six spans in order, and the slowest was the order-status tool at 2.1 seconds."
+  outcome="The tool backend was fixed, and the p95 run time fell by a third."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'More than one agent or tool is involved.',
+    'You need to debug slow or wrong runs.',
+    'You want alerts tied to evidence.',
+  ]}
+  avoid={[
+    'You would log secrets or raw personal data in spans.',
+    'A single prompt with no tools. Basic logs may be enough.',
+  ]}
+  alternatives={[
+    '<strong>Agent Monitoring Dashboard</strong> for trends.',
+    '<strong>Evaluations</strong> for quality scores.',
+    '<strong>Application logs</strong> for simple apps.',
+  ]}
+/>

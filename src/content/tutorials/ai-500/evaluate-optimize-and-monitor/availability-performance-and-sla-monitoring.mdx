@@ -1,0 +1,190 @@
+---
+title: 'Availability, Performance and SLA Monitoring'
+seoTitle: 'Availability, Performance and SLA Monitoring | AI-500'
+description: 'Monitor availability, latency percentiles and SLA adherence for agent solutions with Application Insights and Azure Monitor, including composite SLA maths.'
+answer: >-
+  Use **availability tests** to probe the agent API on a schedule from several locations, track **percentile latency** (p95, p99) beside availability, and alert with **Azure Monitor** to an **action group**. Compare the real month against your **SLA** target, and remember chained services **multiply** their availability, so the whole is lower than any part.
+updated: 2026-12-09
+readingMinutes: 11
+keyTerms:
+  - term: SLA
+    definition: >-
+      A service level agreement: the availability a provider or team commits to, often as a percentage per month.
+  - term: Availability test
+    definition: >-
+      A scheduled probe that calls an endpoint from several locations.
+  - term: Percentile latency
+    definition: >-
+      The response time that a share of requests stays under, such as p95.
+  - term: Error budget
+    definition: >-
+      The downtime a target allows: 0.05% of a 43,200-minute month is 21.6 minutes.
+  - term: Composite SLA
+    definition: >-
+      The combined availability of dependent services, found by multiplying them.
+interview:
+  - level: beginner
+    q: >-
+      What does an availability test do?
+    a: >-
+      It calls your endpoint every few minutes from different places, so you find out about an outage before users tell you.
+    followUps: []
+  - level: intermediate
+    q: >-
+      Why not use average latency?
+    a: >-
+      The average hides the slow tail. p95 and p99 show what your unlucky users feel.
+    followUps: []
+  - level: experienced
+    q: >-
+      Three services at 99.9%, 99.95% and 99.9% in series. What is the whole?
+    a: >-
+      About 99.75%. You multiply them, so it's lower than any one. To promise more, I add redundancy or a fallback.
+    followUps: []
+  - level: scenario
+    q: >-
+      The month had a 40-minute outage against a 99.95% target. Met?
+    a: >-
+      No. The target allows about 21.6 minutes in a 30-day month, so 40 minutes breaks it.
+    followUps: []
+revision:
+  keyPoints:
+    - >-
+      Probe availability on a schedule from several locations.
+    - >-
+      Alert on failures from more than one location.
+    - >-
+      Track p95 and p99 latency, not only the average.
+    - >-
+      Availability is one minus downtime over total time.
+    - >-
+      Serial dependencies multiply.
+    - >-
+      Alert rules notify an action group.
+  mistakes:
+    - >-
+      Calling a service healthy because it is up but slow.
+    - >-
+      Checking only the web server, not its dependencies.
+    - >-
+      Averaging SLAs of dependent services.
+  examTips:
+    - >-
+      **Product of availabilities** is the composite SLA.
+    - >-
+      **Up but slow** needs a latency alert, not an availability test alone.
+  quick:
+    - q: >-
+        How do you find an outage early?
+      a: >-
+        A scheduled availability test.
+    - q: >-
+        Why use p95?
+      a: >-
+        It shows the slow tail.
+    - q: >-
+        How do you combine serial SLAs?
+      a: >-
+        Multiply them.
+    - q: >-
+        What is the error budget at 99.95% for 30 days?
+      a: >-
+        About 21.6 minutes.
+    - q: >-
+        Where do alerts notify?
+      a: >-
+        An action group.
+references:
+  - title: 'Application Insights availability tests'
+    url: https://learn.microsoft.com/azure/azure-monitor/app/availability-overview
+  - title: 'Monitor agents with the Agent Monitoring Dashboard'
+    url: https://learn.microsoft.com/azure/foundry/observability/how-to/how-to-monitor-agents-dashboard
+  - title: 'Observability in generative AI (Foundry)'
+    url: https://learn.microsoft.com/azure/foundry/concepts/observability
+related:
+  - reliability-monitoring-drift-and-remediation
+  - tracing-multi-agent-runs-in-foundry
+  - observability-and-monitoring-components
+---
+## Start with a question
+
+<Story question="The service was up all month, so why were users unhappy, and did we keep our promise?">
+
+A bus that always runs is not much use if it takes three hours. Passengers care about 'does it come' and 'how long does it take'.
+
+Availability answers the first, **percentile latency** answers the second, and the **SLA** is the written promise you compare both against.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A shop promises to be open 99.9% of the time. Someone checks the door every five minutes from different streets. If it's locked, they write it down. At the end of the month you count how long it was locked.
+
+If the shop needs a supplier who is also sometimes closed, the shop can't promise more than both together.
+
+</Eli10>
+
+## The technical explanation
+
+### What to measure
+
+| Measure | Tool | Why |
+| --- | --- | --- |
+| Availability | Application Insights **availability test** (standard test) | Know about outages first |
+| Latency | **Percentiles** such as p95 and p99 | See the slow tail |
+| Reliability | Failed requests, dependency failures | Find the failing part |
+| SLA adherence | Availability over the month vs the target | Prove the promise |
+
+Point the test at a **health endpoint** that checks dependencies, not only that the web server answers. Alert when it fails from **two or more locations**, so one network blip doesn't page anyone, and send alerts to an **action group**.
+
+### The maths
+
+Availability is 1 minus downtime divided by total minutes. A 30-day month is 43,200 minutes. At 99.95% you may be down about 21.6 minutes. A 40-minute outage gives 99.907%, so the target is missed.
+
+For chained services, multiply: 0.999 x 0.9995 x 0.999 is about 0.9975, or 99.75%. That's below a 99.9% promise, so you need a fallback or a second region.
+
+Check the published SLA of each Azure service you depend on on Microsoft Learn, because they differ by service and configuration.
+
+<TryIt labs="mas-evaluate-health-sla" text="Report the month against a 99.95% target, then work out the composite availability." />
+
+<Callout type="exam">
+**Multiply** for services in series. **Percentiles** for the slow tail. **Availability test from several locations** for proactive detection.
+</Callout>
+
+<DeepDive title="Planned downtime and SLAs">
+
+Check whether your SLA excludes planned maintenance and what counts as unavailable. A model endpoint that answers 429 for ten minutes may or may not count, so agree the definition before you report the figure.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Woodgrove Health (fictional)"
+  industry="Healthcare"
+  problem="A triage assistant promised 99.95% availability, but a 40-minute model endpoint outage and slow replies were only noticed through complaints."
+  service="An Application Insights availability test every five minutes from five locations, a p95 latency alert and a monthly SLA report."
+  why="Failed probes from two locations paged on-call within ten minutes, and percentiles exposed the slow tail."
+  outcome="The team measured 99.907% for the month, missed the target and added a secondary region."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Users or contracts depend on a stated availability.',
+    'The agent calls several dependent services.',
+    'You need evidence for an SLA review.',
+  ]}
+  avoid={[
+    'An internal prototype with no promise to keep.',
+    'You only test the home page, not the agent path.',
+  ]}
+  alternatives={[
+    '<strong>Foundry Monitor tab</strong> for agent health.',
+    '<strong>Azure Service Health</strong> for platform incidents.',
+    '<strong>Multi-region design</strong> to raise the composite figure.',
+  ]}
+/>

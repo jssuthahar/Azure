@@ -1,0 +1,194 @@
+---
+title: 'Cost: Quotas, Allocations and Chargebacks'
+seoTitle: 'Cost, Quotas, Allocations, Chargebacks | AI-500'
+description: 'Monitor and manage the cost of a multi-agent platform: tags and policy for chargeback, budgets with alerts, and quota allocations per team and deployment.'
+answer: >-
+  Split the bill with **tags** (enforced by **Azure Policy**) and **cost analysis grouped by tag**, which is the data for a **chargeback**. **Budgets** alert at thresholds on **actual** and **forecast** spend but don't stop spending. **Quota** (tokens per minute) is the allocation you divide between deployments, and a **deployment per team** stops one team's burst from throttling the others.
+updated: 2026-12-09
+readingMinutes: 11
+keyTerms:
+  - term: Chargeback
+    definition: >-
+      Billing each team for the cost of what it used.
+  - term: Tag
+    definition: >-
+      A name and value on a resource, such as team = support, used to group cost.
+  - term: Budget
+    definition: >-
+      A Cost Management amount with alerts at chosen thresholds.
+  - term: Quota
+    definition: >-
+      The pool of capacity, such as tokens per minute, allowed for a model in a subscription and region.
+  - term: Allocation
+    definition: >-
+      The share of quota given to one deployment or team.
+interview:
+  - level: beginner
+    q: >-
+      What is a chargeback?
+    a: >-
+      Sending each team a bill for what it used. It only works if every cost line has an owner.
+    followUps: []
+  - level: intermediate
+    q: >-
+      Does a budget stop overspending?
+    a: >-
+      No. It sends alerts. If you want an action, you attach an action group or automation.
+    followUps: []
+  - level: experienced
+    q: >-
+      Shared deployment or one per team?
+    a: >-
+      Shared is simpler but one team's burst throttles everyone, and cost is harder to split. Per team isolates quota and cost, but you manage more deployments.
+    followUps: []
+  - level: scenario
+    q: >-
+      Part of the bill has no owner. What do you do?
+    a: >-
+      I enforce a required team tag with a policy, remediate existing resources and group costs by the tag.
+    followUps: []
+revision:
+  keyPoints:
+    - >-
+      Tags plus policy give every cost line an owner.
+    - >-
+      Group cost analysis by tag for chargeback.
+    - >-
+      Budgets alert on actual and forecast spend.
+    - >-
+      Budgets don't stop spending on their own.
+    - >-
+      Quota is a pool you allocate across deployments.
+    - >-
+      Per-team deployments isolate bursts.
+  mistakes:
+    - >-
+      Assuming a budget blocks spending.
+    - >-
+      Leaving resources untagged.
+    - >-
+      One shared deployment for teams with very different traffic.
+  examTips:
+    - >-
+      **Who spent what** means tags and cost analysis.
+    - >-
+      **One team starves another** means separate allocations.
+  quick:
+    - q: >-
+        What does chargeback need?
+      a: >-
+        Every cost line to have an owner.
+    - q: >-
+        How do you enforce a tag?
+      a: >-
+        Azure Policy.
+    - q: >-
+        Does a budget stop spend?
+      a: >-
+        No, it alerts.
+    - q: >-
+        What is quota?
+      a: >-
+        A pool of capacity you allocate to deployments.
+    - q: >-
+        How do you isolate teams?
+      a: >-
+        A deployment and allocation per team.
+references:
+  - title: 'Tutorial: create and manage budgets'
+    url: https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets
+  - title: 'Manage Azure OpenAI in Foundry Models quota'
+    url: https://learn.microsoft.com/azure/foundry/openai/how-to/quota
+  - title: 'AI gateway capabilities in Azure API Management'
+    url: https://learn.microsoft.com/azure/api-management/genai-gateway-capabilities
+related:
+  - token-usage-limits-and-loop-controls
+  - task-duration-parallelism-and-rate-limits
+  - tracing-multi-agent-runs-in-foundry
+---
+## Start with a question
+
+<Story question="Who should pay for this month's AI bill, and why is part of it nobody's?">
+
+Four flatmates share one electricity bill. Without separate meters, they argue. With a meter per flat, each pays for their own use, and a flat that runs a heater all night can't switch off the lights for everyone.
+
+**Tags** are the meters for cost. **Quota allocations** are the fuses for capacity.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A class shares one big box of crayons. One kid takes them all, and the others can't draw. So the teacher gives each table its own small box and writes the table's name on it.
+
+Now you know who used what, and nobody runs out because of someone else.
+
+</Eli10>
+
+## The technical explanation
+
+### Know who spent what
+
+1. **Tag** resources with team (and project, environment). Use **Azure Policy** to require the tag, and remediate old resources.
+2. In **Cost analysis**, group by the tag. Untagged spend shows up as its own line, which is the one to fix.
+3. For shared deployments, send token metrics from the **API Management gateway** with a subscription dimension, so you can split usage that the bill can't.
+
+Tags don't always follow costs automatically for every service, so check each one.
+
+### Budgets
+
+A **budget** in Cost Management tracks spend against an amount for a scope, optionally filtered by tag, and alerts at thresholds such as 80% actual and 100% forecast. It doesn't stop anything. Attach an **action group** or automation if you want an automatic response.
+
+### Quota and allocation
+
+Quota is a pool per subscription, region and model, in tokens per minute. You divide it among deployments. If all teams share one deployment, a burst from sales returns **429** to support too.
+
+| Layout | Strength | Cost |
+| --- | --- | --- |
+| One shared deployment | Simple, efficient | A burst throttles everyone, hard to split cost |
+| A deployment per team | Isolation and clean chargeback | More to manage, idle capacity |
+
+If the pool is full, reduce an unused allocation or request more quota.
+
+<TryIt labs="mas-evaluate-cost-chargeback" text="Group cost by tag, apply a tag policy, create a budget and compare shared and per-team quota." />
+
+<Callout type="exam">
+**Cost per team** means tags and cost analysis. **Warn before month end** means a budget with a forecast alert. **One team throttles another** means a separate allocation per team.
+</Callout>
+
+<DeepDive title="Tags and shared resources">
+
+Some resources serve several teams, such as a shared search service. Tag them with a platform owner, then split their cost by a usage measure (token metrics, request counts) in your chargeback report.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Group (fictional)"
+  industry="Retail"
+  problem="Finance saw one large AI bill, and 9,000 rupees of it belonged to nobody. A sales promotion also throttled the support team."
+  service="A required team tag by Azure Policy, a budget filtered by tag with 80% actual and 100% forecast alerts, and separate deployments with their own quota."
+  why="Every cost line gained an owner, and the sales burst only affected sales."
+  outcome="Monthly chargeback reports went out on time with no untagged spend."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Several teams share an agent platform.',
+    'Finance needs chargeback or showback.',
+    'Different teams have different traffic.',
+  ]}
+  avoid={[
+    'One small team. A budget alert may be enough.',
+    'You would create dozens of deployments with no one to manage them.',
+  ]}
+  alternatives={[
+    '<strong>Gateway token metrics</strong> for showback on a shared deployment.',
+    '<strong>Reservations or provisioned throughput</strong> for steady load.',
+    '<strong>Separate subscriptions</strong> per team.',
+  ]}
+/>

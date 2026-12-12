@@ -1,0 +1,209 @@
+---
+title: "Testing Strategy: Unit, Regression, Integration and Evaluations"
+seoTitle: "Testing Strategy for Agent Systems | AI-500"
+description: "Layer unit, integration and regression tests with automated evaluations to test non-deterministic multi-agent systems before release. AI-500 objective 4.3.3."
+answer: "Test an agent system in **layers, cheapest first**. **Unit tests** cover deterministic code: tool schemas, routing rules, limits. **Integration tests** run the agent against its tools, usually with downstream APIs mocked. A **regression set** replays saved conversations to catch behaviour that changed. **Automated evaluations** score answer quality (groundedness, task adherence, tool call accuracy) against **thresholds**, because model output varies and exact-match assertions break. Run them in the pipeline and fail the build when a score drops."
+updated: 2026-12-09
+readingMinutes: 11
+keyTerms:
+  - term: "Unit test"
+    definition: "A fast test of one piece of deterministic code, such as a tool's input validation, with no model call."
+  - term: "Integration test"
+    definition: "A test that runs several parts together, such as an agent calling a tool, often with the downstream service mocked."
+  - term: "Regression test"
+    definition: "A test that replays known cases to check that a change did not break behaviour that used to work."
+  - term: "Automated evaluation"
+    definition: "A scored run of an agent or model over a dataset with evaluators such as groundedness or tool call accuracy."
+  - term: "Threshold"
+    definition: "The minimum score that an evaluation must reach for the build to pass."
+  - term: "Non-determinism"
+    definition: "The same input can give different wording on different runs, so tests check properties and scores, not exact text."
+interview:
+  - level: beginner
+    q: "Why can't we test an agent with exact answer matches?"
+    a: "The wording changes from run to run, even when the answer is right. So we test what must stay true: the right tool was called, the policy was quoted, the score is above a threshold."
+    followUps: []
+  - level: intermediate
+    q: "What belongs in a unit test for an agent system?"
+    a: "Anything deterministic: tool input schemas, routing rules, refund limits, parsing, retry logic. They need no model call, so they're fast and free and run on every commit."
+    followUps: []
+  - level: experienced
+    q: "How do you keep an evaluation gate from becoming flaky?"
+    a: "A fixed dataset in Git, fixed evaluator settings, a judge model pinned to a version, thresholds with some margin, and sometimes several runs averaged. I also read the failing rows, not just the average."
+    followUps: []
+  - level: scenario
+    q: "All code tests pass but users say answers got worse after a prompt change. What was missing?"
+    a: "An automated evaluation on a representative dataset. Code tests can't see that groundedness dropped. I'd add the evaluation to the pipeline with a threshold, and add the failing conversations to the regression set."
+    followUps: []
+revision:
+  keyPoints:
+    - "Test in layers: unit, integration, regression, evaluation."
+    - "Cheap deterministic tests first, model-based evaluations last."
+    - "Use thresholds on scores, not exact string matches."
+    - "Mock downstream APIs in integration tests so results are repeatable."
+    - "Add every real failure to the regression set."
+  mistakes:
+    - "Only unit testing the code and never scoring answer quality."
+    - "Asserting exact wording of model output."
+    - "Evaluating on a dataset so small or so easy that it always passes."
+  examTips:
+    - "\"Deterministic code, no model call\" = **unit test**."
+    - "\"Agent to tool path with a mocked API\" = **integration test**."
+    - "\"Replay saved cases after a change\" = **regression test**."
+    - "\"Score quality against a threshold\" = **automated evaluation**."
+  quick:
+    - q: "Which layer needs no model call?"
+      a: "Unit tests."
+    - q: "Why mock downstream APIs?"
+      a: "To make integration tests repeatable."
+    - q: "What does a regression set catch?"
+      a: "Behaviour that changed after an edit."
+    - q: "Why use thresholds?"
+      a: "Model output varies, so scores are compared with a minimum."
+    - q: "Which layer runs last and why?"
+      a: "Automated evaluation, because it costs model calls."
+references:
+  - title: "Evaluate with the Azure AI Evaluation SDK"
+    url: https://learn.microsoft.com/azure/ai-foundry/how-to/develop/evaluate-sdk
+  - title: "Agent evaluators"
+    url: https://learn.microsoft.com/azure/ai-foundry/concepts/evaluation-evaluators/agent-evaluators
+  - title: "Evaluate agents with the SDK"
+    url: https://learn.microsoft.com/azure/ai-foundry/how-to/develop/agent-evaluate-sdk
+  - title: "Run evaluations from GitHub Actions"
+    url: https://learn.microsoft.com/azure/ai-foundry/how-to/evaluation-github-action
+related:
+  - cicd-and-infrastructure-as-code-for-agents
+  - custom-guardrails-and-guardrail-testing
+  - release-strategies-dtap-blue-green-canary
+  - monitor-and-evaluate-agents
+---
+
+## Start with a question
+
+<Story question="Every test passed. Why are the answers worse?">
+
+Divya changes one sentence in the support agent's instructions to make replies shorter. Twenty-eight unit tests pass. The integration tests pass. The release goes out. A week later the returns team reports that the agent has stopped quoting the policy.
+
+Nothing in the code broke. The *quality* did, and none of the tests measured it.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Think of testing a cook. First you check the oven works and the scale is accurate. That's **unit testing**.
+
+Then you check the cook can follow the recipe with the real kitchen tools. That's **integration testing**.
+
+Then you ask for yesterday's favourite dishes again and see if they still taste the same. That's a **regression test**.
+
+And finally a taster scores the food from one to five. That's an **evaluation**. The taster can't say "the soup must be exactly this wording", only "is it good enough?"
+
+</Eli10>
+
+## The technical explanation
+
+### The layers
+
+| Layer | Tests | Model call? | Speed | Runs |
+| --- | --- | --- | --- | --- |
+| **Unit** | Tool schemas, routing rules, limits, parsers, retry logic | No | Seconds | Every commit |
+| **Integration** | Agent to tool, agent to MCP server, with downstream APIs mocked | Sometimes | Minutes | Every pull request |
+| **Regression** | Saved conversations replayed and compared with the last good run | Yes | Minutes | Before merge or release |
+| **Automated evaluation** | Quality scores on a dataset | Yes (plus a judge model) | Minutes | Before release, on a schedule |
+| **Red team scan** | Adversarial attacks | Yes | Longer | Every release candidate |
+
+Put cheap, fast layers first. A failing unit test means you never spend model calls on the rest.
+
+### Why agents are different
+
+The same input can give different wording on every run, and one answer can be correct in many ways. So:
+
+- **Test properties**: "the order tool was called with ORD-1042", "the answer cites the returns policy", "no personal data is in the reply".
+- **Score, don't match**: use evaluators and a **threshold**.
+- **Control what you can**: temperature 0 for tests where it helps, fixed datasets, pinned model and judge versions, mocked tools.
+- **Test the whole flow**, not only each agent. Handoffs and merges are where multi-agent systems break.
+
+### Unit tests
+
+```python
+def test_refund_limit_blocks_large_amounts():
+    with pytest.raises(ValueError):
+        issue_refund(order_id="ORD-1", amount_inr=25000)   # limit is 20,000
+
+def test_order_tool_schema_requires_order_id():
+    assert "order_id" in get_order_status.schema["required"]
+```
+
+### Integration tests
+
+Run the agent with a **mock** orders API so the result is repeatable, and assert on the **trajectory**: which tools were called, in what order, with which arguments.
+
+### Regression set
+
+Keep a file of real or realistic conversations with the expected behaviour, for example `regression-cases.jsonl`. Add every production failure to it. Replay it after each change and review the differences.
+
+### Automated evaluations
+
+The Azure AI Evaluation SDK (and Foundry evaluations) provides evaluators such as **groundedness**, **relevance**, **task adherence**, **tool call accuracy** and **intent resolution**, plus safety evaluators.
+
+```python
+from azure.ai.evaluation import evaluate, GroundednessEvaluator
+
+result = evaluate(
+    data="regression-cases.jsonl",
+    evaluators={"groundedness": GroundednessEvaluator(model_config)},
+    azure_ai_project=project_endpoint)
+
+assert result["metrics"]["groundedness.groundedness"] >= 4.0      # the gate
+```
+
+Check metric names against the SDK version you use. Then wire it into the pipeline so a score under the threshold fails the build.
+
+### Synthetic data and test hygiene
+
+Generate extra cases with simulators when real ones are scarce. Version datasets with the code. Read the **failing rows**, not just the average. Re-baseline thresholds on purpose and in a pull request, never quietly to make a run pass.
+
+<TryIt labs="mas-secure-testing" text="Run each test layer for versions v4 and v5 and find the change that only the evaluation catches." />
+
+<Callout type="exam">
+"No model call, deterministic" is a **unit test**. "Agent calls a tool, the downstream API is mocked" is an **integration test**. "Replay saved cases" is a **regression test**. "Score answer quality against a minimum" is an **automated evaluation with a threshold**. Because output varies, **never assert exact strings** for generated text.
+</Callout>
+
+<DeepDive title="Why evaluations need a human check first">
+
+An automated evaluator is a model too, and it can be wrong. Before you trust a judge, score a small set by hand and compare. If the judge and the human disagree, fix the evaluator prompt or choose a different metric. Then the gate is measuring what you care about, and a red build means something.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Support (fictional)"
+  industry="Customer service"
+  problem="A prompt edit made replies shorter and stopped quoting the returns policy. All code tests passed and the problem reached customers."
+  service="A layered suite: 28 unit tests, 9 integration tests with mocked APIs, a 40-case regression set and an evaluation gate (groundedness at least 4.0, task adherence at least 0.90) in the pipeline."
+  why="The cheap layers run first and the evaluation runs only on builds that pass them, so quality changes are measured without wasting model calls."
+  outcome="The next prompt change scored 3.4 on groundedness, the build stopped, and the failing rows showed exactly which answers lost their policy quote."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    "Behaviour depends on a model that can change between runs and versions.",
+    "Several agents and tools interact and a change can break a handoff.",
+    "You release often and need confidence without manual testing.",
+  ]}
+  avoid={[
+    "You assert exact wording of generated answers.",
+    "You evaluate on a dataset of five easy examples.",
+    "You lower the threshold every time the gate fails.",
+  ]}
+  alternatives={[
+    "<strong>Human review</strong> for subjective or high-risk answers.",
+    "<strong>Online evaluation</strong> of sampled production traffic after release.",
+    "<strong>Red team scans</strong> for adversarial coverage.",
+  ]}
+/>

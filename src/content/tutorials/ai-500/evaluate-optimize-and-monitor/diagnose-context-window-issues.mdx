@@ -1,0 +1,193 @@
+---
+title: 'Diagnose Context Window Issues: Amnesia, Drift and Recall'
+seoTitle: 'Diagnose Context Window Issues | AI-500'
+description: 'Diagnose long-conversation failures in agent teams: sliding-window amnesia, summary drift, vector-only recall and entity continuity, using recall probes.'
+answer: >-
+  Long conversations fail in four named ways. A **sliding window** forgets old turns (**amnesia**), a rolling **summary** loses or changes details (**drift**), **vector-only recall** finds similar text but not the latest or the referenced fact, and weak **entity continuity** treats one person as two. **Diagnose** with recall probes, then combine strategies so each covers another's blind spot.
+updated: 2026-12-09
+readingMinutes: 12
+keyTerms:
+  - term: Sliding-window amnesia
+    definition: >-
+      The agent can't see turns that fall outside the window.
+  - term: Summary drift
+    definition: >-
+      A rolling summary loses or changes details with each pass.
+  - term: Vector-only recall
+    definition: >-
+      Retrieval by similarity alone, which ignores recency and references.
+  - term: Entity continuity
+    definition: >-
+      Keeping one identity and its facts consistent across a conversation.
+  - term: Recall probe
+    definition: >-
+      A question about an early fact, asked late in a long conversation to test memory.
+interview:
+  - level: beginner
+    q: >-
+      The assistant forgot something I said earlier. Why?
+    a: >-
+      Often the old turn fell out of the window, so the model never sees it. It isn't lying, it just can't see.
+    followUps: []
+  - level: intermediate
+    q: >-
+      How is drift different from amnesia?
+    a: >-
+      With amnesia the detail is gone. With drift the detail is still there but wrong, because a summary shortened or changed it. Drift is the more dangerous one, because the answer sounds confident.
+    followUps: []
+  - level: experienced
+    q: >-
+      Why isn't vector search enough?
+    a: >-
+      It ranks by similarity, not by which fact is newest or which one "the second plan" means. I pair it with an entity store where the latest value wins.
+    followUps: []
+  - level: scenario
+    q: >-
+      How do you prove a new memory design works?
+    a: >-
+      I write recall probes: questions about early facts, asked after forty turns, and I compare strategies on the same conversations.
+    followUps: []
+revision:
+  keyPoints:
+    - >-
+      Window forgets, summary drifts, vector ignores recency, entities need continuity.
+    - >-
+      Keep exact values as structured facts, not free-text summaries.
+    - >-
+      Hybrid designs cover each strategy's blind spot.
+    - >-
+      A bigger window raises cost and doesn't cure drift.
+    - >-
+      Test with recall probes on long conversations.
+  mistakes:
+    - >-
+      Trusting a rolling summary for addresses or amounts.
+    - >-
+      Assuming vector search returns the newest fact.
+    - >-
+      Fixing the model when the context was the problem.
+  examTips:
+    - >-
+      A **changed detail** is drift. A **missing** detail is amnesia.
+    - >-
+      **Similar but wrong** text is vector-only recall.
+  quick:
+    - q: >-
+        What is sliding-window amnesia?
+      a: >-
+        Old turns fall out of the window and can't be seen.
+    - q: >-
+        What is summary drift?
+      a: >-
+        A summary loses or changes details.
+    - q: >-
+        Why does vector-only recall fail?
+      a: >-
+        Similarity isn't recency or reference.
+    - q: >-
+        What helps entity continuity?
+      a: >-
+        An entity store with the latest value.
+    - q: >-
+        How do you test memory?
+      a: >-
+        Recall probes after a long conversation.
+references:
+  - title: 'Foundry Agent Service memory'
+    url: https://learn.microsoft.com/azure/foundry/agents/concepts/what-is-memory
+  - title: 'Agent tracing overview'
+    url: https://learn.microsoft.com/azure/foundry/observability/concepts/trace-agent-concept
+  - title: 'Observability in generative AI (Foundry)'
+    url: https://learn.microsoft.com/azure/foundry/concepts/observability
+related:
+  - context-management-and-compaction
+  - multi-agent-memory-strategies
+  - evaluate-memory-knowledge-tools-and-prompts
+---
+## Start with a question
+
+<Story question="Why did the assistant forget my address after forty messages, and then invent a new one?">
+
+Picture a call-centre agent who writes notes on sticky notes. Only the last ten stay on the desk. The address you gave at the start went in the bin, so they ask again. That's **amnesia**.
+
+Now they rewrite the notes into one summary, and 4B becomes 4A. That's **drift**. Different cause, different fix.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+You tell a friend your secret on Monday. By Friday the friend only remembers the last few things you said (amnesia). Or they remember the secret but changed one word when they told someone else (drift). Or they find a story that sounds like yours but isn't (wrong recall).
+
+Write the important things in a notebook, and the notebook doesn't forget.
+
+</Eli10>
+
+## The technical explanation
+
+### Four failures
+
+| Strategy | What it does | How it fails |
+| --- | --- | --- |
+| Sliding window | Sends the last N turns | **Amnesia**: older turns are invisible |
+| Rolling summary | Replaces old turns with a short summary | **Drift**: a detail is lost or changed |
+| Vector recall | Fetches the most similar past turns | Returns similar text, not the newest or the referenced one |
+| Entity memory | Stores named facts with a latest value | Misses casual details that aren't entities |
+
+### Diagnose before you fix
+
+Run **recall probes**. Hold a forty-turn conversation, then ask:
+
+1. What address did I give in turn 3? (A value, later corrected.)
+2. Which was "the second plan" I rejected? (A reference that depends on order.)
+3. What's my latest phone number? (Newest of several similar facts.)
+4. Which café did I mention in turn 12? (A casual detail.)
+
+In the lab, a window gets none of them, a summary gets one, vector recall gets two, entity memory gets three, and a hybrid gets all four. The numbers are simulated, but the pattern is the point.
+
+### A hybrid design
+
+Keep the **recent turns** in the window, store **exact facts** (names, addresses, decisions) as entities where the latest value wins, and use **vector search** for the long tail. A bigger window alone costs more on every turn and still doesn't fix drift or retrieval. Foundry's agent memory is a preview feature at the time of writing, so check its current status.
+
+<TryIt labs="mas-evaluate-speed-context" text="Probe a window, a summary, vector recall and entity facts, then try the hybrid." />
+
+<Callout type="exam">
+Match the symptom: **forgot** is amnesia, **changed detail** is drift, **similar but wrong** is vector-only recall, **one person treated as two** is entity continuity. The usual best design is a **hybrid**.
+</Callout>
+
+<DeepDive title="Why summaries drift">
+
+Each summary is written from the previous summary, so errors compound. A single dropped word becomes permanent because nothing reads the original turns again. Keep the original turns somewhere searchable and pin exact values as structured facts.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Northwind Telecom (fictional)"
+  industry="Telecom"
+  problem="After forty turns, a plan-change assistant confirmed Flat 4A when the customer had said Flat 4B."
+  service="Entity facts for address and plan, the last ten turns in the window and vector search over older turns, tested with four recall probes."
+  why="The address lived as a fact with a latest value, so no summary could change it."
+  outcome="All four probes passed, and wrong-address complaints dropped."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Conversations run longer than a few turns.',
+    'Exact values matter, such as addresses and amounts.',
+    'You can write probes with known answers.',
+  ]}
+  avoid={[
+    'Every turn stands alone. A short window is enough.',
+    'You would store personal data with no retention rule.',
+  ]}
+  alternatives={[
+    '<strong>Compaction</strong> of old turns.',
+    '<strong>A larger context window</strong> for short-term needs.',
+    '<strong>Foundry memory</strong> where it is available.',
+  ]}
+/>

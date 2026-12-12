@@ -1,0 +1,190 @@
+---
+title: 'Reliability Monitoring: Agent Health, Drift and Remediation'
+seoTitle: 'Reliability Monitoring, Drift, Remediation | AI-500'
+description: 'Monitor production agents in Foundry for health, workflow failures, trace correlation, drift and quality regression, and plan remediation before an alert fires.'
+answer: >-
+  Watch **health** (run success rate, latency, tool errors) and **quality** (evaluator scores on sampled traffic) together. **Drift** is quality sliding with no errors, so only **recurring evaluations** show it. Send alerts to an **action group**, correlate failures with **trace IDs**, and decide the **remediation** in advance: **roll back**, **fall back** or **re-index**.
+updated: 2026-12-09
+readingMinutes: 12
+keyTerms:
+  - term: Run success rate
+    definition: >-
+      The share of agent runs that complete successfully. The Foundry dashboard docs suggest investigating below 95%.
+  - term: Quality drift
+    definition: >-
+      Evaluation scores sliding over time while runs still succeed.
+  - term: Quality regression
+    definition: >-
+      A drop in quality after a specific change, such as a release.
+  - term: Recurring evaluation
+    definition: >-
+      An evaluation that runs on a schedule or on sampled production traffic.
+  - term: Remediation
+    definition: >-
+      The planned action an alert triggers, such as rollback or fallback.
+interview:
+  - level: beginner
+    q: >-
+      What is drift?
+    a: >-
+      The agent gets slowly worse while nothing crashes. Error rates stay normal, so you only see it in quality scores.
+    followUps: []
+  - level: intermediate
+    q: >-
+      How do you catch drift?
+    a: >-
+      Recurring evaluations on a sample of real traffic, with an alert when a score falls below a threshold for a day.
+    followUps: []
+  - level: experienced
+    q: >-
+      What makes an alert useful?
+    a: >-
+      An owner, a link to the failing traces and a runbook. Otherwise it just says something is wrong.
+    followUps: []
+  - level: scenario
+    q: >-
+      Success fell below 95% after a release. First move?
+    a: >-
+      Roll back to the last good agent version, then use the traces to fix and test the new one before shipping again.
+    followUps: []
+revision:
+  keyPoints:
+    - >-
+      Monitor health and quality together.
+    - >-
+      Drift has no errors, so use sampled evaluations.
+    - >-
+      Foundry's Monitor tab shows tokens, latency, success rate and evaluation scores.
+    - >-
+      Evaluation alerts are preview.
+    - >-
+      Correlate failures with trace IDs.
+    - >-
+      Plan the remediation before the alert fires.
+  mistakes:
+    - >-
+      Alerting on errors only.
+    - >-
+      No runbook behind the alert.
+    - >-
+      Sampling so little that drift is invisible.
+  examTips:
+    - >-
+      **No errors but falling scores** is drift.
+    - >-
+      **Release broke it** points to rollback.
+  quick:
+    - q: >-
+        What is a good success-rate line to investigate?
+      a: >-
+        Below about 95%.
+    - q: >-
+        What reveals drift?
+      a: >-
+        Recurring evaluations on sampled traffic.
+    - q: >-
+        Where do alerts go?
+      a: >-
+        To an action group.
+    - q: >-
+        What links failures across agents?
+      a: >-
+        Trace correlation IDs.
+    - q: >-
+        What does a good alert need?
+      a: >-
+        A runbook.
+references:
+  - title: 'Monitor agents with the Agent Monitoring Dashboard'
+    url: https://learn.microsoft.com/azure/foundry/observability/how-to/how-to-monitor-agents-dashboard
+  - title: 'Observability in generative AI (Foundry)'
+    url: https://learn.microsoft.com/azure/foundry/concepts/observability
+  - title: 'Agent tracing overview'
+    url: https://learn.microsoft.com/azure/foundry/observability/concepts/trace-agent-concept
+related:
+  - availability-performance-and-sla-monitoring
+  - tracing-multi-agent-runs-in-foundry
+  - llm-as-a-judge-and-continuous-improvement
+---
+## Start with a question
+
+<Story question="Nothing crashed, so why do customers say the agent got worse?">
+
+A lift can be 'working' every day and still creep slower until people start taking the stairs. No alarm rang, because nothing broke.
+
+Production agents do this too. Health checks say green while **quality drift** sets in. You need both kinds of signal.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Your bike never breaks, but the tyres lose a little air every day. After two weeks it's hard to ride, and nothing 'broke'.
+
+So you check the tyres every morning, and you keep a pump ready. That's monitoring plus a plan.
+
+</Eli10>
+
+## The technical explanation
+
+### Two kinds of signal
+
+| Signal | Examples | Catches |
+| --- | --- | --- |
+| Health | Run success rate, latency, tool timeouts, token use | Outages and failures |
+| Quality | Groundedness, task adherence on a 10% sample | Drift and regressions |
+
+In Foundry, open an agent and select the **Monitor** tab. The cards show token usage, latency, run success rate and evaluation scores. The docs suggest investigating a success rate below 95% and reviewing latency above 10 seconds. In **Monitor settings** you add **recurring evaluations** that run on a schedule or continuously, **scheduled red teaming** (preview) and **evaluation alerts** (preview). Everything is stored in the connected Application Insights resource.
+
+### Failure, regression and drift
+
+- **Workflow failure:** runs error out. A tool timed out, so a fallback agent or a retry helps.
+- **Regression:** quality fell right after a change. Roll back.
+- **Drift:** quality slid with no change and no errors. A catalog update left the index stale, so re-index.
+
+### Remediation before the alert
+
+Write the runbook while you're calm: open the failing traces, roll back if a release caused it, re-index if the data is stale, then add the failing cases to the test set. Automate the safe steps. Use a shared **trace ID** so failures in the orchestrator and the specialists are one story.
+
+<TryIt labs="mas-evaluate-health-sla" text="Check a healthy week, a failing week and a drifting week, then pick the remediation that fits." />
+
+<Callout type="exam">
+**Runs succeed but scores fall** means drift and recurring evaluations. **A release broke it** means rollback. **The alert has no action** means a missing runbook.
+</Callout>
+
+<DeepDive title="Sampling quality">
+
+Evaluating every response costs tokens, so you sample, such as 10% of runs. Too small a sample makes drift noisy. Too large costs money. Pick a rate that gives a stable average each day.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fabrikam Finance (fictional)"
+  industry="Financial services"
+  problem="A refund agent kept a 98.7% success rate while groundedness slid from 4.6 to 3.9 over two weeks after a catalog change."
+  service="A recurring evaluation on a 10% sample with an evaluation alert below 4.0, and a runbook with rollback and re-index steps."
+  why="The alert fired after one day below 4.0, and the traces pointed to a stale index."
+  outcome="A re-index brought groundedness back to about 4.5 within a day."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'The agent is in production and users depend on it.',
+    'Quality can degrade without errors.',
+    'You have an on-call owner.',
+  ]}
+  avoid={[
+    'A prototype with no users. Evaluate offline first.',
+    'You alert on everything, so nobody reads alerts.',
+  ]}
+  alternatives={[
+    '<strong>Offline evaluation</strong> before release.',
+    '<strong>Human review</strong> samples.',
+    '<strong>Red teaming</strong> for safety drift.',
+  ]}
+/>

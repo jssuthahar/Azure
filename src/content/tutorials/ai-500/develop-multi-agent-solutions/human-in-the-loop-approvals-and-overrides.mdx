@@ -1,0 +1,172 @@
+---
+title: "Human-in-the-Loop: Approvals, Overrides and Edge Cases"
+seoTitle: "Human-in-the-Loop Approvals for Agents | AI-500"
+description: "Add approvals, overrides and edge-case handling to a multi-agent solution: pauses, rejections with reasons, timeouts and hard limits. AI-500 objective 2.4.2."
+answer: "Let agents **read freely** but make **writes wait for a person**. Mark risky tools **approval required** so the run pauses with the exact arguments, resumes after a decision and records who decided. Plan the edge cases: a **rejection with a reason**, a **timeout that escalates and never auto-approves**, reviewer **overrides**, and a **hard limit in code** for what nobody should approve."
+updated: 2026-12-09
+readingMinutes: 11
+keyTerms:
+  - term: "Approval workflow"
+    definition: "A pause in an agent run until a person approves or rejects a specific action."
+  - term: "Override"
+    definition: "A reviewer changing or replacing what the agent proposed, such as editing an amount or taking over the case."
+  - term: "Escalation"
+    definition: "Passing a request to a more senior person or team when the first reviewer doesn't answer."
+  - term: "Hard limit"
+    definition: "A rule enforced in code that no approval can bypass."
+  - term: "Idempotency"
+    definition: "Making a repeated or resumed action have the same effect as doing it once."
+  - term: "Audit trail"
+    definition: "A record of who decided what, and when."
+interview:
+  - level: beginner
+    q: "Why not let the agent issue refunds on its own?"
+    a: "Refunds move money, and models can be fooled or simply wrong. A person approving the exact amount and order catches mistakes before they cost anything."
+    followUps: []
+  - level: intermediate
+    q: "What should happen if nobody answers an approval request?"
+    a: "It should escalate to someone else or expire. It should never approve itself on silence. I set a wait time, notify a backup approver and tell the customer what is happening."
+    followUps: []
+  - level: experienced
+    q: "How do you stop approvals becoming a rubber stamp?"
+    a: "Show the exact arguments and the evidence, approve by risk tier so people only see what matters, track approval rates and reversal rates, and keep hard limits in code so a tired reviewer can't approve something extreme."
+    followUps: []
+  - level: scenario
+    q: "A run was approved, then the server restarted before the refund finished. How do you avoid a double refund?"
+    a: "Make the tool idempotent with a request key, so a resumed call with the same key does nothing the second time. The run state is saved at the pause, and the trace shows the single decision."
+    followUps: []
+revision:
+  keyPoints:
+    - "Reads run freely, writes that move money or change data need approval."
+    - "The approver sees the exact arguments before the action happens."
+    - "A rejection carries a reason the agent can use with the customer."
+    - "A timeout escalates or expires. It never approves."
+    - "Hard limits live in code, and approvals are logged for audit."
+  mistakes:
+    - "Approving on timeout \"to keep things moving\"."
+    - "Relying on approval alone for amounts that must never be allowed."
+    - "Asking reviewers to approve vague summaries, not the exact arguments."
+  examTips:
+    - "\"Pause until a person decides\" is an **approval-required** tool."
+    - "\"Nobody responds\" is answered with **escalation**, not auto-approval."
+    - "\"Must never exceed a legal limit\" is a **hard limit in code**."
+  quick:
+    - q: "Which tools need approval?"
+      a: "Those that write data or move money."
+    - q: "What should a reviewer see?"
+      a: "The exact tool and arguments."
+    - q: "What happens on timeout?"
+      a: "Escalate or expire, never approve."
+    - q: "Where do absolute limits belong?"
+      a: "In code."
+    - q: "What makes a resumed action safe?"
+      a: "Idempotency, so it happens once."
+references:
+  - title: "Microsoft Agent Framework overview"
+    url: https://learn.microsoft.com/agent-framework/overview/agent-framework-overview
+  - title: "What is Foundry Agent Service?"
+    url: https://learn.microsoft.com/azure/ai-foundry/agents/overview
+  - title: "Agent Framework workflows orchestrations"
+    url: https://learn.microsoft.com/agent-framework/user-guide/workflows/orchestrations/overview
+related:
+  - multi-agent-orchestration-patterns
+  - agent-spawning-batching-and-concurrency
+  - advanced-prompt-engineering-for-agents
+---
+
+## Start with a question
+
+<Story question="A customer asks for ₹45,000 back. Should the agent just do it?">
+
+The refund agent understood the request perfectly and was about to send the money. But the message was vague, the order was old and nobody had looked at it. A person could have checked in ten seconds.
+
+Human-in-the-loop isn't about distrusting the agent. It's about deciding **which actions wait for a person, what happens while they wait, and what happens if they never answer**.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A shop assistant can look up prices all day. But to give a big discount, they must press a bell and the manager comes to say yes or no. If the manager says no, they say why, so the assistant can be kind to the customer. If the manager is at lunch, the bell goes to the next manager. And there's a sign on the till: no discount over a certain amount, even if the manager is happy. That sign is the **hard limit**.
+
+</Eli10>
+
+## The technical explanation
+
+### What needs a person
+
+| Action type | Example | Approval |
+| --- | --- | --- |
+| **Read-only** | `lookup_order` | None |
+| **Reversible write** | Add a note | Optional, by risk |
+| **Money or data change** | `issue_refund`, `delete_record` | Required |
+| **Absolute limit** | Refund above ₹20,000 | Blocked in code, no approval offered |
+
+### Approval workflows
+
+In Microsoft Agent Framework, a function tool can require approval, and the run pauses at that call until a decision arrives. MCP tools in Foundry Agent Service can also be configured to require approval before a call. The shape is the same:
+
+```python
+from agent_framework import tool
+
+@tool(approval_mode="always_require")
+def issue_refund(order_id: str, amount_inr: int) -> str:
+    if amount_inr > 20000:                      # hard limit in code
+        raise ValueError("Over the limit: goes to finance")
+    return refunds.create(order_id, amount_inr, request_key=f"{order_id}-{amount_inr}")
+```
+
+A paused run exposes a **pending request** with the tool name and exact arguments. A reviewer approves or rejects, and the run continues from where it stopped.
+
+### Rejections and overrides
+
+- **Reject with a reason.** The agent uses it to tell the customer something true, such as "this order was already refunded".
+- **Override.** Let the reviewer edit the arguments (a smaller amount) or take over the conversation. Log the original proposal and the change.
+- **Take-over.** A person replaces the agent for the rest of the case, and the agent stops acting.
+
+### Edge cases to design for
+
+| Edge case | Safe handling |
+| --- | --- |
+| **Nobody answers** | Wait a set time, notify a backup, then escalate or expire. Never auto-approve. |
+| **Two reviewers answer** | The first valid decision wins, and the second sees it is closed. |
+| **Approved, then the system fails** | Idempotent tool with a request key, so a resume doesn't repeat the action. |
+| **Customer changes the request while waiting** | Cancel the pending request and create a new one. |
+| **Approver lacks the right** | Check role-based access on the approver, not only the requester. |
+| **Amount above the hard limit** | Blocked in code and routed to finance. No approval is offered. |
+
+### Keeping approvals meaningful
+
+Approve by **risk tier** so people see only what matters. Show the evidence, not a summary. Track approval and reversal rates, and keep **audit logs** of who decided, when and on what arguments. Put the decision in the trace so it appears next to the model and tool calls.
+
+<TryIt labs="mas-build-approvals" text="Request refunds and walk through approve, reject with a reason, time out and the hard limit." />
+
+<Callout type="exam">
+Match the requirement. "Pause until a person decides" is **approval required**. "No answer" is **escalate or expire**, never approve. "Must never exceed X whatever anyone decides" is a **hard limit in code**. "Resume without repeating the action" is **idempotency**. A **reason** on rejection lets the agent explain.
+</Callout>
+
+<DeepDive title="Approval fatigue">
+
+If people see fifty approvals an hour they stop reading. Cut the volume: auto-allow low-risk actions, group similar ones and escalate only the unusual. If almost everything is approved, either the tool is too cautious or the reviewers aren't really reviewing. Look at the numbers.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="A refund agent issued ₹45,000 from a vague message, and an earlier request waited two days for a manager who was on leave."
+  service="issue_refund marked approval required with support-managers as approvers, a 4-hour wait that escalates to the duty manager, rejections that need a reason, a 20,000 rupee hard limit in code and request keys for idempotency."
+  why="Small refunds are approved quickly with full context, silence escalates instead of passing, and extreme amounts are impossible from the chat."
+  outcome="Wrong refunds stopped, the longest wait fell to four hours, and an auditor could see who decided each case."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["A tool moves money, deletes or changes important data.", "Mistakes are costly or hard to reverse.", "You must show who approved what."]}
+  avoid={["The action is read-only. Let it run.", "Approval is the only protection for an extreme amount. Add a code limit.", "Nobody is available to review. Redesign the process."]}
+  alternatives={["<strong>Hard limits and policy code</strong> for exact rules.", "<strong>Dry-run mode</strong> that shows the effect without doing it.", "<strong>Post-action review</strong> for low-risk, reversible actions."]}
+/>

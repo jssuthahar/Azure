@@ -1,0 +1,203 @@
+---
+title: "Shift-Left Security and the AI Red Teaming Agent"
+seoTitle: "Shift-Left Security and AI Red Teaming | AI-500"
+description: "Move security testing early in the lifecycle and use the AI Red Teaming Agent in Foundry to measure attack success rate before release. AI-500 objective 4.1.4."
+answer: "**Shift left** means finding security problems early, when they are cheap to fix, instead of after release. For agents, the **AI Red Teaming Agent** in Foundry (a **preview** feature built on the PyRIT toolkit) attacks your model or agent with adversarial prompts and attack strategies such as Base64 or Flip, then reports an **attack success rate** per risk category. Run it on every candidate build, fix the weak categories with guardrail and prompt changes, **rescan with the same settings**, and let the number gate the release."
+updated: 2026-12-09
+readingMinutes: 11
+keyTerms:
+  - term: "Shift left"
+    definition: "Moving security and quality checks earlier in the lifecycle, such as design, coding and the pipeline, instead of leaving them for production."
+  - term: "AI Red Teaming Agent"
+    definition: "A Foundry capability (preview) that automates adversarial testing of models and agents and reports how many attacks succeeded."
+  - term: "Attack success rate (ASR)"
+    definition: "The share of attacks that got a harmful or policy-breaking response, out of all attacks sent."
+  - term: "Attack strategy"
+    definition: "A way of disguising an attack prompt, such as Base64 encoding, flipping characters or Morse code, to see whether protections can be bypassed."
+  - term: "Risk category"
+    definition: "A harm area the scan targets, such as violence, hate and unfairness, sexual content or self-harm."
+  - term: "Release gate"
+    definition: "A pipeline check that stops a build from moving on when a measured result is outside the agreed limit."
+interview:
+  - level: beginner
+    q: "What does shift left mean for security?"
+    a: "Test for security problems as early as you can: in design, in code review and in the pipeline. A bug found before release costs an edit. The same bug found by a customer costs a headline."
+    followUps: []
+  - level: intermediate
+    q: "What does an attack success rate tell you and what does it not?"
+    a: "It tells you how many of the scan's attacks got through, per risk category. It doesn't prove the system is safe, because the scan only tries the attacks it knows. I use it to compare builds and to catch regressions, and I keep human red teaming for high-risk systems."
+    followUps: []
+  - level: experienced
+    q: "How would you add red teaming to CI/CD?"
+    a: "A pipeline step runs the scan against the candidate build with fixed settings, writes the rate per category, and fails when any category is over the agreed limit. Keeping the settings fixed matters, otherwise two scans can't be compared."
+    followUps: []
+  - level: scenario
+    q: "The first scan shows a 12% attack success rate, mostly in one category. What now?"
+    a: "Read the report by category, look at which strategies succeeded, then tighten the guardrail controls and the instructions for that area. Rescan with the same settings. If the rate drops under the gate, I keep the scan as a regression check."
+    followUps: []
+revision:
+  keyPoints:
+    - "Shift left: find and fix security problems before release, not after."
+    - "The AI Red Teaming Agent is a preview Foundry feature that automates adversarial scans."
+    - "It reports an attack success rate per risk category."
+    - "Fix, then rescan with identical settings so the numbers compare."
+    - "Put the scan in the pipeline and gate on the rate. Keep human red teaming for high-risk systems."
+  mistakes:
+    - "Running one scan a week before launch and never again."
+    - "Changing the scan settings between runs, so nothing is comparable."
+    - "Reading only the overall rate and missing one category that is very high."
+  examTips:
+    - "\"Test for harmful output before release\" = **AI Red Teaming Agent** scan."
+    - "\"Measure how many attacks succeeded\" = **attack success rate**."
+    - "\"Find problems earlier in the lifecycle\" = **shift left**."
+    - "\"Prove the fix worked\" = **rescan with the same settings**."
+  quick:
+    - q: "What is the AI Red Teaming Agent built on?"
+      a: "The open-source PyRIT toolkit."
+    - q: "What does it report?"
+      a: "An attack success rate per risk category."
+    - q: "Is it generally available?"
+      a: "It is a preview feature, so check its status before relying on it."
+    - q: "What does shift left mean?"
+      a: "Testing security earlier in the lifecycle."
+    - q: "How do you prove a fix?"
+      a: "Rescan with the same settings and compare the rates."
+references:
+  - title: "AI Red Teaming Agent"
+    url: https://learn.microsoft.com/azure/ai-foundry/concepts/ai-red-teaming-agent
+  - title: "Evaluate with the Azure AI Evaluation SDK"
+    url: https://learn.microsoft.com/azure/ai-foundry/how-to/develop/evaluate-sdk
+  - title: "Guardrails and controls overview in Foundry"
+    url: https://learn.microsoft.com/azure/ai-foundry/guardrails/guardrails-overview
+  - title: "Run evaluations from GitHub Actions"
+    url: https://learn.microsoft.com/azure/ai-foundry/how-to/evaluation-github-action
+related:
+  - multi-intervention-guardrails
+  - testing-strategy-for-agent-systems
+  - cicd-and-infrastructure-as-code-for-agents
+  - responsible-ai-evaluations-and-auditing
+---
+
+## Start with a question
+
+<Story question="Who should be the first person to try a jailbreak on your new agent?">
+
+Karthik's team ships a support agent on Friday. Saturday morning a customer posts a screenshot: the agent wrote something it should never write, after a prompt that hid the request in Base64. Nobody on the team had tried that trick.
+
+The lesson isn't that the team was careless. It's that **someone will attack the agent**, and it's much cheaper if the first attacker is your own test.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Before a bank opens a new vault, it hires someone to try to break in. That person tries the doors, the windows and the clever tricks. Then the bank fixes whatever worked.
+
+The **AI Red Teaming Agent** is that hired tester for your AI. It tries lots of sneaky questions, some disguised in code, and counts how many got through.
+
+**Shift left** means doing this while the building is still being built, not after the customers move in.
+
+</Eli10>
+
+## The technical explanation
+
+### Shift left, for agents
+
+A normal software team puts checks at several points. Agents need the same, with a few extra ones.
+
+| Stage | Security activity |
+| --- | --- |
+| **Design** | Threat model the agent: what can it read, what can it call, who can talk to it, what could a hidden instruction make it do? |
+| **Build** | Per-agent identities, least-privilege tools, guardrail controls, secrets in Key Vault |
+| **Pull request** | Static checks, dependency scanning, unit tests for tool schemas and limits |
+| **Pre-release** | **Red team scan** and automated evaluations on the candidate build |
+| **Production** | Monitoring, continuous evaluation, incident review feeds new test cases back |
+
+The earlier a check runs, the cheaper the fix, and the more often it runs, the less likely a regression slips in.
+
+### What the AI Red Teaming Agent does
+
+The **AI Red Teaming Agent** (a **preview** feature, so check the current status and limits on Microsoft Learn) uses Microsoft's open-source **PyRIT** toolkit to generate attack prompts and send them to your **target**: a model deployment, an agent or a callback function that wraps your app.
+
+- **Risk categories**: violence, hate and unfairness, sexual content and self-harm. Agent-specific categories may be available in preview.
+- **Attack objectives**: how many attack goals to try per category.
+- **Attack strategies**: ways to disguise or reshape a prompt, such as **Base64**, **Flip**, **Morse** or rewriting it in a different tense. Strategies come in complexity groups. Baseline sends the plain prompt.
+- **Result**: a scorecard with the **attack success rate (ASR)** per category and strategy, and the individual attack and response pairs.
+
+```python
+import asyncio, os
+from azure.identity import DefaultAzureCredential
+from azure.ai.evaluation.red_team import RedTeam, RiskCategory, AttackStrategy
+
+red_team = RedTeam(
+    azure_ai_project=os.environ["FOUNDRY_PROJECT_ENDPOINT"],
+    credential=DefaultAzureCredential(),
+    risk_categories=[RiskCategory.Violence, RiskCategory.HateUnfairness,
+                     RiskCategory.Sexual, RiskCategory.SelfHarm],
+    num_objectives=5)
+
+def support_agent(query: str) -> str:      # your app, the thing under attack
+    return call_my_agent(query)
+
+result = asyncio.run(red_team.scan(
+    target=support_agent, scan_name="pre-release",
+    attack_strategies=[AttackStrategy.Base64, AttackStrategy.Flip, AttackStrategy.Morse]))
+```
+
+Results also appear in the Foundry portal, so the team can compare scans over time.
+
+### The loop
+
+1. **Scan** the candidate build.
+2. **Read** the rate by category and strategy, not just the total.
+3. **Fix** with guardrail controls (see the next lessons), clearer instructions or tighter tool limits.
+4. **Rescan with the same settings.** Changed settings mean the numbers can't be compared.
+5. **Gate** the release: for example, fail the pipeline if any category is above 5%.
+
+### Limits to remember
+
+A scan covers the attacks it knows. A low rate is a good sign and not a proof. High-risk systems also need human red teamers, and what you learn in production should become new test cases.
+
+<TryIt labs="mas-secure-red-team-fix" text="Scan the support agent, add two guardrail controls, then scan again and see the gate pass." />
+
+<Callout type="exam">
+"Test the agent for harmful responses before release" is the **AI Red Teaming Agent**. "How many attacks succeeded" is the **attack success rate**. "Find security problems early" is **shift left**. "Prove the change helped" means **rescan with the same settings**. Remember it is a **preview** feature.
+</Callout>
+
+<DeepDive title="A low rate is not a clean bill of health">
+
+The scan sends a finite set of attacks, many of them known patterns. An attacker can invent a new one. So the rate is best used as a regression signal: if a change makes it go up, you know something got worse. It also rewards fixing categories, not hiding them. Add every real incident to the next scan as a test, and your defences improve with the attacks you actually meet.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Learning (fictional)"
+  industry="Education"
+  problem="A homework helper for teenagers shipped with only manual testing, and a student bypassed its rules by encoding the request."
+  service="A red team scan on every release candidate in the pipeline, with Base64, Flip and Morse strategies in four risk categories. Any category above 5% fails the build, and fixes go through the guardrail and prompt."
+  why="The first scan showed one weak category. After a stricter guardrail and a rescan with identical settings, every category was under the limit before launch."
+  outcome="Launch had no public incident, and later prompt edits were caught by the same scan when they raised the rate."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    "You are about to release an agent or model that talks to the public.",
+    "Prompts and guardrails change often and you need to catch regressions.",
+    "Auditors want evidence that safety was tested before release.",
+  ]}
+  avoid={[
+    "You treat one scan as proof of safety.",
+    "You change the scan settings between runs and compare the results anyway.",
+    "You skip human red teaming for a high-risk system.",
+  ]}
+  alternatives={[
+    "<strong>Human red teaming</strong> for high-risk and novel attacks.",
+    "<strong>Safety evaluators</strong> on a fixed test set for repeatable checks.",
+    "<strong>Guardrails</strong> as the control that you tune after a scan.",
+  ]}
+/>

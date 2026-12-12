@@ -1,0 +1,194 @@
+---
+title: 'Microsoft Agent Framework, LangChain and LangGraph'
+seoTitle: 'Agent Framework, LangChain and LangGraph on Azure | AI-500'
+description: 'Compare Microsoft Agent Framework workflows with LangGraph graphs, host both on Foundry, cap your loops and trace them with OpenTelemetry.'
+answer: >-
+  **Microsoft Agent Framework** builds agents and **workflows**, with orchestration builders for sequential, concurrent, handoff, group chat and Magentic patterns. **LangGraph** (with **LangChain**) models a flow as a **graph** with shared state, conditional edges and cycles. Both can run on **Foundry** and be traced with OpenTelemetry, so choose by the shape of the flow and your team's skills, and always **cap loops**.
+updated: 2026-12-09
+readingMinutes: 11
+keyTerms:
+  - term: Microsoft Agent Framework
+    definition: >-
+      An open-source SDK for Python and .NET to build agents and multi-agent workflows.
+  - term: LangGraph
+    definition: >-
+      A library that models an agent flow as a graph of nodes over shared state, with conditional edges and cycles.
+  - term: LangChain
+    definition: >-
+      A library of building blocks for model-powered apps, such as model wrappers, tools and retrievers.
+  - term: langchain-azure-ai
+    definition: >-
+      The package that connects LangChain and LangGraph apps to Microsoft Foundry capabilities, including hosting and tracing.
+  - term: Recursion limit
+    definition: >-
+      LangGraph's safety net that stops a graph after a set number of steps. It is not a substitute for your own loop cap.
+interview:
+  - level: beginner
+    q: 'When would you use LangGraph instead of a simple sequential pipeline?'
+    a: >-
+      When the flow loops or branches on what happens. A draft, review, revise cycle that repeats until the reviewer approves is a graph, not a line.
+    followUps: []
+  - level: intermediate
+    q: 'How do Agent Framework and LangGraph differ in style?'
+    a: >-
+      Agent Framework gives me ready orchestration builders and workflows with agents, middleware and .NET support. LangGraph gives me a state graph where I draw nodes and conditional edges myself. Both can end up on Foundry.
+    followUps: []
+  - level: experienced
+    q: 'How do you stop a runaway loop in a graph?'
+    a: >-
+      I keep a loop counter in the state, route to the end node at my own cap, and decide the exit: escalate to a person with the last draft. The framework's recursion limit stays as a safety net, not the plan.
+    followUps: []
+  - level: scenario
+    q: 'Two teams use different frameworks. Operations wants one dashboard. What do you do?'
+    a: >-
+      I leave the teams on their frameworks, host both on Foundry and export OpenTelemetry traces to Application Insights. Spans, tokens and latency then look the same whichever framework produced them.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Agent Framework: agents, workflows, middleware and orchestration builders (Python and .NET).'
+    - 'LangGraph: state graph with conditional edges and cycles.'
+    - 'langchain-azure-ai connects LangChain and LangGraph to Foundry, with a hosting extra.'
+    - 'Cap loops in your own state; the recursion limit is only a net.'
+    - 'OpenTelemetry gives one view across frameworks.'
+  mistakes:
+    - 'A review loop with no maximum.'
+    - 'Choosing a framework for fashion, not for the flow.'
+    - 'Letting each framework log in its own format.'
+  examTips:
+    - '"Draft, review, revise cycle with state" = a **graph**.'
+    - '"Fixed pipeline of agents" = **sequential orchestration**.'
+    - '"Host a LangGraph agent on Foundry" = **langchain-azure-ai** with the hosting extra.'
+  quick:
+    - q: 'Which library models flows as graphs?'
+      a: 'LangGraph.'
+    - q: 'Which SDK has SequentialBuilder and ConcurrentBuilder?'
+      a: 'Microsoft Agent Framework.'
+    - q: 'Which package links LangGraph to Foundry?'
+      a: 'langchain-azure-ai.'
+    - q: 'What do you add to stop a runaway loop?'
+      a: 'Your own iteration cap in the state.'
+    - q: 'How do you compare runs from both frameworks?'
+      a: 'OpenTelemetry traces.'
+references:
+  - title: 'Microsoft Agent Framework overview'
+    url: https://learn.microsoft.com/agent-framework/overview/agent-framework-overview
+  - title: 'Get started with LangChain and LangGraph with Foundry'
+    url: https://learn.microsoft.com/azure/foundry/how-to/develop/langchain
+  - title: 'Agent Framework workflows orchestrations'
+    url: https://learn.microsoft.com/agent-framework/user-guide/workflows/orchestrations/overview
+related:
+  - agent-middleware-logging-auth-and-errors
+  - hugging-face-transformers-for-agents
+  - agent2agent-and-mcp-integration
+---
+
+## Start with a question
+
+<Story question="A reply is drafted, reviewed, sent back for changes and reviewed again. Is that a line or a loop?">
+
+It's a **loop**. A line goes one way. Real work goes back: "add the refund amount", "check the tone", and round again until someone says yes.
+
+Frameworks like **Agent Framework** and **LangGraph** exist so you can write that flow as code you can test, instead of one giant prompt that hopes for the best.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Think of a board game with a map. Each square is a job: **write**, **check**, **fix**. Arrows tell you where to go next. Some arrows only light up if something happens, like "if the checker says no, go back to fix."
+
+That map is a **graph**. LangGraph lets you draw it. Agent Framework gives you ready-made maps too, like "go down the line" or "everyone works at once".
+
+And every good game has a rule: "you can only go round three times." Otherwise you'd play forever.
+
+</Eli10>
+
+## The technical explanation
+
+### What each one is
+
+| | Microsoft Agent Framework | LangGraph (with LangChain) |
+| --- | --- | --- |
+| Core idea | Agents and workflows, plus orchestration builders | A graph of nodes over shared state |
+| Languages | Python and .NET | Python and JavaScript |
+| Ready-made patterns | Sequential, concurrent, handoff, group chat, Magentic | You draw the edges |
+| Loops | Group chat, workflow edges | Conditional edges and cycles |
+| Extension points | Agent, function and chat **middleware** | Nodes, edges, checkpointers |
+| Foundry link | `FoundryChatClient`, hosting | `langchain-azure-ai` |
+
+**LangChain** supplies building blocks (model wrappers, tools, retrievers). **LangGraph** wires them into a controllable flow. The `langchain-azure-ai` package is the entry point for Foundry: models, tools, tracing through the `[opentelemetry]` extra, and **hosting** through the `[hosting]` extra so a LangGraph agent can run on Foundry Agent Service.
+
+### The same flow, two ways
+
+```python
+# Agent Framework: a fixed pipeline of agents
+workflow = SequentialBuilder(participants=[classify, draft, review]).build()
+```
+
+```python
+# LangGraph: a graph with a cycle and a cap you own
+def route(state):
+    return END if state["approved"] or state["loops"] >= MAX_ITERATIONS else "revise"
+
+g = StateGraph(State)
+g.add_node("draft", draft); g.add_node("review", review); g.add_node("revise", revise)
+g.add_edge(START, "draft"); g.add_edge("draft", "review")
+g.add_conditional_edges("review", route, {"revise": "revise", END: END})
+g.add_edge("revise", "review")
+graph = g.compile()
+graph.invoke(initial, {"recursion_limit": 25})
+```
+
+### Cap every loop
+
+LangGraph stops a graph at its **recursion limit** and raises an error. That's a safety net. A better design keeps a `loops` counter in the state, routes to the end at your own maximum, and says what happens then: hand the last draft to a person, or return the best version with a note. The same goes for group chat in Agent Framework: set a maximum number of rounds.
+
+### Run and watch them in Foundry
+
+Both frameworks can be hosted on Foundry, run under a managed identity, and emit **OpenTelemetry** spans. In **Tracing** you see each node or agent step with its duration and tokens, whichever framework produced it. Keep middleware (logging, authorization, error handling) at the agent boundary in Agent Framework, or in node wrappers in LangGraph, so behaviour matches across teams.
+
+Choose by the flow, not the logo. Fixed steps and ready patterns point to Agent Framework. A branching, cyclic flow with shared state and a team that already knows LangChain points to LangGraph. Mixed solutions work too: one step can call an agent built with the other framework.
+
+<TryIt labs="mas-tools-frameworks-hf" text="Run the refund flow in both frameworks, let a strict reviewer loop forever, then add your own cap." />
+
+<Callout type="exam">
+Questions describe the **shape of the flow**. "Cycles and conditional routing over shared state" is a **graph** (LangGraph). "Ordered or parallel specialist agents" is **Agent Framework orchestration**. "Prevent an endless review loop" is **your own cap in the state**, not a bigger recursion limit.
+</Callout>
+
+<DeepDive title="Checkpoints and human review">
+
+A graph can be **checkpointed**, so a run can pause for a person and resume later with its state. That fits approval steps and long tasks. In Agent Framework, workflows and approval modes serve the same need. Whichever you use, store enough state to explain what happened, and avoid putting secrets in it.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Tailwind Insurance (fictional)"
+  industry="Insurance"
+  problem="A claims reply needed a draft, a compliance review and revisions. The first version looped for minutes when the reviewer kept asking for changes."
+  service="A LangGraph graph with a loops counter capped at three and an escalation to a claims officer, hosted on Foundry, next to an Agent Framework intake pipeline."
+  why="The graph expresses the cycle directly, the cap makes the worst case predictable, and shared tracing shows both teams' runs together."
+  outcome="Runs finished in seconds or went to a person with the last draft, and operations compared both teams' latency on one screen."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'The flow has branches or cycles that a fixed line can\'t express.',
+    'You want testable control flow instead of one huge prompt.',
+    'Several teams use different frameworks and you want common hosting and tracing.',
+  ]}
+  avoid={[
+    'One agent with a few tools already does the job.',
+    'The loop has no cap and no exit plan.',
+    'You pick a framework without checking the language and hosting you need.',
+  ]}
+  alternatives={[
+    '<strong>A single agent</strong> with a few good tools.',
+    '<strong>Foundry workflows</strong> built visually in the portal.',
+    '<strong>Plain code</strong> when the steps never change.',
+  ]}
+/>

@@ -140,7 +140,7 @@ export const COMPARE: Comparison[] = [
     slug: 'agent-memory-tiers-compared',
     title: 'Agent State Tiers: Session, Team State and Long-Term Memory',
     seoTitle: 'Agent Memory and State Tiers Compared | AI-500',
-    description: 'Session state, shared team state and long-term semantic memory for multi-agent systems: what each holds, where it lives, how long it lasts and how tenants stay apart.',
+    description: 'Session state, shared team state and long-term memory for agent teams: what each holds, where it lives, how long it lasts and how tenants stay apart.',
     answer: '**Session state** is the live conversation, kept in a fast cache with a short time to live. **Shared team state** is what agents hand to each other during a case, kept in a durable store partitioned by tenant. **Long-term semantic memory** is searched by meaning across sessions, scoped per tenant and user, and given a retention rule.',
     cols: ['Session state', 'Shared team state', 'Long-term semantic memory'],
     rows: [

@@ -1,0 +1,179 @@
+---
+title: "Prompt, Semantic and Response Caching"
+seoTitle: "Prompt, Semantic and Response Caching | AI-500"
+description: "Design a caching strategy for agent teams: prompt caching of a fixed prefix, semantic caching by meaning and response caching for exact repeats. AI-500 2.4.3."
+answer: "**Prompt caching** reuses an identical prompt prefix, so put fixed text first, and the model still runs. A **semantic cache** returns a saved answer when a new question means the same thing. A **response cache** returns a stored answer for an exact repeat. Scope caches by tenant and user, give them an expiry, and keep **live data** out of long-lived ones."
+updated: 2026-12-09
+readingMinutes: 11
+keyTerms:
+  - term: "Prompt caching"
+    definition: "Reusing the processed start of a prompt when the next call begins with exactly the same text."
+  - term: "Semantic cache"
+    definition: "A cache that finds earlier questions with a similar meaning using embeddings."
+  - term: "Response cache"
+    definition: "A cache keyed on the exact request that returns the stored response."
+  - term: "Similarity threshold"
+    definition: "The score above which a semantic cache counts a new question as a hit."
+  - term: "Time to live (TTL)"
+    definition: "How long a cache entry is valid before it expires."
+  - term: "Cache key scope"
+    definition: "The tenant, user or language that must match for an entry to be reused."
+interview:
+  - level: beginner
+    q: "What is the difference between prompt caching and a response cache?"
+    a: "Prompt caching speeds up the model by reusing the start of an identical prompt, but the model still produces a new answer. A response cache skips the model entirely and returns a saved answer for the same request."
+    followUps: []
+  - level: intermediate
+    q: "How do you structure prompts to benefit from prompt caching?"
+    a: "Put the fixed parts first, such as instructions, policy and tool definitions, and the parts that change last, such as the user's question and fresh facts. The prefix has to match exactly, so any changing text early in the prompt breaks it."
+    followUps: []
+  - level: experienced
+    q: "What are the risks of a semantic cache?"
+    a: "A threshold that is too low returns a wrong answer for a different question. Cached answers can go stale, and a shared cache can leak one user's answer to another. I scope keys by tenant and language, set a short TTL, test with near-miss questions and bypass it for personal or live data."
+    followUps: []
+  - level: scenario
+    q: "A cached price was three days old when a customer saw it. What do you change?"
+    a: "Price answers shouldn't be in a long-lived cache. I'd bypass the cache for live data or give those entries a very short TTL, and invalidate on price change events."
+    followUps: []
+revision:
+  keyPoints:
+    - "Prompt caching reuses an identical prefix, so fixed text goes first. The model still runs."
+    - "A semantic cache compares meaning and needs a tuned threshold."
+    - "A response cache is exact and safest, but only helps with repeats."
+    - "Scope keys by tenant, user and language so answers don't leak."
+    - "Set an expiry, and keep live data out of long-lived caches."
+  mistakes:
+    - "Putting a timestamp or the question at the start of a cached prompt."
+    - "Setting the semantic threshold too low and returning wrong answers."
+    - "Caching personal or live answers in a shared cache."
+  examTips:
+    - "\"Reworded question gets the saved answer\" is a **semantic cache**."
+    - "\"Identical start of the prompt\" is **prompt caching**."
+    - "\"Stale price\" is solved by **TTL, invalidation or bypass**."
+  quick:
+    - q: "Does prompt caching skip the model?"
+      a: "No, the model still runs."
+    - q: "What does a semantic cache compare?"
+      a: "The meaning of questions."
+    - q: "What keys a response cache?"
+      a: "The exact request."
+    - q: "Where should fixed prompt text go?"
+      a: "At the start."
+    - q: "What should live data get?"
+      a: "A short TTL or no cache."
+references:
+  - title: "Prompt caching with Azure OpenAI"
+    url: https://learn.microsoft.com/azure/ai-foundry/openai/how-to/prompt-caching
+  - title: "Enable semantic caching for Azure OpenAI APIs in API Management"
+    url: https://learn.microsoft.com/azure/api-management/azure-openai-enable-semantic-caching
+  - title: "Microsoft Agent Framework overview"
+    url: https://learn.microsoft.com/agent-framework/overview/agent-framework-overview
+related:
+  - advanced-prompt-engineering-for-agents
+  - agent-spawning-batching-and-concurrency
+  - multi-agent-rag-architecture
+---
+
+## Start with a question
+
+<Story question="Twenty customers ask how to return a kettle today. Why pay for twenty full answers?">
+
+Most of the question is the same: the same long instructions, the same policy, and often nearly the same words. The model reads the 1,800-token start of the prompt again every time.
+
+Caching removes repeated work at three levels: **the start of the prompt**, **questions that mean the same thing**, and **exact repeats**. Each saves something different and each can go wrong in its own way.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A teacher gets the same question all day. First trick: the teacher keeps the first page of notes already open, so only the new question needs reading (**prompt cache**). Second trick: if a child asks, "How do I send back a kettle?" and the teacher already answered, "How do I return a kettle?", they reuse that answer (**semantic cache**). Third trick: if the exact same question is asked again, hand over the same note (**response cache**).
+
+But don't reuse today's lunch menu on tomorrow. Some answers go stale.
+
+</Eli10>
+
+## The technical explanation
+
+### Three layers
+
+| Layer | What is reused | Model still runs? | Hit rule | Main risk |
+| --- | --- | --- | --- | --- |
+| **Prompt caching** | The processed start of the prompt | Yes | Identical prefix | A changing token early in the prompt breaks it |
+| **Semantic cache** | A saved answer for a similar question | No, on a hit | Similarity above a threshold | Wrong hit, stale answer |
+| **Response cache** | A stored response for an exact request | No, on a hit | Exact key | Stale answer, key leaks |
+
+### Prompt caching
+
+Azure OpenAI caches prompts automatically when they are long enough (the documented minimum is 1,024 tokens) and the **start** matches an earlier request. Cached input tokens are billed at a discount and processed faster. You don't switch it on, you **design for it**:
+
+- put instructions, policy text and tool definitions **first**,
+- put the changing question and fresh facts **last**,
+- don't put timestamps or request ids at the start,
+- keep the order of tools and examples stable.
+
+Check the usage details in the response for cached token counts, and see Microsoft Learn for supported models and minimums.
+
+### Semantic caching
+
+A semantic cache embeds each question and looks for an earlier one that's close enough in meaning. API Management has two policies for it, `llm-semantic-cache-lookup` (inbound) and `llm-semantic-cache-store` (outbound), backed by an embeddings deployment and an external cache such as Azure Managed Redis. You can also build your own.
+
+Watch the direction of the number. In API Management, `score-threshold` runs from 0.0 to 1.0 and a **lower** value demands a **closer** match, so 0.05 is strict and 0.5 is loose. Many home-made caches use a similarity score instead, where higher is stricter. Check which one you're looking at before you tune it.
+
+```xml
+<inbound>
+  <llm-semantic-cache-lookup score-threshold="0.05" embeddings-backend-id="embeddings-backend" embeddings-backend-auth="system-assigned">
+    <vary-by>@(context.Subscription.Id)</vary-by>
+  </llm-semantic-cache-lookup>
+</inbound>
+<outbound>
+  <llm-semantic-cache-store duration="300" />
+</outbound>
+```
+
+The `vary-by` line keeps one customer's cached answers away from another's. Tune the threshold with real near-miss pairs: "return a kettle" and "return a toaster" are close in wording but different in meaning. Making the match stricter cuts wrong hits and also lowers the hit rate.
+
+### Response caching
+
+Key on the exact request (and any parameters that change the answer, such as model and language). It is the safest cache and the easiest to reason about, but it only helps when the same request really repeats. A gateway, a cache store or your app can hold it.
+
+### Rules for all caches
+
+1. **Scope the key** by tenant, user and language, so one person's answer is never served to another.
+2. **Set a TTL** to match how fast the answer goes stale.
+3. **Bypass** for live data (prices, stock, balances) and for personal answers.
+4. **Invalidate** when the source changes, such as a new policy version.
+5. **Measure** hit rate, wrong-hit rate and cost saved.
+6. In a team, caches in front of the **gateway** serve all agents, while per-agent caches serve only one.
+
+<TryIt labs="mas-build-caching" text="Use each cache layer, reword a question for a semantic hit, and bypass the cache for a live price." />
+
+<Callout type="exam">
+Match the behaviour. "Identical prefix reused, model still runs" is **prompt caching**. "Reworded question, saved answer" is a **semantic cache**. "Exact request repeats" is a **response cache**. "Stale price" means **TTL, invalidation or bypass**. "One user must never see another's answer" means **scope the cache key**.
+</Callout>
+
+<DeepDive title="Choosing the threshold">
+
+Collect a few dozen pairs: questions that should match and near-misses that shouldn't. Run them at three settings, from strict to loose, and count wrong hits against missed hits. For policy FAQs a strict match is safer. For casual chat a looser one may be fine. The right value is the one your own pairs support.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Northwind Stores (fictional)"
+  industry="Retail"
+  problem="The support bot paid for a full model call on every one of its twenty most common questions, with a 1,800-token policy prefix each time."
+  service="Prompt layout with fixed policy first, an API Management semantic cache with a strict 0.05 score threshold, a per-customer vary-by and a 5-minute TTL for FAQs, a response cache for store hours, and a bypass for prices and order status."
+  why="Repeated work is skipped at three layers, and live data always comes fresh."
+  outcome="About 40% of FAQ traffic was served without a model call, response time for those fell below a quarter of a second, and no stale prices were shown."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Many requests share a long fixed prefix.", "Users ask the same thing in many wordings.", "Answers are stable for minutes or hours."]}
+  avoid={["The answer depends on live or per-user data.", "You can't scope or expire the cache safely.", "Traffic is too varied to ever repeat."]}
+  alternatives={["<strong>A smaller model</strong> for easy questions.", "<strong>A rules engine</strong> for exact answers.", "<strong>Batching</strong> for work nobody is waiting for."]}
+/>

@@ -1,0 +1,201 @@
+---
+title: 'Token Usage: Limits, Loop Controls and Tool Calls'
+seoTitle: 'Token Usage, Limits and Loop Controls | AI-500'
+description: 'Control token spend in agent teams with per-run budgets, iteration limits, output caps, trimmed tool results and API Management token policies.'
+answer: >-
+  Every loop, tool result and long prompt is billed in **tokens**. Set a **maximum number of iterations**, a **token budget per run** and **max output tokens**, and escalate cleanly to a person when a limit is hit. Keep **tool results small**, because they are resent on every later turn. At the gateway, **llm-token-limit** caps tokens per minute per caller and **llm-emit-token-metric** reports usage.
+updated: 2026-12-09
+readingMinutes: 11
+keyTerms:
+  - term: Token budget
+    definition: >-
+      The most tokens one agent run may use before it must stop or escalate.
+  - term: Loop limit
+    definition: >-
+      A maximum number of iterations an agent may run.
+  - term: Max output tokens
+    definition: >-
+      A cap on the length of one response.
+  - term: llm-token-limit
+    definition: >-
+      An API Management policy that enforces a tokens-per-minute limit per key.
+  - term: llm-emit-token-metric
+    definition: >-
+      An API Management policy that sends token counts to Azure Monitor with custom dimensions.
+interview:
+  - level: beginner
+    q: >-
+      How can an agent waste tokens?
+    a: >-
+      By repeating the same failing call, by returning huge tool results, or by carrying a long history on every turn.
+    followUps: []
+  - level: intermediate
+    q: >-
+      Where do you set limits?
+    a: >-
+      Both places. The gateway limits who may spend, and the agent code limits how much one run may spend, because a loop can stay under the per-minute limit and still cost a lot.
+    followUps: []
+  - level: experienced
+    q: >-
+      A tool returns 12,000 tokens. What do you change?
+    a: >-
+      I make it return only the fields and top rows the agent needs. The result stays in the context, so every later turn pays for it again.
+    followUps: []
+  - level: scenario
+    q: >-
+      What should happen when the loop limit is reached?
+    a: >-
+      A clean hand-off: stop, say what was tried, attach the trace and escalate to a person.
+    followUps: []
+revision:
+  keyPoints:
+    - >-
+      Limit iterations and tokens per run.
+    - >-
+      Cap output tokens, but check for truncation.
+    - >-
+      Trim tool results to needed fields and rows.
+    - >-
+      llm-token-limit protects shared models per caller.
+    - >-
+      llm-emit-token-metric lets you chart and alert by team.
+    - >-
+      Escalate instead of looping forever.
+  mistakes:
+    - >-
+      Relying on gateway limits to stop a loop.
+    - >-
+      Setting max output tokens too low and cutting answers.
+    - >-
+      Returning whole tables from tools.
+  examTips:
+    - >-
+      **Per caller, per minute** is llm-token-limit.
+    - >-
+      **Chart tokens by team** is llm-emit-token-metric.
+  quick:
+    - q: >-
+        What stops a repeating call?
+      a: >-
+        A maximum iteration count.
+    - q: >-
+        Why trim tool results?
+      a: >-
+        They are resent every turn.
+    - q: >-
+        Which policy limits tokens per minute?
+      a: >-
+        llm-token-limit.
+    - q: >-
+        Which policy emits token metrics?
+      a: >-
+        llm-emit-token-metric.
+    - q: >-
+        What should happen at a limit?
+      a: >-
+        Escalate to a person.
+references:
+  - title: 'AI gateway capabilities in Azure API Management'
+    url: https://learn.microsoft.com/azure/api-management/genai-gateway-capabilities
+  - title: 'Manage Azure OpenAI in Foundry Models quota'
+    url: https://learn.microsoft.com/azure/foundry/openai/how-to/quota
+  - title: 'Monitor agents with the Agent Monitoring Dashboard'
+    url: https://learn.microsoft.com/azure/foundry/observability/how-to/how-to-monitor-agents-dashboard
+related:
+  - task-duration-parallelism-and-rate-limits
+  - cost-quotas-allocations-and-chargebacks
+  - prompt-semantic-and-response-caching
+---
+## Start with a question
+
+<Story question="Why did one failing search cost fifty thousand tokens?">
+
+Imagine a taxi with the meter running while the driver drives in circles looking for an address that doesn't exist. Nobody told him to stop after three tries.
+
+An agent loop is that taxi. **Loop controls** are the rule 'after six tries, pull over and call the passenger'.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+You're allowed ten stickers a day. If you waste them all on the same wrong page, you've got none left for the right one.
+
+So you set a rule: try three times, then ask the teacher. And you only copy the part of the page you need, not the whole book.
+
+</Eli10>
+
+## The technical explanation
+
+### Where tokens go
+
+| Source | Control |
+| --- | --- |
+| Repeated tool calls | **Max iterations** per run |
+| Total spend of one run | **Token budget** per run, then escalate |
+| Long answers | **Max output tokens** (check the response status for truncation) |
+| Big tool results | Return only needed fields and top rows |
+| Long history | Compaction and summaries |
+| Many callers | Gateway token limits |
+
+```python
+MAX_ITERATIONS, TOKEN_BUDGET = 6, 8000
+for i in range(1, MAX_ITERATIONS + 1):
+    result = search_plans(query).select("name", "price_inr", "term").top(5)   # small result
+    used += tokens(plan_step, result)
+    if used > TOKEN_BUDGET: return escalate("token budget reached")
+return escalate("max iterations reached")
+```
+
+### Gateway policies
+
+In the Azure API Management AI gateway, **llm-token-limit** enforces tokens per minute per counter key, for example per subscription, and **llm-emit-token-metric** sends token counts to Azure Monitor with dimensions such as subscription and API.
+
+```xml
+<llm-token-limit counter-key="@(context.Subscription.Id)" tokens-per-minute="20000" estimate-prompt-tokens="true" />
+```
+
+The gateway can't see a loop that stays under the per-minute limit, so use both layers. In the lab, an unlimited loop runs 40 iterations and 52,000 tokens, while six iterations and an 8,000-token budget stop it at 7,800.
+
+<TryIt labs="mas-evaluate-token-controls" text="Run a loop with no limits, add an iteration limit and budget, then trim a huge tool result." />
+
+<Callout type="exam">
+**Runaway loop** means iteration and token limits. **One team drains a shared model** means **llm-token-limit** keyed on the subscription. **Why costs grow every turn** points at big tool results.
+</Callout>
+
+<DeepDive title="Estimating prompt tokens">
+
+llm-token-limit can estimate prompt tokens before the call, which lets the gateway reject a request early. The estimate is approximate, so leave headroom and compare it with the usage the service reports.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fabrikam Plans (fictional)"
+  industry="Telecom"
+  problem="A planner agent searched for a plan that doesn't exist and looped until timeout, using 52,000 tokens."
+  service="Six iterations, an 8,000-token budget, trimmed tool results and an API Management token limit per team."
+  why="The loop stopped at 7,800 tokens and escalated with the trace attached."
+  outcome="Runaway runs disappeared from the bill, and the team charts tokens by subscription."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Agents call tools in a loop.',
+    'Several teams share a model.',
+    'You pay per token.',
+  ]}
+  avoid={[
+    'A single, one-shot call. Output cap and a prompt check are enough.',
+    'Limits so tight that normal runs get cut off.',
+  ]}
+  alternatives={[
+    '<strong>Caching</strong> repeated answers.',
+    '<strong>A smaller model</strong> for easy steps.',
+    '<strong>Quota per deployment</strong> for isolation.',
+  ]}
+/>

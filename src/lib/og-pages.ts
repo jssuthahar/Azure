@@ -28,14 +28,24 @@ export async function ogPages(): Promise<Map<string, Card>> {
     }
   }
   const hub = (p: string, c: Card) => m.set(p, c);
-  hub('/', { eyebrow: 'Free AZ-900 course', title: 'Feel Azure without an Azure account', text: '3D simulations, Azure portal walkthroughs and practice labs in every lesson, plus a real-exam-style mock exam and certificate.' });
+  const live = liveExams();
+  const lessons = (await Promise.all(live.map((x) => getNav(x.slug)))).reduce((n, nav) => n + nav.filter((t) => t.published).length, 0);
+  const liveSlugs = new Set(live.map((x) => x.slug));
+  const questions = (await getCollection('questions')).filter((q) => liveSlugs.has(q.data.cert)).reduce((n, q) => n + q.data.questions.length, 0);
+  const plus = (n: number) => `${n >= 100 ? Math.floor(n / 50) * 50 : n}+`;
+  hub('/', {
+    eyebrow: 'Free Azure, AI & GitHub certification prep',
+    title: 'Get Azure certified without an Azure account',
+    stats: [`${live.length} exams`, `${plus(lessons)} lessons`, `${plus(questions)} practice questions`],
+    cta: 'Start free today',
+  });
   hub(`/${exam.slug}/`, { eyebrow: exam.name, title: `${exam.code} course and syllabus`, text: exam.modules.map((x) => x.title).join(' · ') });
-  hub(`/${exam.slug}/mock-exam/`, { eyebrow: 'Real exam experience', title: 'AZ-900 mock exam', text: 'Timer, review screen, drag and drop, build list, drop-down and Yes/No items. Scored 1–1000, 700 to pass, with a certificate.', accent: '#9fe870' });
-  hub('/certificate/', { eyebrow: 'Free certificate', title: 'AZ-900 Ready certificate', text: 'Pass the full mock exam and share your certificate on LinkedIn, X and WhatsApp.', accent: '#ffd75e' });
+  hub(`/${exam.slug}/mock-exam/`, { eyebrow: 'Real exam experience', title: `${exam.code} mock exam`, text: 'Timer, review screen, drag and drop, build list, drop-down and Yes/No items. Scored 1–1000, 700 to pass, with a certificate.', accent: '#9fe870' });
+  hub('/certificate/', { eyebrow: 'Free certificate', title: `${exam.code} Ready certificate`, text: 'Pass the full mock exam and share your certificate on LinkedIn, X and WhatsApp.', accent: '#ffd75e' });
   hub('/simulator/', { eyebrow: 'Azure Simulator', title: 'Break Azure on purpose, safely', text: 'Pull the plug on a datacenter, survive a Black Friday spike, see a forgotten-VM bill, measure latency.', accent: '#ff9f7a' });
   hub(`/${exam.slug}/compare/`, { eyebrow: 'Compare', title: 'Which Azure service should I use?', text: 'Blob vs Files vs Disk, VM vs App Service vs Functions, LRS vs GRS, Azure vs AWS and more.', accent: '#9fe870' });
   hub(`/${exam.slug}/services/`, { eyebrow: 'Reference', title: 'Every Azure service in 60 seconds', text: 'What it is, when to use it, price feel in your currency and a simulation.', accent: '#8fcbf7' });
-  hub(`/${exam.slug}/glossary/`, { eyebrow: 'Reference', title: 'Azure glossary', text: 'Every AZ-900 term explained in one line, linked to a lesson and a simulation.', accent: '#8fcbf7' });
+  hub(`/${exam.slug}/glossary/`, { eyebrow: 'Reference', title: 'Azure glossary', text: `Every ${exam.code} term explained in one line, linked to a lesson and a simulation.`, accent: '#8fcbf7' });
   hub(`/${exam.slug}/labs/`, { eyebrow: 'Practice labs', title: 'Click through a simulated Azure portal', text: 'Guided tasks in a simulated portal and Cloud Shell. Education only, no Azure account needed.' });
   hub('/exam-changes-2026/', { eyebrow: 'Exam changes 2026', title: 'Retired Azure exams and what replaced them', text: 'AI-900 → AI-901 · AI-102 → AI-103 · DP-100 → AI-300 · AZ-204 → AI-200 · AZ-500 → SC-500', accent: '#ffd75e' });
   hub('/ai-900-vs-ai-901/', { eyebrow: 'Exam changes 2026', title: 'AI-900 vs AI-901', text: 'Five describe-only domains became two, and most of the new exam is building with Microsoft Foundry.', accent: '#c9b3ff' });

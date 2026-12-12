@@ -1,0 +1,213 @@
+---
+title: "CI/CD and Infrastructure as Code for Agent Systems"
+seoTitle: "CI/CD and Infrastructure as Code for Agents | AI-500"
+description: "Specify CI/CD for agent systems: Bicep deployments with what-if, pipeline identity without secrets, evaluation gates and approvals. AI-500 objective 4.3.4."
+answer: "A CI/CD pipeline for agents runs **cheap checks first** (lint, unit tests), previews **infrastructure as code** with **Bicep what-if**, deploys to dev, runs **integration tests**, runs the **evaluation and red team gate**, then asks for an **approval** before production. The pipeline signs in with **workload identity federation (OIDC)**, not a stored secret. Agent definitions, prompts and infrastructure live in Git, so every change is reviewed, tested and repeatable."
+updated: 2026-12-09
+readingMinutes: 12
+keyTerms:
+  - term: "CI/CD"
+    definition: "Continuous integration and continuous delivery: automatically building, testing and releasing every change."
+  - term: "Infrastructure as code (IaC)"
+    definition: "Describing cloud resources in files, such as Bicep, so environments can be created and reviewed like code."
+  - term: "Bicep"
+    definition: "Azure's declarative language for deploying resources, which compiles to ARM templates."
+  - term: "What-if"
+    definition: "A preview of what a deployment would create, modify or delete before it runs."
+  - term: "Workload identity federation"
+    definition: "Letting a pipeline use a token from its own platform to get an Azure token, so no client secret is stored."
+  - term: "Evaluation gate"
+    definition: "A pipeline step that fails the build when evaluation scores are under their thresholds."
+interview:
+  - level: beginner
+    q: "Why put infrastructure in Bicep files?"
+    a: "Because then the environment can be reviewed in a pull request, created again the same way, and compared between dev and production. Portal clicks leave no record and drift."
+    followUps: []
+  - level: intermediate
+    q: "Why use what-if before deploying?"
+    a: "It shows what would change, including deletions. A line that says delete is a decision for a person, not a surprise after the deployment."
+    followUps: []
+  - level: experienced
+    q: "How does a GitHub Actions pipeline deploy to Azure without a secret?"
+    a: "It uses workload identity federation. The pipeline's own OIDC token is trusted by a federated credential on a managed identity or app registration, which has only the roles the deployment needs. Nothing long-lived is stored."
+    followUps: []
+  - level: scenario
+    q: "A Friday portal change to a network setting disappeared on Monday. What happened and how do you stop it?"
+    a: "The pipeline redeployed the Bicep from Git and put the setting back, so the portal change was drift. I'd make the Bicep the only way to change it, put it through a pull request, and use Azure Policy to deny out-of-band changes that matter."
+    followUps: []
+revision:
+  keyPoints:
+    - "Everything that defines the agent system lives in Git: Bicep, agent definitions, prompts, tests."
+    - "Order the pipeline cheapest check first."
+    - "Use what-if to review changes before deploying."
+    - "Authenticate with OIDC federation and least-privilege roles."
+    - "Gate production on evaluations, a red team scan and an approval."
+  mistakes:
+    - "Fixing production in the portal and leaving Git out of date."
+    - "A client secret stored in repository secrets with Owner rights."
+    - "Running the expensive evaluation before the unit tests."
+  examTips:
+    - "\"Preview infrastructure changes\" = **az deployment group what-if**."
+    - "\"No stored credentials in the pipeline\" = **workload identity federation**."
+    - "\"Same infrastructure in dev and prod with different parameters\" = **Bicep with parameters**."
+    - "\"Stop the release when quality drops\" = **evaluation gate**."
+  quick:
+    - q: "Which command previews a Bicep deployment?"
+      a: "az deployment group what-if."
+    - q: "How does a pipeline avoid a stored secret?"
+      a: "Workload identity federation (OIDC)."
+    - q: "Which check should run first?"
+      a: "The cheapest: lint and unit tests."
+    - q: "What does an environment approval do?"
+      a: "Requires a reviewer before the stage runs."
+    - q: "Where should prompts and agent definitions live?"
+      a: "In Git with the code."
+references:
+  - title: "Bicep deployment what-if"
+    url: https://learn.microsoft.com/azure/azure-resource-manager/bicep/deploy-what-if
+  - title: "Workload identity federation"
+    url: https://learn.microsoft.com/entra/workload-id/workload-identity-federation
+  - title: "Connect GitHub to Azure with OpenID Connect"
+    url: https://learn.microsoft.com/azure/developer/github/connect-from-azure-openid-connect
+  - title: "Run evaluations from GitHub Actions"
+    url: https://learn.microsoft.com/azure/ai-foundry/how-to/evaluation-github-action
+  - title: "Foundry deployments overview"
+    url: https://learn.microsoft.com/azure/ai-foundry/concepts/deployments-overview
+related:
+  - testing-strategy-for-agent-systems
+  - release-strategies-dtap-blue-green-canary
+  - key-vault-secrets-for-agents
+  - foundry-cicd-pipelines
+---
+
+## Start with a question
+
+<Story question="Why did Monday's deployment undo Friday's fix?">
+
+On Friday, Rahul closed a network setting in the portal because security asked. On Monday the pipeline redeployed the infrastructure from Git, and the setting went back to open. Nobody noticed for two days.
+
+The portal change was never wrong. It just lived in the wrong place. **When the files in Git are the truth, the pipeline and the people agree.**
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A recipe book and a cook. If the cook changes the dish without writing it in the book, the next cook makes the old version.
+
+**Infrastructure as code** is the recipe book. Everyone changes the book first, someone reads the change, and then the cooks follow it.
+
+A **pipeline** is the kitchen manager who tastes the sauce, checks the oven, tries a small plate, and only then lets the dish go out to the tables.
+
+</Eli10>
+
+## The technical explanation
+
+### What lives in Git
+
+| Item | Example |
+| --- | --- |
+| **Infrastructure** | `agents.bicep`: Foundry resource, Key Vault, networks, role assignments |
+| **Agent definitions** | Instructions, tools and model deployment names, created as versions by script |
+| **Tests and datasets** | Unit and integration tests, `regression-cases.jsonl`, the synthetic guardrail set |
+| **Pipeline** | `.github/workflows/*.yml` or Azure Pipelines YAML |
+
+Keeping prompts and agent definitions in Git means a prompt change is reviewed and tested like a code change.
+
+### Infrastructure as code with Bicep
+
+```bicep
+param env string
+param location string = resourceGroup().location
+
+resource foundry 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
+  name: 'contoso-ai-${env}'
+  location: location
+  kind: 'AIServices'
+  sku: { name: 'S0' }
+  identity: { type: 'SystemAssigned' }
+  properties: { publicNetworkAccess: 'Disabled', disableLocalAuth: true }
+}
+```
+
+One file, parameters per environment. The security settings from the earlier lessons (no keys, no public access, RBAC on the vault, purge protection) are in the file, so every environment gets them and a reviewer sees any change to them.
+
+**Preview before you deploy:**
+
+```bash
+az deployment group what-if -g rg-agents-prod -f agents.bicep -p env=prod
+```
+
+what-if lists resources to **create, modify and delete**. A deletion of a vault or a data store needs a person to look.
+
+### A pipeline in a sensible order
+
+1. **Lint and unit tests** on every pull request. Seconds and free.
+2. **what-if** on the pull request, so reviewers see the infrastructure change.
+3. **Deploy to dev**, then **integration tests** against it.
+4. **Evaluation and red team gate**: groundedness and task adherence thresholds, an attack success rate limit.
+5. **Production** through an **environment with required reviewers**, deployed with the same file, using a canary or a slot swap.
+
+### The pipeline's identity
+
+Don't store a client secret. Use **workload identity federation**: a federated credential on a managed identity trusts the pipeline's OIDC token for one repository and environment, for example `repo:contoso/agents:environment:prod`.
+
+```yaml
+permissions: { id-token: write, contents: read }
+steps:
+  - uses: azure/login@v2
+    with: { client-id: ${{ vars.AZURE_CLIENT_ID }}, tenant-id: ${{ vars.AZURE_TENANT_ID }}, subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }} }
+```
+
+Give the identity only what deployment needs: for example Contributor on the resource group for Bicep, and a Foundry role to create agent versions and run evaluations. Use a different identity per environment, so a bug in the dev pipeline can't touch production.
+
+### Keep environments honest
+
+- **No hand edits.** Change the Bicep, and let the pipeline apply it. Use Azure Policy to deny the changes that matter, such as enabling public access.
+- **Secrets stay out of the repo.** Pass secret names, not values, and read them from Key Vault.
+- **Same artefact, every stage.** Build once, promote the same thing.
+- **Deployment history.** The resource group's Deployments blade records each run, so a failure is easy to trace.
+
+<TryIt labs="mas-secure-pipeline" text="Read pipeline.yml and agents.bicep, then replay a good change and three that stop at different stages." />
+
+<Callout type="exam">
+"Preview what a deployment would delete" is **what-if**. "No secret stored in the pipeline" is **workload identity federation**. "Same infrastructure for each environment" is **one Bicep file with parameters**. "Stop a release when quality drops" is an **evaluation gate** after the build is known to deploy. "Reviewer before production" is an **environment approval**.
+</Callout>
+
+<DeepDive title="Why the order of stages matters">
+
+A pipeline costs time and, with evaluations, money. A unit test fails in seconds for nothing, so it goes first. what-if is cheap and stops dangerous infrastructure changes. The evaluation needs a working deployment and model calls, so it runs once the cheaper checks have passed. Ordering this way means most bad changes are stopped early and cheaply, and the expensive checks run only on changes that deserve them.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fabrikam Logistics (fictional)"
+  industry="Logistics"
+  problem="Environments were built by hand in the portal. A network change made on Friday was undone by Monday's deployment, and a client secret in the pipeline had Owner rights."
+  service="All infrastructure in Bicep with per-environment parameters, what-if on every pull request, OIDC federation with a separate least-privilege identity per environment, an evaluation and red team gate, and a required reviewer for production."
+  why="Git is the one source of truth, a deletion is reviewed before it happens, and no secret can leak from the pipeline."
+  outcome="Drift stopped, the security team could review network changes in pull requests, and a prompt change that lowered groundedness was stopped before production."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    "More than one environment or more than one person changes the system.",
+    "Auditors ask who changed what and when.",
+    "Agents, prompts and infrastructure change often.",
+  ]}
+  avoid={[
+    "You still edit production in the portal.",
+    "The pipeline uses a client secret with broad rights.",
+    "You run the expensive evaluation before the cheap tests.",
+  ]}
+  alternatives={[
+    "<strong>Azure Developer CLI (azd)</strong> templates to start quickly.",
+    "<strong>Deployment stacks</strong> to manage a set of resources and prevent unmanaged deletes.",
+    "<strong>Azure Policy</strong> to enforce settings no matter how a resource was created.",
+  ]}
+/>

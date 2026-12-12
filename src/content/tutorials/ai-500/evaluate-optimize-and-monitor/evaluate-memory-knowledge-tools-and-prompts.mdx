@@ -1,0 +1,201 @@
+---
+title: 'Evaluate Memory, Knowledge, Tools and Prompts'
+seoTitle: 'Evaluate Memory, Knowledge, Tools, Prompts | AI-500'
+description: 'Design evaluations that test an agent team one component at a time: memory recall, knowledge retrieval, tool calls and prompts, using Foundry evaluators.'
+answer: >-
+  Give each part of the agent its **own evaluator** so a failing score names the part to fix: a **custom recall check** for **memory**, **groundedness plus retrieval** for **knowledge**, **tool call accuracy and tool selection** for **tools**, and **task adherence and intent resolution** for the **prompt**. Run them on the **same dataset** before and after every change.
+updated: 2026-12-09
+readingMinutes: 12
+keyTerms:
+  - term: Groundedness
+    definition: >-
+      Whether the response is supported by the context it was given.
+  - term: Retrieval evaluator
+    definition: >-
+      Scores how relevant the retrieved chunks are to the query.
+  - term: Tool call accuracy
+    definition: >-
+      Scores whether the agent made the right tool calls with correct parameters.
+  - term: Tool selection
+    definition: >-
+      Scores whether the agent picked the right tools without extra ones.
+  - term: Custom evaluator
+    definition: >-
+      An evaluator you define yourself, for behaviour no built-in one covers, such as recall of a stored fact.
+interview:
+  - level: beginner
+    q: >-
+      Why not just use one overall quality score?
+    a: >-
+      One number hides where the problem is. If knowledge, tools and prompt each have an evaluator, a drop in one score tells me which part to fix.
+    followUps: []
+  - level: intermediate
+    q: >-
+      Groundedness is high but users get wrong answers. Why?
+    a: >-
+      Groundedness only checks the answer against the context it was given. If retrieval fetched the wrong document, the answer is faithful to the wrong text. I add a retrieval evaluator.
+    followUps: []
+  - level: experienced
+    q: >-
+      How do you test memory when there is no built-in evaluator?
+    a: >-
+      I write a custom evaluator. Store a fact in one session, ask for it in a new session and score whether it comes back. I run it again after any change to what gets written to memory.
+    followUps: []
+  - level: scenario
+    q: >-
+      Quality dropped after a release that changed the prompt, the index and a tool schema. What now?
+    a: >-
+      I run the per-component evaluators on the same dataset against the previous release. Only the components that changed should move, and that points to the culprit.
+    followUps: []
+revision:
+  keyPoints:
+    - >-
+      One evaluator per component, so a failing score names the part.
+    - >-
+      Groundedness checks faithfulness. Retrieval checks the context itself.
+    - >-
+      Tool call accuracy checks arguments. Tool selection checks the choice.
+    - >-
+      Task adherence and intent resolution test the prompt and goal.
+    - >-
+      Memory usually needs a custom recall evaluator.
+    - >-
+      Use the same dataset to compare versions.
+  mistakes:
+    - >-
+      Trusting groundedness alone for a RAG agent.
+    - >-
+      Comparing two versions on different datasets.
+    - >-
+      Averaging all scores into one number.
+  examTips:
+    - >-
+      Right tool, wrong arguments: low **tool call accuracy**, high **tool selection**.
+    - >-
+      Faithful answer from the wrong document: look at **retrieval**.
+  quick:
+    - q: >-
+        Which evaluator finds a wrong retrieved document?
+      a: >-
+        Retrieval.
+    - q: >-
+        Which finds an invented tool argument?
+      a: >-
+        Tool call accuracy.
+    - q: >-
+        Which checks the agent followed its instructions?
+      a: >-
+        Task adherence.
+    - q: >-
+        How do you test memory recall?
+      a: >-
+        With a custom evaluator.
+    - q: >-
+        How do you prove a prompt change helped?
+      a: >-
+        Run both versions on the same dataset.
+references:
+  - title: 'Agent evaluators'
+    url: https://learn.microsoft.com/azure/foundry/concepts/evaluation-evaluators/agent-evaluators
+  - title: 'RAG evaluators'
+    url: https://learn.microsoft.com/azure/foundry/concepts/evaluation-evaluators/rag-evaluators
+  - title: 'Run evaluations from the Foundry portal'
+    url: https://learn.microsoft.com/azure/foundry/how-to/evaluate-generative-ai-app
+related:
+  - human-review-of-agents-in-foundry
+  - llm-as-a-judge-and-continuous-improvement
+  - multi-agent-memory-strategies
+---
+## Start with a question
+
+<Story question="The answers got worse after a release. Was it the prompt, the search or the tools?">
+
+Imagine a restaurant where the meal comes out cold. Was it the chef, the waiter or the delivery rider? If you only taste the final plate, you argue for a week. If you check the kitchen temperature, the pass and the rider separately, you know in a minute.
+
+A multi-agent system is the same. **Component evaluation** checks memory, knowledge, tools and prompts one by one.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A school project has four jobs: remembering facts, finding books, using the calculator and following the teacher's instructions.
+
+If the project fails, you don't mark it as 'bad'. You check each job. Did the memory work? Did we find the right book? Did we press the right calculator buttons? Did we follow the instructions? Then you know what to fix.
+
+</Eli10>
+
+## The technical explanation
+
+### One evaluator per part
+
+| Component | What can go wrong | Evaluator to use |
+| --- | --- | --- |
+| Memory | A stored fact is not recalled later | Custom recall check |
+| Knowledge | Wrong chunk fetched, or an answer the context doesn't support | **Retrieval**, **Groundedness**, Relevance |
+| Tools | Wrong tool, or the right tool with wrong arguments | **Tool call accuracy**, **Tool selection**, Tool input accuracy |
+| Prompt and goal | Instructions ignored, request misunderstood | **Task adherence**, **Intent resolution** |
+
+Several of the agent evaluators are still preview, so check the current list on Microsoft Learn before you rely on one.
+
+### Read the pattern, not the average
+
+Two results that look similar can mean opposite things.
+
+- **High groundedness, low retrieval:** the model is faithful to the wrong chunks. Fix chunking or the index.
+- **High tool selection, low tool call accuracy:** the right tool, with an argument the user never gave. Tighten the schema and tell the agent to ask.
+- **Low task adherence only:** the instructions are the problem.
+
+```python
+from azure.ai.evaluation import GroundednessEvaluator, RetrievalEvaluator, ToolCallAccuracyEvaluator, TaskAdherenceEvaluator
+
+evaluators = {"groundedness": GroundednessEvaluator(judge), "retrieval": RetrievalEvaluator(judge),
+              "tool_call_accuracy": ToolCallAccuracyEvaluator(judge), "task_adherence": TaskAdherenceEvaluator(judge)}
+```
+
+### Memory needs a custom check
+
+Write a short test: tell the agent a preference in session one, open a new session, ask about it, and score whether the answer includes it. Run it on a set of cases, not one.
+
+<TryIt labs="mas-evaluate-human-review-components" text="Run a separate evaluator for knowledge, tools and prompts and read what each one says." />
+
+<Callout type="exam">
+If one score is high and a related one is low, name the component. **Groundedness high, retrieval low** is a search problem. **Tool selection high, tool call accuracy low** is an argument problem. Memory has no built-in evaluator, so the answer is a **custom evaluator**.
+</Callout>
+
+<DeepDive title="Judge models and cost">
+
+Most of these evaluators use a judge model, so every row costs tokens. Use a different model from the agent as the judge, keep the dataset small enough to run often, and run the full set before a release rather than on every commit.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="After a release that changed the prompt, the search index and a tool schema, support answers got worse, and the team argued about the cause."
+  service="A Foundry evaluation of the agent over one 40-row dataset, with groundedness, retrieval, tool call accuracy, tool selection and task adherence, run against both releases."
+  why="Only retrieval and tool call accuracy fell, so the prompt change was cleared in one afternoon."
+  outcome="The index chunking and the tool schema were fixed, and a re-run showed the two scores recovering."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Several parts of the agent changed at once.',
+    'You need to find a regression, not just detect one.',
+    'You want a release gate that names the failing component.',
+  ]}
+  avoid={[
+    'You have a single prompt and no tools or retrieval.',
+    'The dataset is five rows. Scores will be noise.',
+  ]}
+  alternatives={[
+    '<strong>Human review</strong> for policy and nuance.',
+    '<strong>An LLM judge</strong> with a custom rubric.',
+    '<strong>Code checks</strong> for exact rules.',
+  ]}
+/>
