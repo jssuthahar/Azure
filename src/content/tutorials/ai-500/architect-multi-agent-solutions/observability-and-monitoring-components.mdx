@@ -1,0 +1,176 @@
+---
+title: 'Observability and Monitoring Components'
+seoTitle: 'Observability and Monitoring for Agent Teams | AI-500'
+description: 'Specify trace correlation, structured reasoning logs and replay capture to see inside a run, plus monitoring for coordination, drift, quality regression and remediation.'
+answer: >-
+  **Observability** lets you see inside a single run: **trace correlation** across services with one ID, **structured logs** of the agent's reasoning path, and **replay capture** to re-run it. **Monitoring** watches the whole system over time: **cross-agent coordination**, **behavioral drift**, **quality regression**, and **automated remediation** such as rolling back to the last good agent version.
+updated: 2026-12-09
+readingMinutes: 11
+keyTerms:
+  - term: Trace correlation
+    definition: >-
+      Using one identifier so spans from different services join into a single end-to-end trace.
+  - term: Reasoning path log
+    definition: >-
+      A structured record of the decisions an agent made: the tool chosen, the inputs and the rule or reason.
+  - term: Replay capture
+    definition: >-
+      Storing a run's inputs and tool results so it can be re-run against a new prompt or model.
+  - term: Behavioral drift
+    definition: >-
+      A gradual change in an agent's behavior or quality over time, often after a prompt, model or data change.
+  - term: Automated remediation
+    definition: >-
+      An action triggered by an alert, such as a rollback, a ticket or switching to a fallback.
+interview:
+  - level: beginner
+    q: 'What is the difference between observability and monitoring?'
+    a: >-
+      Observability lets you look inside one run and ask why. Monitoring watches the system over time and tells you something is wrong. You need both.
+    followUps: []
+  - level: intermediate
+    q: 'How do you correlate a trace across Container Apps, Functions and an API?'
+    a: >-
+      Propagate the trace context, for example with OpenTelemetry, so each service logs the same operation id. In Application Insights they then show up as one transaction.
+    followUps: []
+  - level: experienced
+    q: 'What would you log about an agent\'s reasoning?'
+    a: >-
+      A structured record per decision: agent, tool, inputs, the rule or reason, the result and the approver if any. I avoid storing raw personal data and set a retention period.
+    followUps: []
+  - level: scenario
+    q: 'Quality fell for three days after a prompt change. What should have caught it?'
+    a: >-
+      A monitor on a quality score with an alert threshold. It could also trigger remediation, such as moving the endpoint back to the previous agent version while the owner fixes the prompt.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Correlate traces with one ID across every service.'
+    - 'Log the reasoning path as structured fields.'
+    - 'Replay capture lets you test new prompts on real runs.'
+    - 'Monitor coordination, drift and quality regression over time.'
+    - 'Remediation can be automatic, such as a rollback.'
+  mistakes:
+    - 'Separate logs per service with no shared ID.'
+    - 'Free-text logs nobody can query.'
+    - 'Alerting on uptime only, not on quality.'
+  examTips:
+    - '"See one request across many services" is **trace correlation**.'
+    - '"Explain why the agent chose a tool" is a **reasoning path log**.'
+    - '"Quality gradually worsens" is **drift or regression** detection.'
+  quick:
+    - q: 'What joins spans from different services?'
+      a: 'A shared trace or operation id.'
+    - q: 'What does replay capture store?'
+      a: 'A run\'s inputs and tool results.'
+    - q: 'What detects slowly worsening quality?'
+      a: 'A drift or quality regression monitor.'
+    - q: 'Which tool stores the traces in Azure?'
+      a: 'Application Insights (Azure Monitor).'
+    - q: 'What is an example of automated remediation?'
+      a: 'Rolling back to the last good agent version.'
+references:
+  - title: 'Trace your agents (Foundry)'
+    url: https://learn.microsoft.com/azure/ai-foundry/how-to/develop/trace-agents-sdk
+  - title: 'Application Insights overview'
+    url: https://learn.microsoft.com/azure/azure-monitor/app/app-insights-overview
+  - title: 'OpenTelemetry GenAI semantic conventions'
+    url: https://learn.microsoft.com/azure/ai-foundry/concepts/trace
+related:
+  - state-persistence-and-compute-components
+  - integration-and-zero-trust-components
+  - agent-developer-environment-and-sdlc
+---
+
+## Start with a question
+
+<Story question="A parcel arrives damaged. How does the courier find out where?">
+
+The parcel has a tracking number. Every depot scans it, so the company can see the whole journey in one place. If the number changed at every depot, nobody could follow it.
+
+A multi-agent request is a parcel too. It passes through an orchestrator, a few agents, a tool in Functions and an API. A **correlation ID** is its tracking number, a **log of decisions** says why each depot did what it did, and **monitoring** tells the company that more parcels than usual are arriving damaged.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine a relay race with a stopwatch at every runner.
+
+If every stopwatch writes its own notes on its own paper, you can't tell which race they belong to. If every stopwatch writes the same race number, you can line them up and see where the team lost time. That race number is the **correlation ID**.
+
+And a coach who looks at the results every week and notices "we're getting slower" is doing **monitoring**.
+
+</Eli10>
+
+## The technical explanation
+
+### Observability: look inside one run
+
+| Component | What it gives you | How |
+| --- | --- | --- |
+| **Cross-service trace correlation** | One end-to-end trace across agents, tools and APIs | Propagate trace context (OpenTelemetry) so every service logs the same operation id; view it in **Application Insights** or the Foundry tracing view |
+| **Structured logging of reasoning paths** | Why an agent chose a tool | One JSON record per decision: agent, tool, inputs, rule, result, approver |
+| **Agent replay capture** | Re-run a real run against a new prompt or model | Store inputs and tool results, with retention and masking |
+
+Keep personal data out of logs or mask it. Prompts and tool results can contain it, and Foundry tracing makes message-content capture an opt-in for that reason.
+
+```json
+{"event":"decision","agent":"payout-agent","trace":"8f3c","tool":"issue_refund",
+ "inputs":{"amount_inr":1200},"rule":"amount under 5000 limit","approved_by":"j.rao"}
+```
+
+### Monitoring: watch the system over time
+
+| Component | Question it answers | Example |
+| --- | --- | --- |
+| **Cross-agent coordination tracking** | Are hand-offs working? | Share of runs where a hand-off failed or looped to the round limit |
+| **Behavioral drift detection** | Has behavior changed? | Tool-choice mix shifts after a model update |
+| **Quality regression detection** | Did quality fall? | Task success score under 4.0 for three days |
+| **Automated remediation** | What happens next? | Alert starts a rollback to the previous agent version, opens a ticket |
+
+Combine operational metrics (latency, errors, tokens) with **quality scores** from evaluations on a sample of live runs. Uptime alone says the service is running, not that its answers are good.
+
+<TryIt labs="mas-arch-trace-and-drift" text="See why uncorrelated logs fail, join them with one id, read the reasoning log, replay a run and let a drift alert roll the agent back." />
+
+<Callout type="exam">
+Match the symptom. "One request spans several services and you can't connect the logs" is **trace correlation**. "Why did it choose that tool?" is **reasoning path logging**. "Re-run a failed case with a new prompt" is **replay capture**. "Quality slowly gets worse after a release" is **drift or regression monitoring**, and "do something about it automatically" is **remediation**.
+</Callout>
+
+<DeepDive title="Replay needs the tool results, not just the prompt">
+
+Re-running only the user's question against a new prompt tests the model, but the world has moved: the order has shipped, the policy page has changed. To compare fairly, capture the tool results the agent saw and feed them back during replay. Treat the capture as sensitive data, with masking and a retention period.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Litware Retail (fictional)"
+  industry="Retail"
+  problem="A refund went wrong somewhere between the orchestrator, a Functions tool and the payments API. Three log streams had three different ids."
+  service="OpenTelemetry trace context across all services into Application Insights, structured decision logs, replay capture for failing runs and a quality alert that rolls the endpoint back."
+  why="One trace shows the whole run, the log says why a tool was chosen and the alert catches regressions before customers do."
+  outcome="Finding the failing step went from hours to minutes, and a later prompt regression was rolled back automatically within the same day."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'A request crosses more than one agent or service.',
+    'You need to explain decisions to auditors or customers.',
+    'Prompts, models or data change regularly.',
+  ]}
+  avoid={[
+    'Capturing raw prompts and answers with personal data and no retention rule.',
+    'Alerting on every small score wobble. Use thresholds and trends.',
+    'Building replay for a prototype that nobody depends on.',
+  ]}
+  alternatives={[
+    '<strong>Basic metrics and logs</strong> for a single small agent.',
+    '<strong>Evaluations on a test set</strong> before release, alongside live monitoring.',
+    '<strong>Foundry tracing</strong> when you want agent-aware views without building your own.',
+  ]}
+/>

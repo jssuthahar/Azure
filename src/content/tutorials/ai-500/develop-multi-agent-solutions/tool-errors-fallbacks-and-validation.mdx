@@ -1,0 +1,200 @@
+---
+title: 'Tool Error Handling, Fallbacks and Result Validation'
+seoTitle: 'Tool Errors, Fallbacks and Result Validation | AI-500'
+description: 'Wrap agent tools with timeouts, bounded retries, circuit breakers and fallbacks, and validate every result before the model sees it.'
+answer: >-
+  Tools fail in two ways: they **error**, or they return something **wrong**. Handle errors with a **timeout, bounded retries with backoff** for transient faults, a **circuit breaker** for a service that stays down, and an honest **fallback**. Handle wrong results with **validation**: check the schema and the sense of the data before the model uses it.
+updated: 2026-12-09
+readingMinutes: 11
+keyTerms:
+  - term: Transient fault
+    definition: >-
+      A temporary failure such as a 429 or 503 that often succeeds on a later attempt.
+  - term: Backoff
+    definition: >-
+      Waiting longer between each retry so a struggling service gets room to recover.
+  - term: Circuit breaker
+    definition: >-
+      A guard that stops calling a service after repeated failures and lets a test call through later.
+  - term: Fallback
+    definition: >-
+      A substitute answer or action used when the tool can't deliver, such as a cached value labelled stale.
+  - term: Result validation
+    definition: >-
+      Checking a tool's output for the right shape and a sensible value before it reaches the model.
+interview:
+  - level: beginner
+    q: 'What is the difference between a retry and a fallback?'
+    a: >-
+      A retry tries the same thing again because the failure was probably brief. A fallback gives a different answer when trying again won't help, like a cached value or handing the case to a person.
+    followUps: []
+  - level: intermediate
+    q: 'Which errors should you not retry?'
+    a: >-
+      Ones that won't change, like a 404 for an order that doesn't exist or a 400 for a bad request. Retrying those only wastes time. I return a clear error so the agent can ask the user to check the input.
+    followUps: []
+  - level: experienced
+    q: 'Why validate a result that came back with HTTP 200?'
+    a: >-
+      Because 200 only means the call completed. A bug upstream can return a negative price or a date from 1970. The model will repeat it confidently, so I check schema and sanity rules before it sees the data.
+    followUps: []
+  - level: scenario
+    q: 'A dependency is down for ten minutes. What should the agent do?'
+    a: >-
+      The breaker opens after a few failures so calls fail fast. The tool returns a labelled cached value if the business accepts stale data, or the agent tells the user plainly and escalates. It never invents the answer.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Set a timeout on every tool call.'
+    - 'Retry only transient errors, a few times, with backoff.'
+    - 'A circuit breaker stops hammering a failing service.'
+    - 'A fallback must say what it is, for example cached and stale.'
+    - 'Validate schema and sanity before the model uses a result.'
+  mistakes:
+    - 'Retrying forever, or retrying a 404.'
+    - 'Trusting HTTP 200 as proof the data is right.'
+    - 'A fallback that hides that it is stale.'
+  examTips:
+    - '"Brief 503 errors" = **retry with backoff**.'
+    - '"Fails repeatedly, callers wait" = **circuit breaker**.'
+    - '"200 OK but nonsense value" = **result validation**.'
+  quick:
+    - q: 'Which errors justify a retry?'
+      a: 'Transient ones, such as 429 and 503.'
+    - q: 'What does a circuit breaker do?'
+      a: 'Stops calls to a service that keeps failing, so callers fail fast.'
+    - q: 'What should a fallback tell the user?'
+      a: 'That the answer is cached or incomplete.'
+    - q: 'Does HTTP 200 prove the data is right?'
+      a: 'No. Validate it.'
+    - q: 'Two kinds of validation?'
+      a: 'Schema (shape) and sanity (plausible values).'
+references:
+  - title: 'Tool best practices for Foundry agents'
+    url: https://learn.microsoft.com/azure/foundry/agents/concepts/tool-best-practice
+  - title: 'Retry pattern (Azure Architecture Center)'
+    url: https://learn.microsoft.com/azure/architecture/patterns/retry
+  - title: 'Circuit Breaker pattern (Azure Architecture Center)'
+    url: https://learn.microsoft.com/azure/architecture/patterns/circuit-breaker
+  - title: 'Create remote MCP servers from Standard logic app workflows (preview)'
+    url: https://learn.microsoft.com/azure/logic-apps/create-model-context-protocol-server-standard
+related:
+  - function-calling-and-dynamic-tool-use
+  - build-mcp-servers-and-clients
+  - agent-middleware-logging-auth-and-errors
+---
+
+## Start with a question
+
+<Story question="What should a shop assistant do when the stock system is down, or says you have 'minus four' kettles?">
+
+A good assistant doesn't freeze, and doesn't make something up. If the system hiccups, they try again in a moment. If it stays down, they say "the system is slow, the last count this morning was twelve, shall I check the shelf?" And if it says minus four, they don't read that out. They know it can't be right.
+
+Your tools need the same habits: **retry**, **fail fast**, **say what you know**, and **doubt nonsense**.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+You knock on a friend's door and nobody answers. You wait a bit and knock again, but not a hundred times. If it's clearly empty, you stop and leave a note: "I'll check later."
+
+If the friend answers "I'm minus four years old", you don't believe it. You ask again or ask someone else.
+
+Retry, stop, leave a note, and check that the answer makes sense. That's the whole lesson.
+
+</Eli10>
+
+## The technical explanation
+
+### Errors: handle each kind differently
+
+| Situation | Control | Why |
+| --- | --- | --- |
+| Slow or hanging call | **Timeout** on every call | An agent that waits forever is down too |
+| 429, 503, brief timeout | **Retries with backoff**, a small maximum | Transient faults usually clear |
+| 400, 404, validation error | **No retry**, return a clear error | Retrying can't fix the input |
+| Many failures in a row | **Circuit breaker** | Stops adding load and delay |
+| Tool can't answer | **Fallback** | Keeps the agent useful and honest |
+
+```python
+MAX_ATTEMPTS = 3
+BACKOFF = [1, 2]                      # seconds between tries
+
+def call_with_retries(fn):
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            return fn(timeout=5)                       # always set a timeout
+        except TransientError:                         # 429, 503, timeouts
+            if attempt == MAX_ATTEMPTS:
+                raise
+            time.sleep(BACKOFF[attempt - 1])
+```
+
+The **circuit breaker** has three moods. **Closed**: calls flow. **Open**: after a threshold of failures, calls are skipped for a while and fail immediately. **Half-open**: one test call goes through, and its result decides whether to close again.
+
+A **fallback** can be a cached value, a simpler method, a default, or a hand-off to a person. The rule is honesty: mark a cached value as stale ("last known, 2 hours ago") and tell the user when you couldn't check.
+
+### Results: validate before the model sees them
+
+A tool that returns HTTP 200 can still return rubbish. The model will repeat it with confidence. So the wrapper checks two things:
+
+- **Schema:** the required fields exist and have the right types.
+- **Sanity:** values are plausible. A warranty end date must be after the purchase date. A price can't be negative. A percentage stays between 0 and 100.
+
+```python
+def validate(result, purchase):
+    schema_ok = set(result) >= {"warranty_end", "status"}
+    sane = date.fromisoformat(result["warranty_end"]) > purchase
+    return schema_ok and sane
+```
+
+When validation fails, don't pass the data on. Retry once if the source may have glitched, then fall back or escalate. Log the rejection so you can see how often a tool misbehaves.
+
+### Make the error useful to the agent
+
+Return a **short, safe message** the model can act on: "Order ORD-9 not found. Ask the customer to check the number." Don't return stack traces or secrets. In a Logic Apps tool, a second **Response** action set to **run after** the failed step returns such a message instead of a raw failure. In an MCP server on Functions, catch exceptions in the function and return text, not a crash.
+
+<TryIt labs="mas-tools-resilience" text="Make the API fail twice, then five times, then return a 1970 date, and watch the wrapper respond." />
+
+<Callout type="exam">
+Pick the control from the symptom. "A brief 503" is **bounded retries with backoff**. "It keeps failing and callers wait" is a **circuit breaker**. "A dependency is down and stale data is acceptable" is a **fallback**. "The call succeeded but the value is impossible" is **result validation**. A 404 is not a retry case.
+</Callout>
+
+<DeepDive title="Where to put these controls">
+
+Put them in one wrapper that every tool uses, or in **middleware** around tool calls, so each tool doesn't reinvent them. Keep retry counts low: agents can multiply calls, and three agents each retrying three times can turn a small outage into a flood. Retries also need **idempotent** tools. Retrying "create_return" after a timeout can create two returns unless the call carries an idempotency key.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fabrikam Appliances (fictional)"
+  industry="Consumer goods"
+  problem="A warranty API timed out during sales, the agent retried without limit, and once it told a customer their warranty ended in 1970."
+  service="A shared tool wrapper with a 5-second timeout, three attempts with backoff, a circuit breaker, a cached fallback labelled stale, and a validator that rejects dates before the purchase date."
+  why="Transient faults clear on their own, a failing service stops receiving load, and nonsense never reaches the model."
+  outcome="Timeouts no longer froze chats, the breaker cut wasted calls during the outage, and the validator logged every impossible value for the API team to fix."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'The tool calls a network service that can be slow, busy or briefly down.',
+    'The tool returns data the model will repeat to a customer.',
+    'Several agents depend on the same backend.',
+  ]}
+  avoid={[
+    'Retrying calls that change data and aren\'t idempotent.',
+    'Hiding a stale fallback from the user.',
+    'Validating only the shape and never the sense of the values.',
+  ]}
+  alternatives={[
+    '<strong>Middleware</strong> that applies one policy around every tool call.',
+    '<strong>A human hand-off</strong> when the stakes are high.',
+    '<strong>A workflow step</strong> with its own retry policy in Logic Apps.',
+  ]}
+/>

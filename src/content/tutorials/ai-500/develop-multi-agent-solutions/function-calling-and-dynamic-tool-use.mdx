@@ -1,0 +1,204 @@
+---
+title: 'Function Calling, Specified Tools and Dynamic Tool Use'
+seoTitle: 'Function Calling and Dynamic Tool Use for Agents | AI-500'
+description: 'Declare function tools with strict schemas, control them with tool choice, load tools on demand from a catalog and keep your dispatcher in charge.'
+answer: >-
+  **Function calling** lets a model ask for your code to run. You declare a tool with a **name, description and JSON schema**, the model returns the **arguments**, and **your application runs the function** and sends the result back. **Tool choice** sets the freedom (**auto**, **required**, a **named function** or **none**), and **dynamic tool use** loads only the few tools a task needs from a big catalog.
+updated: 2026-12-09
+readingMinutes: 11
+keyTerms:
+  - term: Function tool
+    definition: >-
+      A tool you declare with a name, a description and a JSON schema. The model asks for it and your code runs it.
+  - term: Tool choice
+    definition: >-
+      The setting that controls whether the model may, must or must not call a tool, or must call one named function.
+  - term: Strict schema
+    definition: >-
+      A parameter schema with required fields and no extra properties, so arguments come back in a predictable shape.
+  - term: Dynamic tool use
+    definition: >-
+      Choosing which tool definitions to load at run time, for example by searching a catalog, instead of sending all of them every turn.
+  - term: Dispatcher
+    definition: >-
+      The code that maps a requested tool name to a function and runs only what is on its allow-list.
+interview:
+  - level: beginner
+    q: 'Who runs a function when the model calls it?'
+    a: >-
+      My application does. The model only returns the tool name and the arguments. My code decides whether to run it, runs it, and sends the result back so the model can finish its answer.
+    followUps: []
+  - level: intermediate
+    q: 'When would you use a named tool choice instead of auto?'
+    a: >-
+      When a step must always happen, like a compliance lookup before every reply. With auto the model can skip the tool. A named choice forces that exact function. I still make sure the required arguments exist.
+    followUps: []
+  - level: experienced
+    q: 'How do you keep a 100-tool agent accurate?'
+    a: >-
+      I don't send all hundred definitions. I search a catalog by the request, load the best two or three, and keep the rest out of the prompt. Fewer tools means a shorter prompt and fewer wrong picks.
+    followUps: []
+  - level: scenario
+    q: 'The model asks for a tool you never declared. What happens?'
+    a: >-
+      The dispatcher refuses it. I keep an allow-list that maps names to functions, return an error to the model and log the attempt. I never run something just because the model named it.
+    followUps: []
+revision:
+  keyPoints:
+    - 'The model asks; your code runs the function and returns the result.'
+    - 'A strict schema with required fields reduces invented arguments.'
+    - 'Tool choice: auto, required, a named function, or none.'
+    - 'Dynamic tool use loads only the relevant definitions per turn.'
+    - 'Validate model-written arguments and keep an allow-list.'
+  mistakes:
+    - 'Running any tool name the model returns.'
+    - 'Sending every tool definition on every turn.'
+    - 'Optional parameters that should be required, so the model guesses.'
+  examTips:
+    - '"Force this exact function" = a **named** tool choice.'
+    - '"Too many tools hurt accuracy" = **dynamic tool use**.'
+    - '"The platform runs the function" is wrong for function tools: **your code** runs it.'
+  quick:
+    - q: 'Who executes a function tool?'
+      a: 'Your application code.'
+    - q: 'Which tool choice forces one specific function?'
+      a: 'A named function tool choice.'
+    - q: 'What does dynamic tool use reduce?'
+      a: 'The number of tool definitions in each prompt.'
+    - q: 'What stops an undeclared tool from running?'
+      a: 'An allow-list in the dispatcher.'
+    - q: 'What makes the agent ask for a missing value?'
+      a: 'A required parameter plus clear instructions.'
+references:
+  - title: 'Foundry Agent Service tools overview'
+    url: https://learn.microsoft.com/azure/foundry/agents/how-to/tools/overview
+  - title: 'Function calling with Foundry Agent Service'
+    url: https://learn.microsoft.com/azure/foundry/agents/how-to/tools/function-calling
+  - title: 'Tool best practices for agents'
+    url: https://learn.microsoft.com/azure/foundry/agents/concepts/tool-best-practice
+related:
+  - build-mcp-servers-and-clients
+  - tool-errors-fallbacks-and-validation
+  - agent-middleware-logging-auth-and-errors
+---
+
+## Start with a question
+
+<Story question="How does a chatbot that can only write text check where your parcel is?">
+
+It can't. A model only produces text. So you give it a **menu of actions**: "if the customer gives an order number, ask me to run get_order_status." The model writes the request, and a person at the counter, your application, does the real lookup and hands back the answer.
+
+That's **function calling**. The model asks. Your code acts.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine a very smart friend who is locked in a room with no phone. You slide them a card that lists three things you can do for them: look up an order, start a return, or check a delivery slot.
+
+They write on a note, "please do **look up an order**, number ORD-1042", and slide it out. You do it and slide the answer back.
+
+They never touch the phone. And if they write "please **delete everything**", you just don't, because it wasn't on your card.
+
+</Eli10>
+
+## The technical explanation
+
+### A function tool is a contract
+
+You describe each tool with three things: a **name**, a **description** that says *when* to use it, and a **JSON schema** for the parameters. Make the schema strict, so the model can't add surprise fields, and mark the values you really need as **required**.
+
+```python
+GET_ORDER_STATUS = {
+    "type": "function", "name": "get_order_status", "strict": True,
+    "description": "Look up the delivery status of one Contoso order. Call it when the customer gives an order number.",
+    "parameters": {"type": "object",
+                   "properties": {"order_id": {"type": "string", "description": "For example ORD-1042"}},
+                   "required": ["order_id"], "additionalProperties": False},
+}
+```
+
+The loop is always the same:
+
+1. You send the question and the tool definitions.
+2. The model replies with a **tool call**: the tool name and the arguments.
+3. **Your code** checks the call, runs the function and returns the result.
+4. The model writes the final answer from that result.
+
+### Tool choice sets the freedom
+
+| Setting | What the model may do | Typical use |
+| --- | --- | --- |
+| **auto** | Decide for itself | Most agents |
+| **required** | Must call some tool | A step that always needs data |
+| **Named function** | Must call that exact function | A fixed step such as a compliance lookup |
+| **none** | Must not call a tool this turn | Summarising or replying only |
+
+A forced call still can't invent a required argument. If the user gave no order number, a strict schema and a clear instruction make the agent ask for it.
+
+### Dynamic tool use
+
+An agent with 120 tools pays for 120 definitions on every turn, and it picks worse. With **dynamic tool use** you keep the full list in a **catalog**, search it with the user's request, and send only the best two or three definitions. Some teams do the search with keywords, others with embeddings or with a small model. The goal is the same: a short list for each turn.
+
+### Your dispatcher is the safety layer
+
+```python
+ALLOWED_TOOLS = {"get_order_status": lookup_order}
+
+fn = ALLOWED_TOOLS.get(item.name)
+if fn is None:
+    result = {"error": f"unknown tool {item.name}"}      # refuse anything you didn't declare
+else:
+    args = json.loads(item.arguments)
+    validate(args, GET_ORDER_STATUS["parameters"])       # never trust model-written arguments
+    result = fn(**args)
+```
+
+Model-written arguments are **input to your code**, like form fields from a stranger. Validate them, and run only names on the allow-list.
+
+In Foundry Agent Service the same idea applies to other tool types. A **function** tool is code you run. **MCP**, **A2A** and **OpenAPI** tools point at a service that runs the work, so you secure them at that service.
+
+<TryIt labs="mas-tools-function-calling" text="Run tool_belt.py with each tool choice, search a catalog and watch the dispatcher refuse an undeclared tool." />
+
+<Callout type="exam">
+Read who does the work. "The platform runs the function" is the wrong picture for a function tool. "Force this exact function" is a named tool choice, not required. "Accuracy and latency drop as the tool list grows" is dynamic tool use.
+</Callout>
+
+<DeepDive title="Why 'required' and a named choice are different">
+
+**required** says some tool must be called, and the model picks which. **A named function** pins the exact one. If you've declared only one tool, they behave alike. With several tools, only the named choice guarantees which one runs. Neither guarantees good arguments, so keep the schema strict and validate in code.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="The support agent had 60 tools in every prompt. It picked the wrong one for returns and once asked for a tool the team had never built."
+  service="A strict schema for each tool, a searchable tool catalog that loads three definitions per turn, a named tool choice for the compliance lookup, and a dispatcher with an allow-list."
+  why="Short tool lists make selection accurate and cheap, and the allow-list means the model can't make the application run anything new."
+  outcome="Wrong-tool errors dropped, prompts got shorter, and an attempt to call an unknown tool became a harmless log entry."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'The agent needs live data or must change something in your own systems.',
+    'You want your code to decide what actually runs.',
+    'The tool list is large and you can search it for each request.',
+  ]}
+  avoid={[
+    'The same tools should be shared by many agents and clients. An MCP server is a better home.',
+    'The work belongs to another agent that reasons. Use A2A.',
+    'You would run whatever tool name comes back without checking it.',
+  ]}
+  alternatives={[
+    '<strong>An MCP server</strong> to publish tools once for many clients.',
+    '<strong>A2A</strong> to delegate to another agent.',
+    '<strong>A fixed workflow step</strong> when the action never depends on the model.',
+  ]}
+/>

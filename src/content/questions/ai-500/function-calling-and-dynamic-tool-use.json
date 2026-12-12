@@ -1,0 +1,182 @@
+{
+ "cert": "ai-500",
+ "domain": 2,
+ "topic": "function-calling-and-dynamic-tool-use",
+ "questions": [
+  {
+   "id": "mas-t-function-calling-1",
+   "type": "single",
+   "scenario": "An agent uses a function tool named get_order_status. The model returns a request to call it with an order number.",
+   "question": "Which component executes the function?",
+   "options": [
+    {
+     "text": "The model host runs the function automatically and inserts the result.",
+     "why": "The model only produces the request. It does not run your code."
+    },
+    {
+     "text": "The application code runs the function and returns the result to the model.",
+     "why": "Correct. With function calling the application decides whether to run the function and sends the output back."
+    },
+    {
+     "text": "The Foundry portal runs the function when the agent is saved.",
+     "why": "Saving an agent does not execute your functions."
+    },
+    {
+     "text": "The embedding model runs the function to build a vector.",
+     "why": "Embedding models produce vectors and do not run functions."
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "Function calling is a request-response loop: the model asks, the application runs the function, and the result goes back to the model.",
+   "objective": "2.3.1"
+  },
+  {
+   "id": "mas-t-function-calling-2",
+   "type": "single",
+   "scenario": "An agent has five tools declared. For a compliance step, the agent must call get_order_status on every turn, and no other tool.",
+   "question": "Which tool choice setting meets the requirement?",
+   "options": [
+    {
+     "text": "auto",
+     "why": "With auto the model may answer without any tool call."
+    },
+    {
+     "text": "none",
+     "why": "None disables tool calls for the turn."
+    },
+    {
+     "text": "required",
+     "why": "Required forces some tool call but does not pin the call to one specific function when several are declared."
+    },
+    {
+     "text": "A named function tool choice for get_order_status",
+     "why": "Correct. A named tool choice forces the model to request that specific function."
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "A named function tool choice restricts the call to one function, whereas required only guarantees that some tool is called.",
+   "objective": "2.3.1"
+  },
+  {
+   "id": "mas-t-function-calling-3",
+   "type": "single",
+   "scenario": "Users often send \"Where is my order?\" without an order number. The agent has been inventing order numbers.",
+   "question": "Which design change best prevents invented arguments?",
+   "options": [
+    {
+     "text": "Raise the temperature so the model explores more values.",
+     "why": "A higher temperature increases variation and makes invented values more likely."
+    },
+    {
+     "text": "Define order_id as a required parameter in a strict schema and instruct the agent to ask when it is missing.",
+     "why": "Correct. A required parameter and a clear instruction make the agent ask instead of guessing."
+    },
+    {
+     "text": "Remove the description from the function so the model cannot misread it.",
+     "why": "A clear description helps the model decide when and how to call the function."
+    },
+    {
+     "text": "Return a random valid order number from the function.",
+     "why": "That fabricates data for the user and hides the underlying defect."
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "A strict schema with required parameters, combined with instructions to ask for missing values, reduces fabricated arguments.",
+   "objective": "2.3.1"
+  },
+  {
+   "id": "mas-t-function-calling-4",
+   "type": "single",
+   "scenario": "The model returns a tool call named delete_all_orders. No such function was declared in the agent definition.",
+   "question": "How should the dispatcher in the application respond?",
+   "options": [
+    {
+     "text": "Run the closest matching function that it can find.",
+     "why": "Running a guessed function could cause unintended actions."
+    },
+    {
+     "text": "Run it only if the arguments are valid JSON.",
+     "why": "Valid JSON does not make an undeclared tool safe to run."
+    },
+    {
+     "text": "Refuse the call because the name is not on the allow-list, and return an error to the model.",
+     "why": "Correct. The dispatcher should run only declared tools and report the refusal."
+    },
+    {
+     "text": "Retry the model request until it returns a declared name.",
+     "why": "Retrying hides the problem and may loop; the dispatcher should refuse and return a clear error."
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "Application code owns execution. It should map tool names to functions through an allow-list and refuse anything else.",
+   "objective": "2.3.1"
+  },
+  {
+   "id": "mas-t-function-calling-5",
+   "type": "single",
+   "scenario": "A shared agent exposes 120 tool definitions in every request. Response time and tool-selection accuracy have both dropped.",
+   "question": "Which approach applies dynamic tool use?",
+   "options": [
+    {
+     "text": "Search a tool catalog for the request and load only the few matching definitions for that turn.",
+     "why": "Correct. Loading a small relevant set keeps the prompt short and the selection accurate."
+    },
+    {
+     "text": "Increase max output tokens so the model can list every tool before choosing.",
+     "why": "Output tokens do not shrink the definitions sent with every request."
+    },
+    {
+     "text": "Merge all 120 tools into one function with a free-text parameter.",
+     "why": "A single vague function removes the schema checks that keep arguments reliable."
+    },
+    {
+     "text": "Set the tool choice to none for all turns.",
+     "why": "None disables tools, so the agent could no longer act."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Dynamic tool use selects tools at run time, for example through a catalog search, instead of sending every definition each turn.",
+   "objective": "2.3.1"
+  },
+  {
+   "id": "mas-t-function-calling-6",
+   "type": "multi",
+   "scenario": "A team wants to reduce incorrect arguments that a model sends to a refund function.",
+   "question": "Which TWO actions should the team take?",
+   "options": [
+    {
+     "text": "Describe each parameter in the schema and mark required fields.",
+     "why": "Correct. Clear descriptions and required fields guide the model to supply valid values."
+    },
+    {
+     "text": "Validate the arguments against the schema in code before running the function.",
+     "why": "Correct. Model-written arguments are input to your code and must be validated."
+    },
+    {
+     "text": "Increase the temperature to diversify the arguments.",
+     "why": "Higher temperature adds variation and does not improve correctness."
+    },
+    {
+     "text": "Declare more tools with overlapping purposes.",
+     "why": "Overlapping tools make selection harder and increase wrong calls."
+    }
+   ],
+   "answer": [
+    0,
+    1
+   ],
+   "explanation": "Combine a precise schema with validation in code. Randomness and overlapping tools work against accuracy.",
+   "objective": "2.3.1"
+  }
+ ]
+}

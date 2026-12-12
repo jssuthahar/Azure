@@ -1,0 +1,179 @@
+---
+title: 'Memory Architecture and Matching Tasks to Model Families'
+seoTitle: 'Agent Memory Architecture and Model Fit | AI-500'
+description: 'Design short-term and long-term memory with context sharing, then match each task to a model family: reasoning, small, multimodal or embedding.'
+answer: >-
+  Design **short-term memory** (the thread and its context) and **long-term memory** (facts that survive sessions, searched by meaning), decide what agents **share**, and give every store a **scope** and **retention**. Then match each task to a **model family**: a **reasoning model** for multistep planning, a **small language model** for narrow high-volume work, a **multimodal model** for images and an **embedding model** for search.
+updated: 2026-12-09
+readingMinutes: 11
+keyTerms:
+  - term: Short-term memory
+    definition: >-
+      The context of the current thread, including recent turns and tool results.
+  - term: Long-term memory
+    definition: >-
+      Facts and summaries kept across sessions, usually retrieved by meaning.
+  - term: Context sharing
+    definition: >-
+      Passing the right facts between agents without handing over everything.
+  - term: Model family
+    definition: >-
+      A type of model with typical strengths, such as reasoning, small language, multimodal or embedding models.
+  - term: Retention
+    definition: >-
+      The rule for how long stored memory is kept before it is deleted.
+interview:
+  - level: beginner
+    q: 'What is the difference between short-term and long-term memory?'
+    a: >-
+      Short-term is the current conversation. Long-term is what the agent keeps for next time, such as a preference. Short-term ends with the session. Long-term lasts until its retention ends.
+    followUps: []
+  - level: intermediate
+    q: 'How should agents share context?'
+    a: >-
+      Pass structured results and only the facts the next agent needs, not the whole transcript. That keeps prompts short and limits what leaks.
+    followUps: []
+  - level: experienced
+    q: 'How do you keep long-term memory safe in a multi-tenant system?'
+    a: >-
+      Scope each item to a tenant and user, mask personal data before storing, give it a retention period, and test that one tenant can never retrieve another's items.
+    followUps: []
+  - level: scenario
+    q: 'A team labels 10,000 tickets an hour with a large reasoning model and the bill is huge. What do you change?'
+    a: >-
+      Labelling is narrow, high-volume work, so I test a small language model on my own data and keep the reasoning model for the planning agent that needs it.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Short-term is the thread; long-term survives sessions.'
+    - 'Scope long-term memory per tenant and user, with a retention rule.'
+    - 'Share structured facts between agents, not whole transcripts.'
+    - 'Reasoning models for multistep planning, small models for narrow volume.'
+    - 'Multimodal models read images; embedding models power search.'
+  mistakes:
+    - 'Pasting the full history into every prompt.'
+    - 'Storing full transcripts, including personal data, forever.'
+    - 'Using one big model for every agent.'
+  examTips:
+    - '"Remember across sessions" is **long-term memory**.'
+    - '"High-volume, simple classification, lowest cost" is a **small language model**.'
+    - '"Find similar documents by meaning" is an **embedding model**.'
+  quick:
+    - q: 'What ends short-term memory?'
+      a: 'The end of the session or thread.'
+    - q: 'What should long-term memory be scoped to?'
+      a: 'The tenant and user.'
+    - q: 'Which model family plans multistep work?'
+      a: 'A reasoning model.'
+    - q: 'Which family reads photos?'
+      a: 'A multimodal model.'
+    - q: 'Which family builds search vectors?'
+      a: 'An embedding model.'
+references:
+  - title: 'Memory in Foundry Agent Service'
+    url: https://learn.microsoft.com/azure/ai-foundry/agents/concepts/what-is-memory
+  - title: 'What is Foundry Agent Service?'
+    url: https://learn.microsoft.com/azure/ai-foundry/agents/overview
+  - title: 'AI agent orchestration patterns'
+    url: https://learn.microsoft.com/azure/architecture/ai-ml/guide/ai-agent-design-patterns
+related:
+  - state-persistence-and-compute-components
+  - decompose-goals-into-agents-and-workflows
+  - agent-personas-scopes-and-autonomy
+---
+
+## Start with a question
+
+<Story question="How does your favourite tea stall owner remember you?">
+
+During your visit he remembers what you ordered a minute ago. That's **short-term** memory. The next week he says "less sugar today?" because he remembers you. That's **long-term** memory. He doesn't remember every word you ever said, only what helps him serve you, and he doesn't tell other customers what you drink.
+
+An agent team needs that same sense of what to keep, for how long, and who may see it. And just like he uses a big pot for the day's tea and a small cup for you, the team should use the right **model** for each job.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Think about a notebook and a diary.
+
+The notebook is for today's lesson. When class ends you throw it away. That's **short-term** memory. The diary keeps things you want to remember next month. That's **long-term** memory, and you decide what goes in and when to tear out old pages.
+
+Different jobs need different tools too. A calculator for sums, a magnifying glass for tiny print. Models are like that.
+
+</Eli10>
+
+## The technical explanation
+
+### Memory in tiers
+
+| Tier | Holds | Lives for | Scope |
+| --- | --- | --- | --- |
+| **Short-term** | The current thread, recent turns, tool results | The session | One conversation |
+| **Shared team state** | Facts agents hand to each other during a case | The case | One case or tenant |
+| **Long-term** | Preferences and past outcomes, retrieved by meaning | Until retention ends | One tenant and user |
+
+Design questions for each tier: what is stored, what is **masked**, who may read it, how it's retrieved, and when it's deleted. Memory in Foundry Agent Service (preview) extracts user profile facts and chat summaries, consolidates them and retrieves them in later sessions, with a retention TTL.
+
+### Context sharing between agents
+
+- Pass **structured facts**: `{claim_id, vehicle, damage, policy_limit}`, not the whole chat.
+- Give each agent **only what it needs**. The estimate agent doesn't need the customer's phone number.
+- Keep **summaries** for long threads: the last few turns in full, older turns as a running summary.
+- Treat memory as **untrusted input**. Something stored from a web page can carry hidden instructions, so retrieve it like any other data.
+
+### Match tasks to model families
+
+| Family | Strong at | Watch out for | Example task |
+| --- | --- | --- | --- |
+| **Reasoning model** | Multistep planning, hard judgement | Slower, costs more | Plan a six-step repair estimate |
+| **Small language model** | Narrow, high-volume work | Weaker on long multistep tasks | Label 10,000 tickets an hour |
+| **General chat model** | Everyday conversation, tool use | Mid cost and speed | The main support agent |
+| **Multimodal model** | Photos, scanned forms, audio | Check the model card for inputs | Read damage photos |
+| **Embedding model** | Vectors for search and memory | Not a chat model | Find similar past claims |
+
+Use the **smallest model that passes your tests**. Benchmarks are a start, but run your own data. Different agents in the same system can use different deployments, and that's how you control cost and latency without lowering quality where it matters.
+
+<TryIt labs="mas-arch-memory-and-models" text="Review a memory design with six gaps, fix it, and see what happens when you give a plan to a small model." />
+
+<Callout type="exam">
+"Remember a preference across sessions" is **long-term memory**, scoped to a user. "Keep one tenant's memory away from another's" is **scoping and isolation**. "Cheapest option for simple, high-volume classification" is a **small language model**. "Multistep problem solving" is a **reasoning model**. "Find semantically similar items" is an **embedding model**.
+</Callout>
+
+<DeepDive title="Memory is a liability as well as a feature">
+
+Everything you store is something you can leak, get wrong or be asked to delete. Keep the minimum that helps later, mask personal data before it lands in the store, give every item a retention rule, and support deletion on request. Test recall as a security test: two tenants, one query, and neither may ever see the other's items.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Wingtip Travel (fictional)"
+  industry="Travel"
+  problem="The booking agent forgot returning customers' preferences, and the team ran a large reasoning model for every message, including simple routing."
+  service="A memory store scoped per customer with a 180-day retention rule, summarised threads, a small language model for routing, a reasoning model for itinerary planning and an embedding model for search."
+  why="Each tier has a clear job and lifetime, and each agent uses the cheapest model that passes its tests."
+  outcome="Returning customers no longer had to repeat preferences, and model cost fell because only the planner used the expensive model."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Users return and expect the agent to remember them.',
+    'Several agents need to hand over facts during a case.',
+    'Different tasks in the system have very different difficulty and volume.',
+  ]}
+  avoid={[
+    'Storing every conversation "just in case".',
+    'Using long-term memory for facts that belong in a governed knowledge base.',
+    'Picking a model family from a benchmark without testing your data.',
+  ]}
+  alternatives={[
+    '<strong>A knowledge base</strong> for curated company content.',
+    '<strong>File search</strong> for documents a user brings into a chat.',
+    '<strong>A single general model</strong> when the system is small and the volume is low.',
+  ]}
+/>

@@ -1,0 +1,181 @@
+{
+ "cert": "ai-500",
+ "domain": 2,
+ "topic": "context-management-and-compaction",
+ "questions": [
+  {
+   "id": "mas-b-ctx-1",
+   "type": "single",
+   "scenario": "An agent forgets an order number supplied in turn 3 after the system removes the oldest turns to fit the window.",
+   "question": "What is the BEST improvement?",
+   "options": [
+    {
+     "text": "Compact old turns into a summary and pin the order number",
+     "why": "Compaction shrinks history while pinned entities stay exact."
+    },
+    {
+     "text": "Increase the temperature",
+     "why": "Temperature does not restore removed content."
+    },
+    {
+     "text": "Remove the system message",
+     "why": "This frees few tokens and loses instructions."
+    },
+    {
+     "text": "Ask the user to repeat everything each turn",
+     "why": "This harms the experience and does not fix the design."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Sliding-window amnesia is addressed with compaction that pins key entities.",
+   "objective": "2.2.1"
+  },
+  {
+   "id": "mas-b-ctx-2",
+   "type": "single",
+   "scenario": "A history store holds thousands of notes. For each turn, only a few are relevant.",
+   "question": "Which technique should the solution use?",
+   "options": [
+    {
+     "text": "Place every note in every prompt",
+     "why": "The window would overflow and add noise."
+    },
+    {
+     "text": "Retrieve the matching notes and inject them into the prompt",
+     "why": "Retrieval and injection add only relevant material to each turn."
+    },
+    {
+     "text": "Discard the notes",
+     "why": "Relevant information would be lost."
+    },
+    {
+     "text": "Fine-tune the model on the notes each turn",
+     "why": "This is impractical per turn."
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "Retrieval with injection keeps the window small.",
+   "objective": "2.2.1"
+  },
+  {
+   "id": "mas-b-ctx-3",
+   "type": "single",
+   "scenario": "A summary of a long conversation states a refund of ₹1,500, but the original amount was ₹1,200. The summary was itself summarised three times.",
+   "question": "Which problem does this describe, and what mitigates it?",
+   "options": [
+    {
+     "text": "Sliding-window amnesia, mitigated by a larger window",
+     "why": "The issue is a changed value, not removed turns."
+    },
+    {
+     "text": "Rate limiting, mitigated by retries",
+     "why": "Rate limiting does not alter numbers."
+    },
+    {
+     "text": "Summary drift, mitigated by pinning exact entities and rebuilding summaries from stored turns",
+     "why": "Repeated summarising compounds small errors. Pinned values avoid paraphrasing."
+    },
+    {
+     "text": "Token expiry, mitigated by a new login",
+     "why": "This is an authentication topic."
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "Summary drift is handled with pinned entities and by not summarising summaries.",
+   "objective": "2.2.1"
+  },
+  {
+   "id": "mas-b-ctx-4",
+   "type": "single",
+   "scenario": "Agent A has run 40 turns and must transfer a case to Agent B, which has a different set of tools.",
+   "question": "What should A pass to B?",
+   "options": [
+    {
+     "text": "The entire raw transcript including all tool results",
+     "why": "This is large, costly and exposes unneeded data."
+    },
+    {
+     "text": "Only the latest user message",
+     "why": "Important decisions and facts would be lost."
+    },
+    {
+     "text": "Nothing, because agents never share context",
+     "why": "The case could not continue."
+    },
+    {
+     "text": "A hand-off packet with the goal, decisions, pinned facts and open items",
+     "why": "A compact packet gives B what it needs without cost or leakage."
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "Between agents, pass a concise packet and let the receiver look up detail by case id.",
+   "objective": "2.2.1"
+  },
+  {
+   "id": "mas-b-ctx-5",
+   "type": "single",
+   "scenario": "A tool returns a full customer record of 30,000 tokens when the agent needs only the delivery address.",
+   "question": "What is the MOST effective design change?",
+   "options": [
+    {
+     "text": "Increase the system message length",
+     "why": "This does not reduce the tool result."
+    },
+    {
+     "text": "Change the tool to return only the needed fields",
+     "why": "Trimming at the source keeps the window free of unnecessary tokens."
+    },
+    {
+     "text": "Disable the tool and answer from memory",
+     "why": "The agent would lose accurate data."
+    },
+    {
+     "text": "Lower the number of agents",
+     "why": "Agent count is unrelated to result size."
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "Large tool results should be trimmed, summarised or stored rather than pasted into the window.",
+   "objective": "2.2.1"
+  },
+  {
+   "id": "mas-b-ctx-6",
+   "type": "single",
+   "scenario": "A team compacts when the window is 100% full. Runs sometimes fail because the next tool result does not fit.",
+   "question": "What is the BEST change?",
+   "options": [
+    {
+     "text": "Trigger compaction earlier, for example at 75% of the budget",
+     "why": "Headroom lets the next tool result fit."
+    },
+    {
+     "text": "Compact only after the run fails",
+     "why": "Failure would already have occurred."
+    },
+    {
+     "text": "Disable compaction",
+     "why": "The window would overflow more often."
+    },
+    {
+     "text": "Remove pinned entities",
+     "why": "Pinned facts are not the cause of overflow."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Compact with a threshold below full so there is room for the next call.",
+   "objective": "2.2.1"
+  }
+ ]
+}

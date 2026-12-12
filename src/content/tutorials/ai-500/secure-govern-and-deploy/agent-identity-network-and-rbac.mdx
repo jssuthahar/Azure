@@ -1,0 +1,188 @@
+---
+title: "Agent Identity, Network Boundaries and RBAC"
+seoTitle: "Agent Identity, Network and RBAC | AI-500"
+description: "Give every agent in a multi-agent system its own identity, a least-privilege Azure role and a private network path. AI-500 objective 4.1.1."
+answer: "Give **each agent its own identity** (a **managed identity**, or a Microsoft Entra agent identity for published Foundry agents), then grant it only the **Azure RBAC role** it needs at the **narrowest scope**. Add a **network boundary** on top: disable public network access and reach the resource through a **private endpoint**. Identity decides **who** may call, the network decides **from where**, and RBAC decides **what** they can do. One shared key for five agents gives you none of the three."
+updated: 2026-12-09
+readingMinutes: 11
+keyTerms:
+  - term: "Managed identity"
+    definition: "An identity in Microsoft Entra ID that Azure creates and manages for a resource, so it gets tokens with no stored secret."
+  - term: "Azure RBAC"
+    definition: "Role-based access control: a security principal gets a role at a scope (management group, subscription, resource group or resource)."
+  - term: "Data role"
+    definition: "A role that allows reading or writing the data inside a service, such as Storage Blob Data Reader. Control-plane roles like Owner do not."
+  - term: "Least privilege"
+    definition: "Granting only the access an agent needs for its job, at the smallest scope that works."
+  - term: "Private endpoint"
+    definition: "A network interface in your virtual network that gives a service a private IP address, so traffic stays off the public internet."
+  - term: "Microsoft Entra Agent ID"
+    definition: "An identity type for AI agents in Microsoft Entra, so agents can be inventoried, governed and given their own access."
+interview:
+  - level: beginner
+    q: "Why should each agent have its own identity?"
+    a: "So you can give each one different permissions and tell them apart in the logs. If five agents share one key, a bug in one agent can do whatever the key allows, and nobody can say which agent did it."
+    followUps: []
+  - level: intermediate
+    q: "A managed identity has the Owner role on a storage account but still gets a 403 reading blobs. Why?"
+    a: "Owner is a control-plane role. Reading blob data is a data-plane action, so the identity needs a data role such as Storage Blob Data Reader. I'd grant that role and remove Owner if the app doesn't manage the account."
+    followUps: []
+  - level: experienced
+    q: "How do you decide the scope of a role assignment for an agent?"
+    a: "I start at the single resource, or even one container, and widen only when a real need shows up. A resource group scope is fine when the agent uses several resources that share a lifecycle. Subscription scope for an agent almost never passes review."
+    followUps: []
+  - level: scenario
+    q: "Security finds that the refunds agent can be reached from the internet with a stolen token. What do you change?"
+    a: "I'd disable public network access on the data stores and the Foundry resource, add private endpoints with the right private DNS zones, and run the agents in a network that can reach them. The token is still valid, but the call can't arrive. I'd also check the agent's roles for anything it doesn't use."
+    followUps: []
+revision:
+  keyPoints:
+    - "One identity per agent, so access and audit trails are separate."
+    - "Grant a data role at the narrowest scope, not Owner or Contributor."
+    - "Disable public network access and use private endpoints for data stores and Foundry."
+    - "Identity answers who, RBAC answers what, the network answers from where."
+    - "Published Foundry agents get their own Microsoft Entra agent identity."
+  mistakes:
+    - "Sharing one identity or one key across several agents."
+    - "Assigning Contributor or Owner to make a 403 go away."
+    - "Adding a private endpoint and forgetting the private DNS zone link."
+  examTips:
+    - "\"Each agent must be separately auditable and limited\" = **one managed identity per agent**."
+    - "\"Read blob data only\" = **Storage Blob Data Reader**, not Reader or Contributor."
+    - "\"Reachable only from the virtual network\" = **public access disabled and a private endpoint**."
+  quick:
+    - q: "Which role type lets an identity read blob data?"
+      a: "A data role such as Storage Blob Data Reader."
+    - q: "What does a private endpoint give a service?"
+      a: "A private IP address in your virtual network."
+    - q: "What is the safest scope to start with?"
+      a: "The single resource the agent uses."
+    - q: "Does a valid token work against a resource with public access disabled?"
+      a: "Not from the public internet. The call must arrive through the private endpoint."
+    - q: "What replaces a shared key between agents?"
+      a: "A managed identity per agent with its own role."
+references:
+  - title: "What is Azure role-based access control?"
+    url: https://learn.microsoft.com/azure/role-based-access-control/overview
+  - title: "Managed identities for Azure resources"
+    url: https://learn.microsoft.com/entra/identity/managed-identities-azure-resources/overview
+  - title: "What is Microsoft Entra Agent ID?"
+    url: https://learn.microsoft.com/entra/agent-id/identity-platform/what-is-agent-id
+  - title: "Role-based access control for Microsoft Foundry"
+    url: https://learn.microsoft.com/azure/ai-foundry/concepts/rbac-foundry
+  - title: "Configure private link for Foundry"
+    url: https://learn.microsoft.com/azure/ai-foundry/how-to/configure-private-link
+  - title: "Private endpoint overview"
+    url: https://learn.microsoft.com/azure/private-link/private-endpoint-overview
+related:
+  - authentication-flows-obo-and-oauth
+  - key-vault-secrets-for-agents
+  - secure-foundry-identity-and-networking
+---
+
+## Start with a question
+
+<Story question="What happens when five agents share one key and one of them has a bug?">
+
+Priya runs a support team made of five agents: triage, billing, refunds, delivery and a writer. To get started quickly, all five use the same storage key. Last week the delivery agent had a bug and wrote over an orders file. The key allowed it, so nothing stopped it, and the logs said "the key did it".
+
+The fix isn't a better key. It's giving each agent **its own identity**, a role that fits its job, and a network path that only exists for the right callers.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Think of a school with five helpers and one master key. Any helper can open every room, and if something goes missing, nobody knows who did it.
+
+Now give each helper their own badge. The badge for the library helper only opens the library. That's **identity and a role**.
+
+Then put the school behind a fence with one guarded gate. Even someone with a real badge can't get in from outside the fence. That's the **network boundary**.
+
+</Eli10>
+
+## The technical explanation
+
+### Three questions, three controls
+
+| Question | Control | Example |
+| --- | --- | --- |
+| **Who** is calling? | An identity per agent | `id-triage-agent`, a user-assigned managed identity |
+| **What** may it do? | Azure RBAC role at a scope | Storage Blob Data Reader on the `orders` container |
+| **From where** may it call? | A network boundary | Public access disabled, private endpoint in the agents' virtual network |
+
+### One identity per agent
+
+In Azure you can turn on a **system-assigned** managed identity (tied to one resource) or create a **user-assigned** managed identity (a standalone resource you can attach to several). For a multi-agent system, a **user-assigned identity per agent** is easy to reason about: create it, give it roles, attach it to the container app or function that runs the agent.
+
+Agents that you publish in **Foundry Agent Service** get their own **Microsoft Entra agent identity**, so they can be inventoried and governed like other identities. Whichever type you use, the rule is the same: one identity per agent, never one shared by the team.
+
+### Roles at the narrowest scope
+
+```bash
+# Give the triage agent read access to one container, nothing else
+az role assignment create \
+  --assignee-object-id <id-triage-agent-principal-id> --assignee-principal-type ServicePrincipal \
+  --role "Storage Blob Data Reader" \
+  --scope /subscriptions/<sub>/resourceGroups/rg-agents/providers/Microsoft.Storage/storageAccounts/storders/blobServices/default/containers/orders
+```
+
+- **Data roles, not Owner.** Owner and Contributor manage resources. They don't read blobs, secrets or model data. Calling Foundry takes a role such as **Foundry User** on the resource or project.
+- **Read and write are different roles.** The triage agent only reads orders, so it gets the reader role. The refunds agent might get a contributor role, on a different resource.
+- **Scope is part of the permission.** The same role at a container, a storage account and a resource group are three different amounts of access.
+- Review assignments often. **Access reviews** and Azure Policy help you notice drift.
+
+### The network boundary
+
+A role stops the wrong identity. A network boundary stops the right identity coming from the wrong place, and it limits what a stolen token can reach.
+
+1. Set **public network access** to **Disabled** (or to selected networks) on the data stores and on the Foundry resource.
+2. Create a **private endpoint** in the virtual network where the agents run.
+3. Link the **private DNS zone**, so the normal service name resolves to the private IP.
+4. For Foundry's standard agent setup, give Cosmos DB, Storage and AI Search private endpoints too, and use a delegated subnet for the agent's outbound traffic.
+
+If an agent still reaches a public address after you added the endpoint, check the DNS zone link first. That is the most common cause.
+
+<TryIt labs="mas-secure-agent-access" text="Call the orders store as three agents, grant billing a reader role, try a write, then call from the internet." />
+
+<Callout type="exam">
+Match the symptom to the control. "Each agent must have separate, limited access" is a **managed identity per agent** with **RBAC**. "Authenticated, but 403" usually means a **missing data role**. "Reachable only from the virtual network" is **public access disabled** plus a **private endpoint** and private DNS. "Least privilege" means the **narrowest scope** and the **smallest role**.
+</Callout>
+
+<DeepDive title="Why Owner still gets a 403">
+
+Azure splits **control plane** actions (create, configure, delete a resource) from **data plane** actions (read a blob, get a secret, call a model). Owner and Contributor are control-plane roles, so they can reshape a storage account but not read what is inside it. That split protects you: the person who deploys the resource is not automatically someone who can read its data. It also means an agent identity should never need Contributor to do its work.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fabrikam Insurance (fictional)"
+  industry="Insurance"
+  problem="Five agents shared one storage key. A bug in the delivery agent overwrote claim files, and the audit log couldn't show which agent did it."
+  service="A user-assigned managed identity for each agent, each with a data role on only the containers it uses, public network access disabled on storage and Foundry, and private endpoints in the agents' virtual network."
+  why="Each agent can only touch its own data, every call names the agent that made it, and a stolen token is useless from outside the network."
+  outcome="The next bug in one agent was contained to its own container, and the audit team could name the agent in minutes."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    "Several agents with different jobs touch the same data stores.",
+    "Auditors need to know which agent did what.",
+    "The data is regulated or business critical.",
+  ]}
+  avoid={[
+    "You give an agent Owner or Contributor to silence an error.",
+    "You add the private endpoint but skip the DNS zone link.",
+    "You share one identity between agents \"to keep it simple\".",
+  ]}
+  alternatives={[
+    "<strong>Entra agent identities</strong> for agents published in Foundry Agent Service.",
+    "<strong>Workload identity federation</strong> for callers that run outside Azure.",
+    "<strong>Azure Policy</strong> to deny new resources with public network access.",
+  ]}
+/>

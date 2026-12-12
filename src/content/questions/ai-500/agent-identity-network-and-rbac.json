@@ -1,0 +1,182 @@
+{
+ "cert": "ai-500",
+ "domain": 4,
+ "topic": "agent-identity-network-and-rbac",
+ "questions": [
+  {
+   "id": "mas-s-identity-1",
+   "type": "single",
+   "scenario": "A multi-agent solution runs five agents in one Azure Container Apps environment. All five currently authenticate to Azure Storage with the same storage account key. You must be able to give each agent different permissions and identify the calling agent in the logs.",
+   "question": "What should you do?",
+   "options": [
+    {
+     "text": "Create one user-assigned managed identity for each agent and assign each a role",
+     "why": "Correct. Separate identities allow separate role assignments and identifiable sign-ins."
+    },
+    {
+     "text": "Create one managed identity and share it across all five agents",
+     "why": "A shared identity has the same permissions everywhere and cannot tell the agents apart."
+    },
+    {
+     "text": "Rotate the storage account key every 30 days",
+     "why": "Rotation reduces exposure but still gives every agent identical access and one anonymous caller."
+    },
+    {
+     "text": "Store the key in an app setting on each container app",
+     "why": "This keeps a shared secret in more places and does not separate permissions."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "One managed identity per agent supports least privilege and per-agent auditing, which a shared key or shared identity cannot.",
+   "objective": "4.1.1"
+  },
+  {
+   "id": "mas-s-identity-2",
+   "type": "single",
+   "scenario": "The billing agent uses a managed identity that has the Owner role on a storage account. It receives HTTP 403 when it reads blob data. The agent must only read blobs.",
+   "question": "Which change meets the requirement with the least privilege?",
+   "options": [
+    {
+     "text": "Assign Storage Blob Data Reader to the identity at the container scope",
+     "why": "Correct. It grants only blob read access, at the narrowest useful scope."
+    },
+    {
+     "text": "Assign Storage Blob Data Owner at the subscription scope",
+     "why": "This grants write and ownership of data across the subscription, far more than needed."
+    },
+    {
+     "text": "Assign Contributor on the resource group",
+     "why": "Contributor is a control-plane role and does not grant blob data access."
+    },
+    {
+     "text": "Regenerate the account keys and give the agent a key",
+     "why": "This bypasses Microsoft Entra ID and the agent would gain full access."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Owner is a control-plane role. Reading blob data needs a data role, and the least-privilege choice is the reader role at the smallest scope.",
+   "objective": "4.1.1"
+  },
+  {
+   "id": "mas-s-identity-3",
+   "type": "single",
+   "scenario": "An agent identity has the correct role on an Azure Cosmos DB account, but security policy requires that the account never accepts traffic from the public internet. The agents run in a virtual network.",
+   "question": "What should you configure?",
+   "options": [
+    {
+     "text": "Disable public network access and add a private endpoint in the virtual network",
+     "why": "Correct. Traffic can then arrive only through the private endpoint."
+    },
+    {
+     "text": "Add a role assignment for the virtual network",
+     "why": "Role assignments grant access to principals and do not restrict the network path."
+    },
+    {
+     "text": "Enable a service tag in the application",
+     "why": "Service tags are used in network security rules, not in the application."
+    },
+    {
+     "text": "Rotate the account keys weekly",
+     "why": "Rotation does not change which networks can reach the account."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Network boundaries are enforced with network settings. Disabling public access and adding a private endpoint closes the public path.",
+   "objective": "4.1.1"
+  },
+  {
+   "id": "mas-s-identity-4",
+   "type": "single",
+   "scenario": "After you add a private endpoint for a Foundry resource, an agent still resolves the resource name to a public IP address and cannot connect.",
+   "question": "What is the most likely cause?",
+   "options": [
+    {
+     "text": "The private DNS zone is not linked to the virtual network",
+     "why": "Correct. Without the zone link, the name resolves to the public address instead of the private IP."
+    },
+    {
+     "text": "The managed identity has too many roles",
+     "why": "Extra roles do not change name resolution."
+    },
+    {
+     "text": "The resource uses the Standard pricing tier",
+     "why": "The pricing tier does not affect DNS resolution for a private endpoint."
+    },
+    {
+     "text": "Soft delete is turned off",
+     "why": "Soft delete is unrelated to name resolution."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Private endpoints need a private DNS zone that is linked to the virtual network so the service name resolves to the private IP.",
+   "objective": "4.1.1"
+  },
+  {
+   "id": "mas-s-identity-5",
+   "type": "multi",
+   "scenario": "You are designing access for a refunds agent that must read orders and write refund records. Security requires least privilege.",
+   "question": "Which two actions should you take? (Select two.)",
+   "options": [
+    {
+     "text": "Assign a data role that permits writing only on the refunds container",
+     "why": "Correct. The write permission is limited to the one resource that needs it."
+    },
+    {
+     "text": "Assign a read-only data role on the orders container",
+     "why": "Correct. The agent reads orders and needs no more than reading."
+    },
+    {
+     "text": "Assign Owner on the resource group that holds both stores",
+     "why": "Owner grants far more than the agent needs, including management of the resources."
+    },
+    {
+     "text": "Share the triage agent's identity with the refunds agent",
+     "why": "Sharing an identity removes the separation between agents."
+    }
+   ],
+   "answer": [
+    0,
+    1
+   ],
+   "explanation": "Least privilege means separate, narrow data roles per resource, assigned to the agent's own identity.",
+   "objective": "4.1.1"
+  },
+  {
+   "id": "mas-s-identity-6",
+   "type": "single",
+   "scenario": "A security review asks how you will prevent a stolen agent token from being used by an attacker on the internet against the orders data store.",
+   "question": "Which control addresses this directly?",
+   "options": [
+    {
+     "text": "Disable public network access on the data store and require a private endpoint",
+     "why": "Correct. A token alone cannot reach a store that only accepts private traffic."
+    },
+    {
+     "text": "Shorten the token lifetime to one minute",
+     "why": "A short lifetime reduces the window but does not stop use from the internet within it."
+    },
+    {
+     "text": "Add the attacker's address to a blocklist in the agent prompt",
+     "why": "A prompt cannot enforce network access."
+    },
+    {
+     "text": "Assign the Reader role to the agent",
+     "why": "A role does not restrict where the call comes from."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Identity and network are separate layers. A private-only data store removes the public path that a stolen token would need.",
+   "objective": "4.1.1"
+  }
+ ]
+}

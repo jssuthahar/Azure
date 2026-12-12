@@ -1,0 +1,199 @@
+---
+title: 'Build MCP Servers and Clients on Functions, Logic Apps and API Management'
+seoTitle: 'Build MCP Servers on Functions, Logic Apps, APIM | AI-500'
+description: 'Publish agent tools as MCP servers on Azure Functions, Logic Apps or API Management, connect an MCP client, and secure and govern every tool.'
+answer: >-
+  The **Model Context Protocol (MCP)** lets any client discover and call tools the same way. On Azure you can host an MCP server in **Azure Functions** (functions with the **MCP tool trigger**), in **Azure Logic Apps Standard** (workflows as tools, **preview**) or by exposing a REST API through **API Management**. An **MCP client** connects, lists the tools and calls them, and you secure the server with keys, Microsoft Entra ID and gateway policies.
+updated: 2026-12-09
+readingMinutes: 12
+keyTerms:
+  - term: MCP server
+    definition: >-
+      A service that publishes tools (and optionally resources and prompts) in the Model Context Protocol.
+  - term: MCP client
+    definition: >-
+      The part of an agent or app that connects to an MCP server, lists its tools and calls them.
+  - term: MCP tool trigger
+    definition: >-
+      The Azure Functions trigger that turns a function into a tool of a remote MCP server.
+  - term: Streamable HTTP
+    definition: >-
+      The HTTP transport for MCP. The Functions extension serves it at /runtime/webhooks/mcp.
+  - term: mcp_extension key
+    definition: >-
+      The system key the Functions MCP endpoint needs in the x-functions-key header by default.
+interview:
+  - level: beginner
+    q: 'What problem does MCP solve?'
+    a: >-
+      Every agent used to need custom code for every tool. With MCP a tool is published once, with a name, description and input schema, and any MCP client can find and call it the same way.
+    followUps: []
+  - level: intermediate
+    q: 'When do you choose Functions, Logic Apps or API Management as the MCP host?'
+    a: >-
+      Functions when I'm writing new tool logic in code. Logic Apps when a workflow with connectors already does the job, and I accept it's preview. API Management when a REST API already exists and I want keys, token checks and rate limits in one place.
+    followUps: []
+  - level: experienced
+    q: 'How do you secure an MCP server on Azure?'
+    a: >-
+      Never leave it open. On Functions I use the mcp_extension key at minimum and add built-in authentication for identity-based access. On API Management I validate subscription keys or Entra tokens and add a rate limit. I also keep tools narrow, so each one does one thing.
+    followUps: []
+  - level: scenario
+    q: 'Tools fail intermittently after someone added a logging policy to an APIM MCP server. Why?'
+    a: >-
+      Probably the policy reads the response body. That buffers the response and breaks the streaming MCP depends on. I'd remove that access and log metadata instead.
+    followUps: []
+revision:
+  keyPoints:
+    - 'MCP is a standard for discovering and calling tools: tools/list, then tools/call.'
+    - 'Functions: MCP tool trigger, Streamable HTTP at /runtime/webhooks/mcp, mcp_extension key.'
+    - 'Logic Apps Standard: workflows with a Request trigger and a Response action become tools (preview).'
+    - 'API Management: expose managed REST API operations as MCP tools, then apply policies.'
+    - 'Don''t read context.Response.Body in MCP server policies.'
+  mistakes:
+    - 'Leaving an MCP endpoint without any authentication.'
+    - 'Exposing every API operation as a tool instead of a chosen few.'
+    - 'Treating the Logic Apps MCP feature as generally available.'
+  examTips:
+    - '"Existing REST API as agent tools with throttling" = **API Management**.'
+    - '"Custom code as a tool" = **Functions MCP tool trigger**.'
+    - '"Workflow with connectors as a tool" = **Logic Apps** (preview).'
+  quick:
+    - q: 'Which Functions trigger publishes a tool?'
+      a: 'The MCP tool trigger.'
+    - q: 'Where is the Functions MCP endpoint?'
+      a: '/runtime/webhooks/mcp (Streamable HTTP).'
+    - q: 'Which key does the endpoint need by default?'
+      a: 'The mcp_extension system key.'
+    - q: 'Which service exposes a REST API as an MCP server?'
+      a: 'Azure API Management.'
+    - q: 'Which MCP call lists the tools?'
+      a: 'tools/list.'
+references:
+  - title: 'MCP bindings for Azure Functions'
+    url: https://learn.microsoft.com/azure/azure-functions/functions-bindings-mcp
+  - title: 'Expose a REST API as an MCP server in API Management'
+    url: https://learn.microsoft.com/azure/api-management/export-rest-mcp-server
+  - title: 'Secure access to MCP servers in API Management'
+    url: https://learn.microsoft.com/azure/api-management/secure-mcp-servers
+  - title: 'Create remote MCP servers from Standard logic app workflows (preview)'
+    url: https://learn.microsoft.com/azure/logic-apps/create-model-context-protocol-server-standard
+related:
+  - function-calling-and-dynamic-tool-use
+  - agent2agent-and-mcp-integration
+  - tool-errors-fallbacks-and-validation
+---
+
+## Start with a question
+
+<Story question="Why does every team keep rebuilding the same 'order lookup' tool for its own agent?">
+
+Because nobody published it in a form others could plug into. It's like every office printing its own copy of the phone directory.
+
+**MCP** is the shared directory. You publish the order tools once, with a name, a description and the inputs they take. Any agent or editor that speaks MCP can look them up and use them.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A school has a **tool cupboard**. The sign on the door lists every tool and what it does. Anyone who knows how to read the sign can borrow one, and the cupboard checks their name tag first.
+
+The **MCP server** is the cupboard. The **MCP client** is the kid who reads the sign and asks for a tool. And the guard at the door, who checks name tags and says "only five tools every half minute", is the **gateway**.
+
+</Eli10>
+
+## The technical explanation
+
+### Two roles and two calls
+
+An **MCP server** publishes tools. An **MCP client** lives inside the agent or app. The conversation is short:
+
+1. The client connects and initialises a session.
+2. It asks **tools/list** and gets each tool's name, description and input schema.
+3. When the model wants a tool, the client sends **tools/call** with the arguments and returns the result.
+
+```python
+async with streamablehttp_client(url, headers={"x-functions-key": key}) as (read, write, _):
+    async with ClientSession(read, write) as session:
+        await session.initialize()
+        tools = await session.list_tools()                                   # tools/list
+        result = await session.call_tool("get_order_status",
+                                         arguments={"order_id": "ORD-1042"})  # tools/call
+```
+
+### Three places to host a server
+
+| Host | What becomes a tool | You mainly write | Notes |
+| --- | --- | --- | --- |
+| **Azure Functions** | A function with the **MCP tool trigger** | Code | Streamable HTTP at `/runtime/webhooks/mcp`. Also resource and prompt triggers. |
+| **Azure Logic Apps (Standard)** | A workflow that starts with **When an HTTP request is received** and ends with **Response** | A workflow | **Preview.** Several logical servers per logic app. |
+| **API Management** | Selected **operations** of a managed REST API | Configuration and policies | Tools only for managed REST APIs. It can also front an existing MCP server. |
+
+**Functions.** The MCP extension reads the trigger's name, description and properties, and the model uses them to decide when to call the tool.
+
+```python
+@app.mcp_tool_trigger(arg_name="context", tool_name="get_order_status",
+                      description="Look up the delivery status of one Contoso order.",
+                      tool_properties=ORDER_PROPS)
+def get_order_status(context) -> str:
+    order_id = json.loads(context)["arguments"]["order_id"]
+    return json.dumps({"order_id": order_id, "status": "shipped"})
+```
+
+In Azure the endpoint needs the **mcp_extension** system key in the `x-functions-key` header, unless you change `system.webhookAuthorizationLevel` and rely on built-in authentication instead.
+
+**API Management.** In the portal, open **APIs, MCP Servers, + Create MCP server**, choose **Expose an API as an MCP server**, pick the API and tick the **operations** that should become tools. The **Server URL** column gives clients the address. Keep the list short: each exposed operation is something an agent can now trigger.
+
+### Secure and govern the server
+
+Put security in the gateway or the host, never in a prompt.
+
+- **Inbound keys:** an API Management subscription key (`Ocp-Apim-Subscription-Key`) or the Functions system key.
+- **Tokens:** validate Microsoft Entra tokens with a policy such as `validate-azure-ad-token`, or turn on the built-in authentication for Functions and Logic Apps.
+- **Throttling:** a `rate-limit-by-key` policy stops a runaway agent from flooding the backend.
+- **Streaming:** in an MCP server policy, don't read `context.Response.Body`. It buffers the response and breaks MCP streaming.
+
+<TryIt labs="mas-tools-mcp-servers" text="Read the Functions server code, list and call its tools, go through the API Management gateway and see the 401 with no key." />
+
+<Callout type="exam">
+Match the host to the clue. "Existing REST API, add throttling and token validation" is **API Management**. "Custom code as a tool" is the **Functions MCP tool trigger**. "Existing workflow with connectors" is **Logic Apps**, and it's **preview**. If a question says the MCP endpoint returns 401, think of the **mcp_extension** key or the gateway key.
+</Callout>
+
+<DeepDive title="Tools, resources and prompts">
+
+MCP servers can publish three things: **tools** (actions), **resources** (data to read) and **prompts** (reusable templates). The Functions extension has triggers for all three. API Management currently exposes **tools** from managed REST APIs, not resources or prompts. When a design needs more than tools, host that server in Functions or elsewhere and let API Management front it.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Northwind Traders (fictional)"
+  industry="Wholesale"
+  problem="Four agent teams each wrapped the same Orders API as a private tool. None had throttling, and one agent hammered the backend during a loop."
+  service="The Orders API is exposed once as an MCP server in API Management with two operations as tools. A Function App adds a custom inventory tool. Every agent connects as an MCP client."
+  why="One published server replaces four private wrappers, and one gateway holds the authentication and the rate limit."
+  outcome="Agents share the same governed tools, the runaway loop was stopped by the rate limit, and adding a tool became one change instead of four."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Several agents, apps or editors should reuse the same tools.',
+    'You want one place for authentication, throttling and monitoring.',
+    'You already have REST APIs or workflows you can publish as tools.',
+  ]}
+  avoid={[
+    'One agent needs one private function. A plain function tool is simpler.',
+    'The remote side is an agent that reasons. Use A2A.',
+    'You would expose a whole API when the agent needs two operations.',
+  ]}
+  alternatives={[
+    '<strong>A function tool</strong> inside the agent app.',
+    '<strong>A2A</strong> for another agent.',
+    '<strong>An OpenAPI tool</strong> when the agent platform can call a REST API from its spec directly.',
+  ]}
+/>

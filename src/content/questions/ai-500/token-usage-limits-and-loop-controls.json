@@ -1,0 +1,152 @@
+{
+ "cert": "ai-500",
+ "domain": 3,
+ "topic": "token-usage-limits-and-loop-controls",
+ "questions": [
+  {
+   "id": "mas-e-tok-1",
+   "type": "single",
+   "scenario": "A planner agent repeatedly calls a search tool that returns no results, and the run consumes tens of thousands of tokens before the platform times out.",
+   "question": "Which control would have PREVENTED the excessive consumption?",
+   "options": [
+    {
+     "text": "A maximum iteration count and a token budget per run, with escalation when either is reached",
+     "why": "Correct. Limits end the loop cleanly and hand the case to a person."
+    },
+    {
+     "text": "A higher temperature",
+     "why": "Temperature does not stop repeated calls."
+    },
+    {
+     "text": "A longer system prompt",
+     "why": "A longer prompt adds tokens to every iteration."
+    },
+    {
+     "text": "A larger context window",
+     "why": "A larger window allows more waste, not less."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Loop controls set a ceiling on iterations and tokens so a failing pattern is stopped and escalated.",
+   "objective": "3.3.3"
+  },
+  {
+   "id": "mas-e-tok-2",
+   "type": "single",
+   "scenario": "A tool returns an entire database table of 12,000 tokens to the model on every call, and the agent makes six calls per run.",
+   "question": "What is the MOST effective optimisation?",
+   "options": [
+    {
+     "text": "Increase max output tokens",
+     "why": "Output limits do not reduce the size of tool results sent as input."
+    },
+    {
+     "text": "Return only the needed fields and top rows from the tool",
+     "why": "Correct. Smaller tool results reduce the input tokens of every later turn."
+    },
+    {
+     "text": "Use a bigger model",
+     "why": "A larger model usually costs more per token."
+    },
+    {
+     "text": "Remove the system prompt",
+     "why": "The prompt is small compared with the tool result and defines behaviour."
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "Tool results become part of the context and are resent on later turns, so trimming them saves tokens repeatedly.",
+   "objective": "3.3.3"
+  },
+  {
+   "id": "mas-e-tok-3",
+   "type": "single",
+   "scenario": "Several teams share one model deployment through Azure API Management. One team sometimes consumes all capacity, causing throttling for the others.",
+   "question": "Which API Management policy limits tokens per minute for each caller?",
+   "options": [
+    {
+     "text": "llm-token-limit with a counter key such as the subscription",
+     "why": "Correct. The policy enforces a tokens-per-minute limit per key, such as per subscription."
+    },
+    {
+     "text": "validate-jwt",
+     "why": "This policy validates tokens for authentication, not token consumption."
+    },
+    {
+     "text": "set-header",
+     "why": "This policy sets an HTTP header."
+    },
+    {
+     "text": "cors",
+     "why": "This policy configures cross-origin requests."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "The llm-token-limit policy in the API Management AI gateway enforces token rate limits per counter key.",
+   "objective": "3.3.3"
+  },
+  {
+   "id": "mas-e-tok-4",
+   "type": "single",
+   "scenario": "A team wants token usage by team shown in Azure Monitor so they can chart consumption and alert before a limit is reached.",
+   "question": "Which policy emits token counts with custom dimensions?",
+   "options": [
+    {
+     "text": "llm-emit-token-metric",
+     "why": "Correct. It sends token counts to Azure Monitor with dimensions such as subscription or API."
+    },
+    {
+     "text": "rewrite-uri",
+     "why": "This policy changes the request URL."
+    },
+    {
+     "text": "rate-limit-by-key only",
+     "why": "It counts requests, not tokens."
+    },
+    {
+     "text": "ip-filter",
+     "why": "This policy restricts callers by address."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Emit token metrics with dimensions to chart usage by team, then alert on the metric.",
+   "objective": "3.3.3"
+  },
+  {
+   "id": "mas-e-tok-5",
+   "type": "single",
+   "scenario": "An agent response is cut off mid-sentence, and the response status indicates it is incomplete because of the output token limit.",
+   "question": "Which statement is correct?",
+   "options": [
+    {
+     "text": "The model is broken and must be redeployed",
+     "why": "The model works as configured."
+    },
+    {
+     "text": "Output limits protect cost but must be set high enough for the expected answer, and the status must be checked",
+     "why": "Correct. A limit that is too low truncates answers, so size it for the task and check the status."
+    },
+    {
+     "text": "Output limits have no effect on cost",
+     "why": "Output tokens are billed, so limits affect cost."
+    },
+    {
+     "text": "Truncation proves the prompt is too short",
+     "why": "Truncation relates to the output limit."
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "Set max output tokens deliberately: low enough to control cost, high enough for a complete answer.",
+   "objective": "3.3.3"
+  }
+ ]
+}

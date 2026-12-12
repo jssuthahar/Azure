@@ -1,0 +1,177 @@
+---
+title: "Context Management: Accumulate, Retrieve, Inject and Compact"
+seoTitle: "Agent Context Management and Compaction | AI-500"
+description: "Manage the context window in one agent and between agents: accumulate, retrieve, inject and compact, and pin the facts that must survive. AI-500 objective 2.2.1."
+answer: "The **context window** is a token budget. Turns, tool results and agent messages **accumulate** until it fills. Manage it by **retrieving** only what matters, **injecting** it where it's needed and **compacting** old turns into a summary with **pinned entities** (order id, amount) so exact facts survive. Between agents, pass a small summary, not the whole transcript."
+updated: 2026-12-09
+readingMinutes: 12
+keyTerms:
+  - term: "Context window"
+    definition: "The maximum number of tokens a model can read in one call, including instructions, history and tool results."
+  - term: "Context accumulation"
+    definition: "Messages, tool outputs and notes piling up in the window as a run goes on."
+  - term: "Compaction"
+    definition: "Replacing older turns with a shorter summary so the window has room again."
+  - term: "Pinned entity"
+    definition: "A fact such as an order id that compaction must keep word for word."
+  - term: "Context injection"
+    definition: "Adding retrieved or computed information to the prompt for this turn only."
+  - term: "Summary drift"
+    definition: "Small errors that creep in each time a summary is summarised again."
+interview:
+  - level: beginner
+    q: "What happens when a conversation gets longer than the context window?"
+    a: "The oldest content has to go or shrink. If you simply cut the oldest turns, the agent forgets early facts. A better way is to summarise them and keep the key facts."
+    followUps: []
+  - level: intermediate
+    q: "What is the difference between compaction and retrieval?"
+    a: "Compaction shrinks what you already have into a summary. Retrieval keeps the full material in a store and brings back only the pieces that match the current turn. Many systems use both."
+    followUps: []
+  - level: experienced
+    q: "How do you stop summary drift?"
+    a: "I pin the entities the task depends on, so they are copied into the summary exactly, and I rebuild the summary from the stored turns instead of summarising a summary again and again. Then I test recall of early facts after compaction."
+    followUps: []
+  - level: scenario
+    q: "Agent A hands a case to agent B after 40 turns. What do you pass?"
+    a: "A short hand-off packet: the goal, the decisions made, the pinned facts, and what is still open. I wouldn't pass the whole transcript. B can ask a store for details if it needs them."
+    followUps: []
+revision:
+  keyPoints:
+    - "The window is a budget shared by instructions, history, tool results and your question."
+    - "Sliding windows forget; compaction summarises; retrieval brings back only what matches."
+    - "Pin the entities that must stay exact, and compact before the window is full."
+    - "Large tool results need trimming or storing, not pasting into the window."
+    - "Between agents, pass a hand-off packet rather than the whole transcript."
+  mistakes:
+    - "Dropping the oldest turns with no summary, then losing the order number."
+    - "Compacting at 100% full, with no room left for the next tool result."
+    - "Pasting a 50-page tool result straight into the context."
+  examTips:
+    - "\"Agent forgot early details after many turns\" points to a sliding window and the fix is compaction with pinned facts."
+    - "\"Only the relevant older notes should be added\" is retrieval and injection."
+    - "\"Summary says the wrong amount\" is summary drift."
+  quick:
+    - q: "What is the context window?"
+      a: "The token budget of a single model call."
+    - q: "What does compaction do?"
+      a: "Replaces old turns with a shorter summary."
+    - q: "What is a pinned entity?"
+      a: "A fact kept exactly through compaction."
+    - q: "What is context injection?"
+      a: "Adding retrieved facts to this turn's prompt."
+    - q: "What should one agent pass to another?"
+      a: "A small hand-off packet, not the whole transcript."
+references:
+  - title: "Microsoft Agent Framework overview"
+    url: https://learn.microsoft.com/agent-framework/overview/agent-framework-overview
+  - title: "What is memory in Foundry Agent Service?"
+    url: https://learn.microsoft.com/azure/ai-foundry/agents/concepts/what-is-memory
+  - title: "Prompt engineering techniques"
+    url: https://learn.microsoft.com/azure/ai-foundry/openai/concepts/prompt-engineering
+related:
+  - multi-agent-memory-strategies
+  - multi-agent-rag-architecture
+  - advanced-prompt-engineering-for-agents
+---
+
+## Start with a question
+
+<Story question="Why does the agent ask for the order number you gave it ten minutes ago?">
+
+Thirty turns in, the window was nearly full, so the system dropped the oldest messages to make room. The order number was in message three. The agent didn't get dumber; it just never saw that message again.
+
+Context management is deciding, on purpose, **what stays in the window, what gets shrunk and what waits in a store** until it's needed.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Your backpack only holds so much. Every day you add books, notes and lunch. If you throw away the oldest things without looking, you might toss your house key.
+
+So you do three smart things: write a short note that sums up old homework (**compact**), tape your house key to the strap so it never gets thrown out (**pin**), and leave the heavy books in your locker and only fetch the one you need (**retrieve**).
+
+</Eli10>
+
+## The technical explanation
+
+### What fills the window
+
+| Source | Typical size | Handling |
+| --- | --- | --- |
+| Instructions and tool schemas | Fixed, often 500 to 3,000 tokens | Keep short, cacheable |
+| Conversation history | Grows every turn | Compact or window |
+| **Tool results** | Can be huge | Trim, summarise or store |
+| Retrieved knowledge | Per question | Top few chunks only |
+| The new question | Small | Always included |
+
+Accumulation is the default. Nobody decides what stays, so the window fills with whatever came last.
+
+### The four moves
+
+1. **Accumulate** on purpose: keep a running record, and know what's in it. Count tokens, don't guess.
+2. **Retrieve**: keep older material in a store (a database, a vector index, a notes file) and search it when needed.
+3. **Inject**: add only the retrieved pieces to this turn's prompt, in a labelled block, near the question.
+4. **Compact**: when usage passes a threshold, replace older turns with a summary.
+
+```python
+BUDGET, TRIGGER = 8000, 0.75
+PINNED = ["order_id", "amount", "customer_name", "open_decision"]
+
+def prepare(history, question):
+    if tokens(history) > BUDGET * TRIGGER:
+        pinned = extract(history, PINNED)             # exact values, not paraphrased
+        history = [summarise(history[:-6], keep=pinned)] + history[-6:]
+    notes = store.search(question, top=3)             # retrieval
+    return [system, *history, notes_block(notes), question]
+```
+
+### Why pinning matters
+
+A summary is written by a model, so it can drop or change a number. If you summarise a summary, errors compound: that's **summary drift**. Copy the entities the task depends on into a **pinned block** that compaction never rewrites. Test recall of early facts **after** compaction.
+
+### Strategy comparison
+
+| Strategy | Keeps | Loses | Use when |
+| --- | --- | --- | --- |
+| **Sliding window** | Latest turns | Everything older | Short chats |
+| **Summarise + pin** | Gist and key facts | Unpinned detail | Long sessions |
+| **Retrieve and inject** | Whatever matches | What the search misses | Large histories |
+
+### Between agents
+
+Handing over the whole transcript is slow, costly and leaks information the next agent shouldn't have. Pass a **hand-off packet**: the goal, decisions so far, pinned facts and open questions. Give the receiving agent a way to look up more, such as a store keyed by case id.
+
+Compact **before** the window is full, such as at 75%, because the next tool result might be large. Trim big tool results at the source: return the fields the agent needs, not the whole record. Frameworks such as Microsoft Agent Framework let you plug in your own context providers and history handling, and Foundry stores the conversation thread for you. The policy for what to keep is still yours to design.
+
+<TryIt labs="mas-build-context-memory" text="Compare a sliding window, summarise with pinned facts and retrieval, then ask for the order number." />
+
+<Callout type="exam">
+Spot the failure. "Forgot early details" is **sliding-window amnesia**, fixed by **compaction with pinned entities**. "The summary changed the amount" is **summary drift**. "Add only relevant older notes" is **retrieval and injection**. Between agents, pass a **hand-off packet**.
+</Callout>
+
+<DeepDive title="Counting tokens">
+
+Don't estimate by characters. Use the tokenizer for your model, because limits are in tokens and the count differs by language. Remember to include tool definitions, which count too. Log the window size per turn so you can see when compaction triggers.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Northwind Travel (fictional)"
+  industry="Travel"
+  problem="Agents helping with long rebooking cases forgot booking references after 25 turns, and hand-offs between the flight and hotel agents copied entire transcripts."
+  service="Compaction at 75% of an 8,000-token budget, pinned booking reference, passenger names and the open decision, retrieval of older notes by case id and a short hand-off packet between agents."
+  why="The window stays small, exact references survive every compaction, and each agent receives only what it needs."
+  outcome="Repeat questions about references fell sharply and average tokens per case dropped by about a third."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Conversations or runs are long enough to approach the window.", "Tool results are large or arrive in bulk.", "Several agents hand a case to each other."]}
+  avoid={["Short, single-turn tasks. Keep everything.", "You summarise repeatedly without pinned facts.", "You pass the entire transcript between agents out of habit."]}
+  alternatives={["<strong>A larger context window</strong>, which costs more and still degrades with noise.", "<strong>Stateless calls</strong> with the case loaded from a database each time.", "<strong>Memory</strong> for facts that outlast one session."]}
+/>

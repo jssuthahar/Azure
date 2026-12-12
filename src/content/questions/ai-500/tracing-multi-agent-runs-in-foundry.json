@@ -1,0 +1,153 @@
+{
+ "cert": "ai-500",
+ "domain": 3,
+ "topic": "tracing-multi-agent-runs-in-foundry",
+ "questions": [
+  {
+   "id": "mas-e-trace-1",
+   "type": "single",
+   "scenario": "A team has an orchestrator and two specialist agents built in code. Each agent writes its own trace, so one customer request produces three unrelated traces in Application Insights.",
+   "question": "What is the MOST likely cause?",
+   "options": [
+    {
+     "text": "The agents are using a different model",
+     "why": "Model choice does not affect trace identifiers."
+    },
+    {
+     "text": "Application Insights has reached its quota",
+     "why": "Quota issues would drop data, not split a request into separate traces."
+    },
+    {
+     "text": "The trace context was not propagated from the orchestrator to the agents",
+     "why": "Correct. Without propagating context such as the W3C traceparent, each agent starts a new trace."
+    },
+    {
+     "text": "The conversation has too many turns",
+     "why": "Turn count does not split traces."
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "Trace context must be passed on every hop so spans share one trace ID.",
+   "objective": "3.3.5"
+  },
+  {
+   "id": "mas-e-trace-2",
+   "type": "single",
+   "scenario": "A team uses prompt agents hosted in Foundry and wants to see traces without changing code.",
+   "question": "Which statement is correct?",
+   "options": [
+    {
+     "text": "Connect an Application Insights resource to the project, and Foundry records server-side traces for hosted agents",
+     "why": "Correct. Server-side tracing is enabled after connecting Application Insights and requires no code changes."
+    },
+    {
+     "text": "Tracing is available only when the agents run on-premises",
+     "why": "Foundry hosted agents are traced in the portal."
+    },
+    {
+     "text": "Traces are stored in Azure Key Vault",
+     "why": "Key Vault stores secrets."
+    },
+    {
+     "text": "Traces require rewriting every agent in C#",
+     "why": "No language change is required."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Connect Application Insights to the Foundry project to enable server-side traces for supported agent types.",
+   "objective": "3.3.5"
+  },
+  {
+   "id": "mas-e-trace-3",
+   "type": "single",
+   "scenario": "In a trace of a multi-agent run, the slowest span is execute_tool for an order lookup, nested under the delivery agent. The model calls are fast.",
+   "question": "Where should the team focus the optimisation?",
+   "options": [
+    {
+     "text": "The prompt of the orchestrator",
+     "why": "The prompt is not the slow step."
+    },
+    {
+     "text": "The tool and its backend",
+     "why": "Correct. The tool execution span dominates the duration."
+    },
+    {
+     "text": "The model deployment size",
+     "why": "Model calls are already fast."
+    },
+    {
+     "text": "The conversation ID format",
+     "why": "The identifier format does not affect speed."
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "Read spans by duration and nesting. The slowest span shows where to fix.",
+   "objective": "3.3.5"
+  },
+  {
+   "id": "mas-e-trace-4",
+   "type": "multi",
+   "scenario": "A trace records prompts and tool arguments, which can include customer names and addresses. The security team is concerned.",
+   "question": "Which TWO actions reduce the risk?",
+   "options": [
+    {
+     "text": "Redact or minimise sensitive content before it reaches telemetry",
+     "why": "Correct. Personal data should not be written to telemetry unnecessarily."
+    },
+    {
+     "text": "Make trace data readable by every user in the subscription",
+     "why": "This increases exposure."
+    },
+    {
+     "text": "Apply the same access controls and retention policies as other production telemetry",
+     "why": "Correct. Trace data is production telemetry and must be controlled like logs."
+    },
+    {
+     "text": "Store secrets in span attributes for easier debugging",
+     "why": "Secrets must never be stored in telemetry."
+    }
+   ],
+   "answer": [
+    0,
+    2
+   ],
+   "explanation": "Traces can capture sensitive information. Redact it, and control who can read the data and for how long.",
+   "objective": "3.3.5"
+  },
+  {
+   "id": "mas-e-trace-5",
+   "type": "single",
+   "scenario": "A customer reports a wrong answer. Support has the conversation ID from the chat window.",
+   "question": "How can the team find every step of that run?",
+   "options": [
+    {
+     "text": "Search all traces in the project for the conversation ID attribute",
+     "why": "Correct. A conversation or correlation ID attached to the spans lets one query find the whole run."
+    },
+    {
+     "text": "Restart the orchestrator agent",
+     "why": "Restarting does not retrieve history."
+    },
+    {
+     "text": "Read the billing invoice",
+     "why": "Invoices do not contain run details."
+    },
+    {
+     "text": "Delete older traces",
+     "why": "Deleting data removes the evidence."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Attach a conversation or correlation ID to spans and logs so a complaint becomes a single query. Alerts on error spans start the investigation earlier.",
+   "objective": "3.3.5"
+  }
+ ]
+}

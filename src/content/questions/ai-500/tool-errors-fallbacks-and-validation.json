@@ -1,0 +1,182 @@
+{
+ "cert": "ai-500",
+ "domain": 2,
+ "topic": "tool-errors-fallbacks-and-validation",
+ "questions": [
+  {
+   "id": "mas-t-tool-errors-1",
+   "type": "single",
+   "scenario": "A warranty API returns HTTP 503 for a few seconds during its deployments, then recovers.",
+   "question": "Which handling is most appropriate in the tool wrapper?",
+   "options": [
+    {
+     "text": "Retry a limited number of times with increasing waits and a timeout on each attempt.",
+     "why": "Correct. Transient errors justify bounded retries with backoff."
+    },
+    {
+     "text": "Retry immediately in an unbounded loop until it succeeds.",
+     "why": "An unbounded loop can overload the service and block the agent."
+    },
+    {
+     "text": "Return the error text to the user without a retry.",
+     "why": "A short transient error is normally worth a retry before giving up."
+    },
+    {
+     "text": "Disable the tool for the rest of the day.",
+     "why": "That is excessive for a brief outage."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Retry only transient failures, a bounded number of times, with backoff and timeouts.",
+   "objective": "2.3.3"
+  },
+  {
+   "id": "mas-t-tool-errors-2",
+   "type": "single",
+   "scenario": "A tool returns HTTP 404 because the order number does not exist.",
+   "question": "How should the wrapper treat this failure?",
+   "options": [
+    {
+     "text": "Retry five times, because all errors are transient.",
+     "why": "A 404 will not change on retry."
+    },
+    {
+     "text": "Open the circuit breaker for all users.",
+     "why": "One missing record does not indicate a failing service."
+    },
+    {
+     "text": "Return a clear error to the model so the agent can ask the user to check the number.",
+     "why": "Correct. A client error is not transient, so report it clearly and let the agent respond."
+    },
+    {
+     "text": "Return a cached order from another customer.",
+     "why": "Returning unrelated data is incorrect and exposes information."
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "Do not retry errors that will not change. Return a clear message so the agent can recover.",
+   "objective": "2.3.3"
+  },
+  {
+   "id": "mas-t-tool-errors-3",
+   "type": "single",
+   "scenario": "An inventory service has failed ten consecutive calls. Each new call waits for the full timeout, and agents are slowing down.",
+   "question": "Which pattern should be added?",
+   "options": [
+    {
+     "text": "A circuit breaker that stops calls for a period after repeated failures",
+     "why": "Correct. The breaker fails fast while the service recovers and protects callers from waiting."
+    },
+    {
+     "text": "A higher temperature setting on the model",
+     "why": "Temperature does not affect a failing dependency."
+    },
+    {
+     "text": "Additional retries with no maximum",
+     "why": "More retries make the delay and the load worse."
+    },
+    {
+     "text": "A larger context window",
+     "why": "Context size does not address the failing dependency."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "A circuit breaker opens after repeated failures so calls fail fast until the service is likely to have recovered.",
+   "objective": "2.3.3"
+  },
+  {
+   "id": "mas-t-tool-errors-4",
+   "type": "single",
+   "scenario": "A price API is unavailable. The business accepts a recent cached price if the user is told that it may be out of date.",
+   "question": "Which mechanism implements this requirement?",
+   "options": [
+    {
+     "text": "A retry loop with a one-hour timeout",
+     "why": "Long retries keep the user waiting and do not provide an answer."
+    },
+    {
+     "text": "A fallback that returns the cached price marked as stale",
+     "why": "Correct. A fallback supplies a labelled stand-in so the agent stays useful."
+    },
+    {
+     "text": "A validator that deletes the cache",
+     "why": "Validation checks results; it does not provide a substitute answer."
+    },
+    {
+     "text": "A second model deployment",
+     "why": "A second model does not have the missing price data."
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "A fallback keeps the experience working when a tool is down, and it should say that the data is cached or stale.",
+   "objective": "2.3.3"
+  },
+  {
+   "id": "mas-t-tool-errors-5",
+   "type": "single",
+   "scenario": "A currency tool returns HTTP 200 with a rate of -4.2. The agent repeated the value to a customer.",
+   "question": "Which control would have prevented this?",
+   "options": [
+    {
+     "text": "Validation of the tool result against a schema and plausibility rules before it reaches the model",
+     "why": "Correct. A successful status does not prove the data is sensible, so check the result."
+    },
+    {
+     "text": "A longer timeout on the HTTP call",
+     "why": "The call succeeded; timing was not the problem."
+    },
+    {
+     "text": "A circuit breaker on the currency API",
+     "why": "The service was not failing, so a breaker would not open."
+    },
+    {
+     "text": "A lower max output tokens value",
+     "why": "Output length does not validate tool data."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Validate tool output for shape and sense before the model uses it. HTTP 200 only means the call completed.",
+   "objective": "2.3.4"
+  },
+  {
+   "id": "mas-t-tool-errors-6",
+   "type": "multi",
+   "scenario": "A shipping-cost tool returns a JSON object. The team wants quality checks on each result.",
+   "question": "Which TWO checks should the validator perform?",
+   "options": [
+    {
+     "text": "Confirm that required fields are present and have the expected types.",
+     "why": "Correct. Schema validation catches malformed results."
+    },
+    {
+     "text": "Confirm that the cost is a positive number within a plausible range.",
+     "why": "Correct. Sanity rules catch well-formed but wrong values."
+    },
+    {
+     "text": "Accept any result with HTTP status 200.",
+     "why": "The status code does not describe the data quality."
+    },
+    {
+     "text": "Increase the model temperature so it can correct errors itself.",
+     "why": "Randomness does not verify data and may spread errors."
+    }
+   ],
+   "answer": [
+    0,
+    1
+   ],
+   "explanation": "Combine a schema check with sanity rules. Treat a successful status code as insufficient.",
+   "objective": "2.3.4"
+  }
+ ]
+}

@@ -1,0 +1,153 @@
+{
+ "cert": "ai-500",
+ "domain": 3,
+ "topic": "task-duration-parallelism-and-rate-limits",
+ "questions": [
+  {
+   "id": "mas-e-dur-1",
+   "type": "single",
+   "scenario": "A coordinator agent runs five independent research sub-agents one after another. Each takes four seconds, so the user waits about 20 seconds.",
+   "question": "Which change MOST directly reduces the elapsed time?",
+   "options": [
+    {
+     "text": "Run the independent sub-agents concurrently and merge their results",
+     "why": "Correct. Independent work can overlap, so the total approaches the time of the slowest sub-agent."
+    },
+    {
+     "text": "Raise the temperature of each sub-agent",
+     "why": "Temperature does not change how long a call takes."
+    },
+    {
+     "text": "Add a sixth sub-agent that checks the first five",
+     "why": "An extra step adds time instead of removing it."
+    },
+    {
+     "text": "Use one conversation thread for all sub-agents",
+     "why": "Sharing a thread does not remove the waiting between sequential calls."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Fan-out and merge reduces latency when sub-tasks do not depend on each other. Dependent steps remain sequential.",
+   "objective": "3.2.1"
+  },
+  {
+   "id": "mas-e-dur-2",
+   "type": "single",
+   "scenario": "After switching to parallel execution, an agent solution starts to receive HTTP 429 responses with a Retry-After header during busy periods.",
+   "question": "Which client behaviour is MOST appropriate?",
+   "options": [
+    {
+     "text": "Retry the call immediately until it succeeds",
+     "why": "Immediate retries increase the load and keep the limit exceeded."
+    },
+    {
+     "text": "Wait for the interval in Retry-After, using backoff with jitter, and limit the number of concurrent calls",
+     "why": "Correct. Honouring the header and capping concurrency respects the limit and avoids synchronised retries."
+    },
+    {
+     "text": "Disable retries and return an error to the user",
+     "why": "A transient throttle is usually recoverable, so failing at once wastes work that could succeed."
+    },
+    {
+     "text": "Send larger prompts to use the available capacity",
+     "why": "Larger prompts consume more tokens per minute and make throttling more likely."
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "HTTP 429 means a rate limit was exceeded. Respect Retry-After, add backoff with jitter and cap concurrency.",
+   "objective": "3.2.1"
+  },
+  {
+   "id": "mas-e-dur-3",
+   "type": "single",
+   "scenario": "A deployment has a limit of 50,000 tokens per minute. Each agent call sends about 20,000 tokens. Five calls are started at the same time.",
+   "question": "What is the MOST likely outcome?",
+   "options": [
+    {
+     "text": "All five calls succeed because requests are queued without limit",
+     "why": "Rate limits do not queue unlimited requests; they return 429 when exceeded."
+    },
+    {
+     "text": "Two calls fit within the limit and the others may receive 429 responses",
+     "why": "Correct. Two calls use 40,000 tokens, and a third would exceed the limit."
+    },
+    {
+     "text": "The deployment type is changed automatically to a larger one",
+     "why": "Deployment settings do not change themselves in response to load."
+    },
+    {
+     "text": "The calls are billed at a reduced price",
+     "why": "Throttled requests are rejected and do not receive a discount."
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "Tokens-per-minute limits are shared by all callers of a deployment. Concurrency multiplied by tokens per call must stay within the limit.",
+   "objective": "3.2.1"
+  },
+  {
+   "id": "mas-e-dur-4",
+   "type": "multi",
+   "scenario": "A team must reduce 429 errors but cannot immediately obtain more quota.",
+   "question": "Which TWO actions reduce token consumption per call?",
+   "options": [
+    {
+     "text": "Trim prompts and tool results to only the needed content",
+     "why": "Correct. Fewer tokens per call means more calls fit under the same limit."
+    },
+    {
+     "text": "Increase the maximum number of parallel calls",
+     "why": "More parallel calls increases the demand against the same limit."
+    },
+    {
+     "text": "Use a small model for simple sub-tasks that do not need a large model",
+     "why": "Correct. Small models are suited to simple work and can be deployed with their own limit, which reduces pressure on the large model."
+    },
+    {
+     "text": "Disable retries so calls fail faster",
+     "why": "This does not reduce the tokens needed for successful work."
+    }
+   ],
+   "answer": [
+    0,
+    2
+   ],
+   "explanation": "Reduce demand by sending fewer tokens and routing simple work to a different deployment, in addition to capping concurrency.",
+   "objective": "3.2.1"
+  },
+  {
+   "id": "mas-e-dur-5",
+   "type": "single",
+   "scenario": "A workflow has three steps. Step 2 needs the output of step 1, and step 3 needs the output of step 2.",
+   "question": "How should the steps be scheduled?",
+   "options": [
+    {
+     "text": "Concurrently, because parallel is always faster",
+     "why": "Parallel execution cannot start a step before the input it needs exists."
+    },
+    {
+     "text": "Step 3 first, then step 1",
+     "why": "This reverses the dependency order."
+    },
+    {
+     "text": "Sequentially in the dependency order, and optimise each step instead",
+     "why": "Correct. A chain of dependencies sets the critical path, so reduce time by making each step faster."
+    },
+    {
+     "text": "Randomly, to balance load",
+     "why": "Dependencies make the order fixed."
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "Only independent work benefits from parallelism. The critical path of dependent steps is shortened by optimising those steps.",
+   "objective": "3.2.1"
+  }
+ ]
+}

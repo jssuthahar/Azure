@@ -1,0 +1,185 @@
+---
+title: 'Developer Environment and SDLC for Agent Teams'
+seoTitle: 'Developer Environment and SDLC for Agent Teams | AI-500'
+description: 'Specify the developer tools for multi-agent projects: dev containers, Visual Studio Code extensions, CLI tools, dependency management and AI instructions files.'
+answer: >-
+  Make the team's setup **repeatable** by putting it in the repo: a **dev container** for the language and tools, shared **Visual Studio Code extensions**, **CLI** tools such as Azure CLI in the container, **pinned dependencies** with a lock file, and an **AI instructions file** (such as `AGENTS.md` or `.github/copilot-instructions.md`) that tells coding assistants the team's rules. Treat agents like code: review, test and evaluate every change.
+updated: 2026-12-09
+readingMinutes: 9
+keyTerms:
+  - term: Dev container
+    definition: >-
+      A containerized development environment defined in the repo, so every developer gets the same tools and versions.
+  - term: Lock file
+    definition: >-
+      A file that records the exact versions of every dependency so installs are repeatable.
+  - term: AI instructions file
+    definition: >-
+      A checked-in file, such as AGENTS.md or .github/copilot-instructions.md, that tells AI coding assistants the project's rules.
+  - term: Extensions recommendation
+    definition: >-
+      A .vscode/extensions.json file that suggests the Visual Studio Code extensions the team uses.
+  - term: SDLC
+    definition: >-
+      Software development lifecycle: plan, build, test, release and operate, here applied to agents too.
+interview:
+  - level: beginner
+    q: 'What problem does a dev container solve?'
+    a: >-
+      "Works on my machine". Everyone opens the repo in the same container, with the same Python version, tools and extensions.
+    followUps: []
+  - level: intermediate
+    q: 'Why pin dependencies for agent projects?'
+    a: >-
+      Agent SDKs change quickly, and an unplanned upgrade can change behavior. A lock file makes upgrades a decision that goes through tests and evaluations.
+    followUps: []
+  - level: experienced
+    q: 'What goes in an AI instructions file?'
+    a: >-
+      The team's rules for assistants: language and style, how to authenticate, never put secrets in code, test expectations and what needs an evaluation run. Short and specific, reviewed like any other file.
+    followUps: []
+  - level: scenario
+    q: 'A new developer needs two days to get the agents running. What do you add?'
+    a: >-
+      A dev container with the right Python and Azure CLI, a lock file, recommended extensions and a short README step. Then I test it on a fresh clone.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Put the environment in the repo: dev container, extensions, lock file.'
+    - 'Pin dependencies and upgrade on purpose.'
+    - 'An AI instructions file gives assistants the team rules.'
+    - 'Prompts and agent definitions are code: review and evaluate them.'
+    - 'Test the setup on a fresh clone.'
+  mistakes:
+    - 'Each developer installs tools by hand.'
+    - 'Unpinned SDK versions that change behavior silently.'
+    - 'Keys in code or in the instructions file.'
+  examTips:
+    - '"Same environment for every developer" is a **dev container**.'
+    - '"Repeatable installs" is a **lock file**.'
+    - '"Guide the coding assistant" is an **AI instructions file**.'
+  quick:
+    - q: 'What defines a dev container?'
+      a: 'A devcontainer.json file in the repo.'
+    - q: 'What file recommends VS Code extensions?'
+      a: '.vscode/extensions.json.'
+    - q: 'What makes installs repeatable?'
+      a: 'A lock file with pinned versions.'
+    - q: 'What tells a coding assistant the team rules?'
+      a: 'An AI instructions file such as AGENTS.md.'
+    - q: 'What should run on every agent change?'
+      a: 'Tests and an evaluation run.'
+references:
+  - title: 'Microsoft Agent Framework overview'
+    url: https://learn.microsoft.com/agent-framework/overview/agent-framework-overview
+  - title: 'What is Foundry Agent Service?'
+    url: https://learn.microsoft.com/azure/ai-foundry/agents/overview
+  - title: 'Managed identities for Azure resources'
+    url: https://learn.microsoft.com/entra/identity/managed-identities-azure-resources/overview
+related:
+  - observability-and-monitoring-components
+  - decompose-goals-into-agents-and-workflows
+  - integration-and-zero-trust-components
+---
+
+## Start with a question
+
+<Story question="Why do restaurant chains write down their recipes and set up every kitchen the same way?">
+
+So a new cook in any branch can make the same dish from day one. The oven is at the same temperature, the tools are on the same shelf, and the rules are on the wall.
+
+An agent team's repo should be the same. A new developer opens it and gets the right tools, the same package versions and the team's rules, without a day of setup.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine a lunchbox that comes already packed.
+
+Every kid who opens it finds the same sandwich, the same fruit and a note that says "wash your hands". That packed lunchbox is the **dev container**. The note is the **instructions file**. And the list that says exactly which fruit and which bread is the **lock file**.
+
+</Eli10>
+
+## The technical explanation
+
+### What to put in the repo
+
+| Component | What it does | File |
+| --- | --- | --- |
+| **Dev container** | Same OS image, Python version, CLI tools and extensions for everyone | `.devcontainer/devcontainer.json` |
+| **VS Code extensions** | Recommends the team's editor tooling | `.vscode/extensions.json` |
+| **CLI tools** | Azure CLI, and a Foundry or agent command-line tool, installed by the container | `devcontainer.json` features or `postCreateCommand` |
+| **Dependency management** | Exact versions of SDKs and libraries | `requirements.lock` or `pyproject.toml` plus a lock file |
+| **AI instructions** | Rules for coding assistants | `AGENTS.md` or `.github/copilot-instructions.md` |
+
+```json
+{
+  "name": "claims-agents",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "features": { "ghcr.io/devcontainers/features/azure-cli:1": {} },
+  "postCreateCommand": "pip install -r requirements.lock",
+  "customizations": { "vscode": { "extensions": ["ms-python.python"] } }
+}
+```
+
+```text
+# AGENTS.md
+- Python 3.12, type hints everywhere.
+- Authenticate with DefaultAzureCredential. Never put a key in code, a prompt or a log.
+- Every tool has a scope and a unit test.
+- A prompt change needs an evaluation run in the pull request.
+```
+
+### Agents are code, so run the SDLC on them
+
+- **Plan and build:** agent definitions, prompts and tool schemas live in Git, next to the infrastructure code.
+- **Test:** unit tests for tools, and an **evaluation set** for agent behavior, run in the pull request.
+- **Release:** a pipeline signs in with workload identity federation (no secret) and publishes a new agent version only if the evaluation passes.
+- **Operate:** traces, monitoring and alerts from the previous lesson, and rollback to an earlier agent version.
+
+Prototype in the Foundry portal if you like, then move the agent into the repo. The repo is the source of truth, because it can be reviewed, tested and rolled back.
+
+<TryIt labs="mas-arch-dev-environment" text="Audit a repo that's missing its setup files, read the dev container and AGENTS.md, then audit the fixed version." />
+
+<Callout type="exam">
+"Every developer needs the same tools and versions" is a **dev container**. "Make dependency installs repeatable" is a **lock file**. "Steer GitHub Copilot or another assistant with project rules" is an **AI instructions file**. "Prevent a prompt change from lowering quality" is an **evaluation gate** in the pipeline.
+</Callout>
+
+<DeepDive title="Keep secrets out of the instructions file too">
+
+An AI instructions file is read by tools and often by many people, and it's committed to Git. Put rules in it, such as "authenticate with DefaultAzureCredential", never values. The same goes for the dev container: use managed identity or developer sign-in, not keys in environment variables.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Proseware Solutions (fictional)"
+  industry="Software"
+  problem="New engineers on the agent team needed two days to get a working environment, and a minor SDK upgrade once changed tool-calling behavior in production."
+  service="A dev container with Python and Azure CLI, a lock file, recommended VS Code extensions, an AGENTS.md file and a pipeline with an evaluation gate."
+  why="Everyone starts from the same environment, upgrades are deliberate, and assistants follow the team's rules."
+  outcome="New engineers ran the agents on day one, and the next SDK upgrade was caught by the evaluation gate before release."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'More than one developer works on the agent solution.',
+    'Agent SDKs and models change often.',
+    'You use AI coding assistants and want consistent output.',
+  ]}
+  avoid={[
+    'Over-building tooling for a one-person weekend prototype.',
+    'Putting secrets or real customer data in the dev container or instructions file.',
+    'Letting the portal copy of an agent drift from the version in Git.',
+  ]}
+  alternatives={[
+    '<strong>A setup script</strong> for very small teams.',
+    '<strong>GitHub Codespaces</strong> to run the same dev container in the cloud.',
+    '<strong>Portal-only authoring</strong> for early experiments, moved into the repo before release.',
+  ]}
+/>

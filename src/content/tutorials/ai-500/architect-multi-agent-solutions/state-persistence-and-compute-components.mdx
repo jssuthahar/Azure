@@ -1,0 +1,187 @@
+---
+title: 'State Persistence and Compute Components'
+seoTitle: 'State Persistence and Compute for Agent Teams | AI-500'
+description: 'Choose stores for session state, shared team state and long-term semantic memory with tenant isolation, then pick compute that meets scale, reliability, security and cost needs.'
+answer: >-
+  Use a **tier per job**: **session state** in a fast cache with a short time to live, **shared team state** in a durable store such as **Azure Cosmos DB** partitioned by tenant, and **long-term semantic memory** in a search index with a retention rule. For compute, run long-lived orchestrators on **Azure Container Apps** (keep a minimum replica), event-driven tools on **Azure Functions**, or use managed hosting in **Foundry Agent Service**, and weigh scale, reliability, security and cost.
+updated: 2026-12-09
+readingMinutes: 12
+keyTerms:
+  - term: Session state
+    definition: >-
+      Short-lived data for a live conversation, often kept in a cache with a time to live.
+  - term: Shared team state
+    definition: >-
+      Durable data that agents in one team hand to each other, such as case facts.
+  - term: Semantic memory
+    definition: >-
+      Long-term memory searched by meaning, usually through embeddings and a search index.
+  - term: Partition key
+    definition: >-
+      The property Azure Cosmos DB uses to distribute and scope data. A tenant id key lets every query stay inside one tenant.
+  - term: Time to live (TTL)
+    definition: >-
+      A setting that deletes an item automatically after a set time.
+interview:
+  - level: beginner
+    q: 'Why use more than one store for agent state?'
+    a: >-
+      Because the data has different needs. A conversation needs speed and expires quickly. Shared case data must survive a restart. Long-term memory is searched by meaning. One store rarely fits all three well.
+    followUps: []
+  - level: intermediate
+    q: 'How do you isolate tenants in Cosmos DB?'
+    a: >-
+      Make the tenant id the partition key, or part of a hierarchical key, and require every query to carry it. Then add access controls so a caller can only read its own tenant's partition.
+    followUps: []
+  - level: experienced
+    q: 'How do you choose between Container Apps and Functions for an agent component?'
+    a: >-
+      A long-running orchestrator that holds run state and answers fast belongs on Container Apps with a minimum replica. A short, event-driven MCP tool that's called now and then is cheaper on Functions, since it can scale to zero.
+    followUps: []
+  - level: scenario
+    q: 'A restart wiped the team\'s in-memory shared state. What do you change?'
+    a: >-
+      Move shared team state to a durable store such as Cosmos DB, key it by tenant and case, and set a TTL so closed cases expire.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Three tiers: session, shared team state, long-term semantic memory.'
+    - 'Tenant isolation comes from the partition key plus access control.'
+    - 'TTL and retention rules give state a lifecycle.'
+    - 'Container Apps for long-running orchestrators; Functions for event-driven tools.'
+    - 'Weigh scale, reliability, operations, security and cost for each host.'
+  mistakes:
+    - 'Keeping shared state in process memory.'
+    - 'A partition key that doesn\'t include the tenant.'
+    - 'Scaling an orchestrator to zero and paying cold starts on every first request.'
+  examTips:
+    - '"Prevent one tenant reading another\'s data" points to **tenant-based partitioning and access control**.'
+    - '"Old data should disappear automatically" is **TTL or retention**.'
+    - '"Always-on orchestrator that scales on load" is **Container Apps**.'
+  quick:
+    - q: 'Where does session state usually live?'
+      a: 'In a fast cache with a short TTL.'
+    - q: 'What isolates tenants in Cosmos DB?'
+      a: 'A tenant-based partition key plus access control.'
+    - q: 'What expires old items automatically?'
+      a: 'TTL.'
+    - q: 'Which host suits a short event-driven tool?'
+      a: 'Azure Functions.'
+    - q: 'Why keep a minimum replica?'
+      a: 'To avoid cold starts on the first request.'
+references:
+  - title: 'Partitioning in Azure Cosmos DB'
+    url: https://learn.microsoft.com/azure/cosmos-db/partitioning-overview
+  - title: 'Set scaling rules in Azure Container Apps'
+    url: https://learn.microsoft.com/azure/container-apps/scale-app
+  - title: 'Compare Container Apps with other Azure container options'
+    url: https://learn.microsoft.com/azure/container-apps/compare-options
+related:
+  - memory-architecture-and-model-fit
+  - integration-and-zero-trust-components
+  - observability-and-monitoring-components
+---
+
+## Start with a question
+
+<Story question="Where does a restaurant keep its information?">
+
+The waiter keeps your order on a notepad for the next ten minutes. The kitchen has a ticket rail that everyone on the line can read, and it must not vanish if the power blips. The owner keeps a regulars book that lasts for years, with a note on who likes what.
+
+Three kinds of information, three places, three lifetimes. An agent team has the same split: **session state**, **shared team state** and **long-term memory**. And the restaurant itself, the kitchen and the staff, is the **compute** that runs it all.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Picture a sticky note, a whiteboard and a filing cabinet.
+
+The sticky note is for what you're doing right now, and you throw it away soon. The whiteboard is where the whole team writes things everyone needs today, and it gets wiped when the job is done. The filing cabinet keeps the important stuff for a long time, with a label on each drawer so nobody reads someone else's.
+
+Then you need a room to put all of this in, and the room should be big enough when the team grows.
+
+</Eli10>
+
+## The technical explanation
+
+### Three tiers of state
+
+| Tier | Holds | Good fit | Lifecycle |
+| --- | --- | --- | --- |
+| **Session state** | The live thread, last tool results | A cache such as **Azure Managed Redis** | TTL of minutes to hours |
+| **Shared team state** | Case facts, hand-offs, plan progress | **Azure Cosmos DB** | The case, then a TTL |
+| **Long-term semantic memory** | Preferences, past outcomes, searchable by meaning | **Azure AI Search** or a memory store | Retention period (for example 180 days) |
+
+Foundry Agent Service can also keep threads, files and vector stores in resources you own (the standard agent setup), which helps when you must control retention, encryption and networking.
+
+### Tenant isolation
+
+- Choose the **partition key** so queries carry the tenant: `/tenantId` (or a hierarchical key such as tenant then case).
+- Require the tenant in **every** query. A cross-partition query without it is a red flag.
+- Add **access control** as well: the agent's identity gets a role scoped to what it must read.
+- For long-term memory, filter or scope per tenant and user, and **test** isolation with two tenants.
+
+```bash
+az cosmosdb sql container create -a cosmos-agent-state -g rg-mas-state \
+  -d agents -n team-state -p /tenantId --ttl 2592000     # 30-day TTL
+```
+
+### Lifecycle policies
+
+Every tier needs a rule for **when it ends**: session TTL, case TTL after closure, retention on long-term items, and deletion on request. Say it in the design so reviewers can see it.
+
+### Compute
+
+| Host | Fits | Scale | Cost shape |
+| --- | --- | --- | --- |
+| **Azure Container Apps** | Orchestrators, custom agents, APIs | Scale rules, minimum and maximum replicas | Per use; a minimum replica is always on |
+| **Azure Functions** | Short event-driven tools, MCP tool hosts | Scales out, can scale to zero | Per execution |
+| **Foundry Agent Service** | Agents you want hosted and traced for you | Managed | Per model use, plus tools |
+| **AKS** | You need Kubernetes control | You design it | Nodes you run |
+
+Judge each choice against **scalability** (what happens at four times the traffic), **reliability** (replicas, retries, zones), **operational efficiency** (how much you run yourself), **security** (managed identity, private networking) and **cost** (scale to zero or always-on).
+
+<TryIt labs="mas-arch-state-and-compute" text="Create a tenant-partitioned container, run a scoped and an unscoped query, then host the orchestrator with a minimum replica." />
+
+<Callout type="exam">
+"Tenants must not see each other's data" is **partition key plus access control**, not more throughput. "Expire automatically" is **TTL**. "Handle bursts, keep the first request fast" is a **Container Apps minimum replica with scale rules**. "Short event-driven tool, pay per call" is **Functions**.
+</Callout>
+
+<DeepDive title="Partition keys can't be changed later">
+
+In Azure Cosmos DB you choose the partition key when you create the container. Changing it means creating a new container and copying data. So think about your queries first: if every read is "this tenant, this case", a tenant-first key makes those cheap and isolated. A key like `/id` spreads data evenly but makes tenant-scoped queries expensive cross-partition scans.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Health (fictional)"
+  industry="Healthcare"
+  problem="A pilot kept case state in the orchestrator's memory. A restart lost open cases, and a test query once returned another clinic's notes."
+  service="Cosmos DB with a /tenantId partition key and a 30-day TTL for shared state, a managed cache for sessions, AI Search for long-term memory, and the orchestrator on Container Apps with one minimum replica."
+  why="State survives restarts, every query is tenant-scoped, old data expires on schedule and the orchestrator stays warm."
+  outcome="No case was lost in restart tests, the cross-tenant test returned nothing, and first-request latency stayed steady overnight."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Agents hand work to each other and it must survive restarts.',
+    'You serve several tenants or customers from one system.',
+    'You need lifecycle rules for privacy and cost.',
+  ]}
+  avoid={[
+    'Keeping shared state in process memory in production.',
+    'Using one store for sessions, case state and semantic memory.',
+    'Choosing always-on compute for a tool that runs twice a day.',
+  ]}
+  alternatives={[
+    '<strong>Foundry Agent Service standard setup</strong> for threads, files and vectors in your own resources.',
+    '<strong>Azure Functions</strong> for rarely used tools.',
+    '<strong>A single store</strong> in a small prototype with one tenant.',
+  ]}
+/>

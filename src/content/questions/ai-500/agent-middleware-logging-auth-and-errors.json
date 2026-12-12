@@ -1,0 +1,182 @@
+{
+ "cert": "ai-500",
+ "domain": 2,
+ "topic": "agent-middleware-logging-auth-and-errors",
+ "questions": [
+  {
+   "id": "mas-t-middleware-1",
+   "type": "single",
+   "scenario": "Three agent teams each implemented their own role checks and logging inside individual tools. The behaviour differs between teams.",
+   "question": "Which design provides reusable, consistent cross-cutting behaviour?",
+   "options": [
+    {
+     "text": "Copy the same code into every tool",
+     "why": "Copies drift apart and are hard to update."
+    },
+    {
+     "text": "Agent middleware that wraps agent runs and tool calls",
+     "why": "Correct. Middleware centralizes logging, authorization and exception handling."
+    },
+    {
+     "text": "A larger model",
+     "why": "A larger model does not enforce roles or logging."
+    },
+    {
+     "text": "A longer system prompt asking the model to behave",
+     "why": "Prompts are not an enforcement mechanism for authorization."
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "Middleware applies the same logic around every call without editing each tool.",
+   "objective": "2.4.8"
+  },
+  {
+   "id": "mas-t-middleware-2",
+   "type": "single",
+   "scenario": "A developer wants code that runs every time an agent calls a tool, to check the caller's role.",
+   "question": "Which Microsoft Agent Framework middleware type intercepts tool calls?",
+   "options": [
+    {
+     "text": "Function middleware",
+     "why": "Correct. Function middleware intercepts function (tool) calls made during agent execution."
+    },
+    {
+     "text": "Agent run middleware only",
+     "why": "Agent middleware wraps the whole run, not each individual tool call."
+    },
+    {
+     "text": "Embedding middleware",
+     "why": "There is no such middleware type in the framework."
+    },
+    {
+     "text": "Network middleware",
+     "why": "The framework middleware types are agent, function and chat."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Agent Framework has agent, function and chat middleware. Function middleware wraps tool invocations.",
+   "objective": "2.4.8"
+  },
+  {
+   "id": "mas-t-middleware-3",
+   "type": "single",
+   "scenario": "Authorization middleware discovers that the caller lacks the refunds role. The refund tool must not run.",
+   "question": "What should the middleware do?",
+   "options": [
+    {
+     "text": "Call the next middleware and let the tool check the role later",
+     "why": "The tool would run if it lacks its own check."
+    },
+    {
+     "text": "Log a message and continue",
+     "why": "Logging does not stop the unauthorized call."
+    },
+    {
+     "text": "Set a result and raise MiddlewareTermination so the rest of the chain is skipped",
+     "why": "Correct. Termination stops the chain, so the tool never runs."
+    },
+    {
+     "text": "Retry the call until the role is granted",
+     "why": "Retrying does not change the caller's role."
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "Raising MiddlewareTermination with a result ends the chain early, which is the pattern for denials.",
+   "objective": "2.4.8"
+  },
+  {
+   "id": "mas-t-middleware-4",
+   "type": "single",
+   "scenario": "A team registers authorization middleware first and logging second. Denied calls never appear in the logs.",
+   "question": "What change should the team make?",
+   "options": [
+    {
+     "text": "Register the logging middleware first so that it wraps authorization and records denials",
+     "why": "Correct. Earlier registered middleware is outermost, so it sees what happens inside it."
+    },
+    {
+     "text": "Remove logging for denied calls",
+     "why": "That removes the audit trail."
+    },
+    {
+     "text": "Disable authorization to keep the logs complete",
+     "why": "That removes a security control."
+    },
+    {
+     "text": "Log from the tool instead",
+     "why": "The tool never runs for a denied call, so it cannot log it."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Middleware registered first wraps the rest of the chain. Put logging outside authorization to record denials.",
+   "objective": "2.4.8"
+  },
+  {
+   "id": "mas-t-middleware-5",
+   "type": "single",
+   "scenario": "A tool times out. Users currently see a stack trace that includes a connection string.",
+   "question": "Which middleware behaviour fixes this?",
+   "options": [
+    {
+     "text": "Let the exception propagate so the platform shows the details",
+     "why": "That is the current problem."
+    },
+    {
+     "text": "Exception handling middleware that logs the details privately and returns a safe message",
+     "why": "Correct. It records diagnostics for operators and shows users only safe text."
+    },
+    {
+     "text": "Authorization middleware that blocks all tools",
+     "why": "That would stop legitimate work."
+    },
+    {
+     "text": "A longer timeout with no handling",
+     "why": "A longer timeout does not remove the exposure when an error does occur."
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "Catch exceptions in middleware, log them with full detail for operators, and return a generic message to the user.",
+   "objective": "2.4.8"
+  },
+  {
+   "id": "mas-t-middleware-6",
+   "type": "multi",
+   "scenario": "A security review of the logging middleware for a refund agent raises concerns about what is written.",
+   "question": "Which TWO practices should the team adopt?",
+   "options": [
+    {
+     "text": "Record the user identifier, the tool name, the outcome and the duration.",
+     "why": "Correct. These fields support audit and troubleshooting without exposing content."
+    },
+    {
+     "text": "Mask secrets and personal data such as card numbers before writing a log entry.",
+     "why": "Correct. Masking prevents sensitive data from reaching log storage."
+    },
+    {
+     "text": "Write full prompts, including payment details, to the log for debugging.",
+     "why": "Full prompts may contain personal and payment data."
+    },
+    {
+     "text": "Skip logging for denied calls to reduce volume.",
+     "why": "Denials are important security signals."
+    }
+   ],
+   "answer": [
+    0,
+    1
+   ],
+   "explanation": "Log who, what and the outcome, mask sensitive values, and keep denials visible.",
+   "objective": "2.4.8"
+  }
+ ]
+}

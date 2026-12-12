@@ -1,0 +1,152 @@
+{
+ "cert": "ai-500",
+ "domain": 3,
+ "topic": "diagnose-context-window-issues",
+ "questions": [
+  {
+   "id": "mas-e-ctx-1",
+   "type": "single",
+   "scenario": "In a 40-turn conversation, an assistant that keeps only the last 10 turns says it does not know the delivery address the customer gave in turn 3.",
+   "question": "Which context window issue does this describe?",
+   "options": [
+    {
+     "text": "Summary drift",
+     "why": "Drift involves a summary that changed a detail, and no summary is used here."
+    },
+    {
+     "text": "Sliding-window amnesia",
+     "why": "Correct. The turn fell outside the window, so the model cannot see it."
+    },
+    {
+     "text": "Vector-only recall failure",
+     "why": "No retrieval step is used in this scenario."
+    },
+    {
+     "text": "Rate limiting",
+     "why": "The failure is missing information, not a throttled request."
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "A fixed window drops old turns completely. Information needed later must be kept elsewhere, for example as stored facts.",
+   "objective": "3.2.2"
+  },
+  {
+   "id": "mas-e-ctx-2",
+   "type": "single",
+   "scenario": "A rolling summary of earlier turns records the delivery address as Flat 4A. The customer gave Flat 4B, and the assistant now confidently confirms Flat 4A.",
+   "question": "Which issue and mitigation are correct?",
+   "options": [
+    {
+     "text": "Sliding-window amnesia; increase the window to 40 turns",
+     "why": "The details were present in the summary, but changed, so this is not amnesia."
+    },
+    {
+     "text": "Entity continuity; reduce the number of agents",
+     "why": "The agent count is unrelated to a changed detail."
+    },
+    {
+     "text": "Vector-only recall; add more embeddings",
+     "why": "There is no retrieval step in the scenario."
+    },
+    {
+     "text": "Summary drift; keep exact values such as addresses as structured facts instead of free-text summaries",
+     "why": "Correct. Each summarisation can lose or change details, so exact values should be stored as facts."
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "Summaries are lossy. Keep values that must be exact in structured memory and test them with recall probes.",
+   "objective": "3.2.2"
+  },
+  {
+   "id": "mas-e-ctx-3",
+   "type": "single",
+   "scenario": "An agent retrieves the three conversation turns most similar to the question “What is my phone number?” and answers with an outdated number that the customer later replaced.",
+   "question": "Which statement BEST explains the failure?",
+   "options": [
+    {
+     "text": "Similarity search finds similar text, not the latest value, so an older matching turn was returned",
+     "why": "Correct. Vector similarity has no notion of recency or which fact supersedes another."
+    },
+    {
+     "text": "The embedding model is too small to represent numbers",
+     "why": "Model size is not the cause; the issue is that similarity ignores recency."
+    },
+    {
+     "text": "The prompt exceeded the context window",
+     "why": "Nothing in the scenario indicates an overflow."
+    },
+    {
+     "text": "The retrieval returned too few results",
+     "why": "Returning more results would likely include the same outdated number."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Vector-only recall retrieves by similarity. Pair it with recency handling or an entity store where the latest value wins.",
+   "objective": "3.2.2"
+  },
+  {
+   "id": "mas-e-ctx-4",
+   "type": "single",
+   "scenario": "In a long conversation the assistant treats “the customer” in turn 30 as a different person from “Priya” in turn 2, and asks again for details it already has.",
+   "question": "Which design change addresses this MOST directly?",
+   "options": [
+    {
+     "text": "Store named entities and their attributes in memory, and resolve references to them",
+     "why": "Correct. An entity store keeps one identity with its facts and resolves references such as the customer to the right entity."
+    },
+    {
+     "text": "Lower the temperature to zero",
+     "why": "Temperature does not create continuity between mentions."
+    },
+    {
+     "text": "Increase max output tokens",
+     "why": "Output length is unrelated to remembering who is who."
+    },
+    {
+     "text": "Switch to a smaller model",
+     "why": "A smaller model does not improve entity continuity."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Entity continuity means the system keeps one consistent identity and its facts across the conversation.",
+   "objective": "3.2.2"
+  },
+  {
+   "id": "mas-e-ctx-5",
+   "type": "single",
+   "scenario": "A team has seen all four failure types in different conversations: amnesia, drift, wrong recall and lost entities. They want a design that avoids relying on one strategy.",
+   "question": "Which design is MOST appropriate?",
+   "options": [
+    {
+     "text": "A bigger window only",
+     "why": "A bigger window delays amnesia and raises cost, but does not fix drift or recall problems."
+    },
+    {
+     "text": "A hybrid: recent turns in the window, exact facts in an entity store, and vector search for the long tail, validated with recall probes",
+     "why": "Correct. Each part covers a blind spot of the others, and probes show whether it works."
+    },
+    {
+     "text": "A rolling summary only",
+     "why": "A summary alone is lossy."
+    },
+    {
+     "text": "Vector search only",
+     "why": "Similarity search alone does not handle recency or references."
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "No single strategy is sufficient. Combine strategies and test them with questions about early facts.",
+   "objective": "3.2.2"
+  }
+ ]
+}

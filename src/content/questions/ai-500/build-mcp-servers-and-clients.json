@@ -1,0 +1,182 @@
+{
+ "cert": "ai-500",
+ "domain": 2,
+ "topic": "build-mcp-servers-and-clients",
+ "questions": [
+  {
+   "id": "mas-t-mcp-servers-1",
+   "type": "single",
+   "scenario": "A team wants to expose a custom Python function as a tool of a remote MCP server hosted in a Function App.",
+   "question": "Which Azure Functions feature should they use?",
+   "options": [
+    {
+     "text": "A timer trigger",
+     "why": "A timer trigger runs on a schedule and is not a tool endpoint."
+    },
+    {
+     "text": "A blob trigger",
+     "why": "A blob trigger reacts to storage changes."
+    },
+    {
+     "text": "The MCP tool trigger from the Azure Functions MCP extension",
+     "why": "Correct. A function with the MCP tool trigger becomes a tool that MCP clients can discover and call."
+    },
+    {
+     "text": "An Event Grid trigger",
+     "why": "An Event Grid trigger handles events and does not publish a tool."
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "The Azure Functions MCP extension publishes functions that use the MCP tool trigger as tools.",
+   "objective": "2.3.2"
+  },
+  {
+   "id": "mas-t-mcp-servers-2",
+   "type": "single",
+   "scenario": "An organization already manages an Orders REST API in Azure API Management. Agents should call two of its operations as tools without changing the API.",
+   "question": "Which action meets the requirement?",
+   "options": [
+    {
+     "text": "Rewrite the API as Azure Functions with MCP tool triggers.",
+     "why": "That duplicates logic and is unnecessary when the API already exists."
+    },
+    {
+     "text": "Import the API into Azure Logic Apps as a connector.",
+     "why": "A connector does not publish the API operations as MCP tools through the gateway."
+    },
+    {
+     "text": "Create a virtual network gateway for the agents.",
+     "why": "A network gateway provides connectivity and does not expose tools."
+    },
+    {
+     "text": "In API Management, create an MCP server that exposes the API and select the two operations as tools.",
+     "why": "Correct. API Management can expose managed REST API operations as tools of an MCP server."
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "API Management can publish selected operations of a managed REST API as MCP tools, and its policies then govern them.",
+   "objective": "2.3.2"
+  },
+  {
+   "id": "mas-t-mcp-servers-3",
+   "type": "single",
+   "scenario": "An MCP client connects to a Function App in Azure over the Streamable HTTP endpoint and receives 401 Unauthorized.",
+   "question": "What does the client most likely need to supply by default?",
+   "options": [
+    {
+     "text": "The mcp_extension system key in the x-functions-key header",
+     "why": "Correct. The extension requires the system key unless the host is configured otherwise or protected by built-in authentication."
+    },
+    {
+     "text": "A Logic Apps connection string",
+     "why": "Logic Apps connections are unrelated to a Function App MCP endpoint."
+    },
+    {
+     "text": "The storage account key in the URL",
+     "why": "The storage key is not how clients authenticate to the MCP endpoint."
+    },
+    {
+     "text": "A client certificate issued by Key Vault",
+     "why": "No client certificate is required by default."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "In Azure the Functions MCP endpoint needs the mcp_extension system key by default. Production designs can add identity-based authorization.",
+   "objective": "2.3.2"
+  },
+  {
+   "id": "mas-t-mcp-servers-4",
+   "type": "single",
+   "scenario": "A company wants to publish existing Standard logic app workflows as MCP tools, secured with Microsoft Entra ID.",
+   "question": "Which workflows qualify, and what is the status of the capability?",
+   "options": [
+    {
+     "text": "Workflows that start with a Request trigger and end with a Response action; the feature is in preview.",
+     "why": "Correct. Qualifying Standard workflows use the HTTP request trigger and a Response action, and the capability is a preview feature."
+    },
+    {
+     "text": "Any Consumption workflow with a recurrence trigger; the feature is generally available.",
+     "why": "Recurrence-triggered workflows have no request and response to serve a tool call."
+    },
+    {
+     "text": "Only workflows that contain a custom connector; the feature is generally available.",
+     "why": "A custom connector is not a requirement."
+    },
+    {
+     "text": "Any workflow that sends email; the feature is in preview.",
+     "why": "The trigger and response shape matter, not the action type."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Logic Apps Standard workflows with a Request trigger and a Response action can be published as MCP tools. Treat the feature as preview.",
+   "objective": "2.3.2"
+  },
+  {
+   "id": "mas-t-mcp-servers-5",
+   "type": "single",
+   "scenario": "A developer adds a policy to an API Management MCP server that reads context.Response.Body to log results. Tools then fail intermittently.",
+   "question": "What is the most likely cause?",
+   "options": [
+    {
+     "text": "Reading the response body buffers the response and interferes with MCP streaming.",
+     "why": "Correct. Policies for MCP servers must not access the response body because it triggers buffering."
+    },
+    {
+     "text": "MCP servers cannot use any policies.",
+     "why": "Policies are supported and apply to every tool in the server."
+    },
+    {
+     "text": "The API Management tier has no outbound connections.",
+     "why": "The symptom points to the policy, not a missing outbound capability."
+    },
+    {
+     "text": "The tools are named with lowercase letters.",
+     "why": "Tool name casing does not cause intermittent failures."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Avoid reading context.Response.Body in MCP server policies, because buffering breaks the streaming that MCP clients need.",
+   "objective": "2.3.2"
+  },
+  {
+   "id": "mas-t-mcp-servers-6",
+   "type": "multi",
+   "scenario": "An API Management MCP server must accept only authorized agents and limit abuse.",
+   "question": "Which TWO configurations help?",
+   "options": [
+    {
+     "text": "Require a subscription key or validate Microsoft Entra tokens for inbound calls.",
+     "why": "Correct. Keys or token validation authenticate the caller at the gateway."
+    },
+    {
+     "text": "Apply a rate-limit policy to the server.",
+     "why": "Correct. A rate limit protects the backend from runaway agents."
+    },
+    {
+     "text": "Allow anonymous access so agents never receive errors.",
+     "why": "Anonymous access removes the control the gateway is meant to provide."
+    },
+    {
+     "text": "Log the full response body of every tool call in a policy.",
+     "why": "Reading response bodies in MCP policies breaks streaming and may record sensitive data."
+    }
+   ],
+   "answer": [
+    0,
+    1
+   ],
+   "explanation": "Authenticate callers at the gateway and throttle them with policies. Do not read response bodies in MCP policies.",
+   "objective": "2.3.2"
+  }
+ ]
+}

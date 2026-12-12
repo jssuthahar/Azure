@@ -1,0 +1,192 @@
+---
+title: "Authentication Flows: On-Behalf-Of, OAuth 2.0 and API Keys"
+seoTitle: "OBO, OAuth 2.0 and API Key Flows | AI-500"
+description: "Choose between user impersonation, the on-behalf-of flow, app-only OAuth 2.0, managed identities and API keys for agents and their tools. AI-500 4.1.2."
+answer: "Pick the flow by **who the downstream system should see**. Use the **on-behalf-of (OBO)** flow when an agent's API must act as the **signed-in user**, so the downstream API enforces that user's permissions. Use **client credentials or a managed identity** when the **app acts as itself**. Use an **API key** only when nothing else is supported, because it names no one and works from anywhere if it leaks. OBO needs a user token coming in and **consent** for the delegated permission going out."
+updated: 2026-12-09
+readingMinutes: 12
+keyTerms:
+  - term: "OAuth 2.0"
+    definition: "An authorization framework where a client gets an access token for a resource, often from Microsoft Entra ID, instead of handling passwords."
+  - term: "Delegated permission"
+    definition: "A permission an app uses while acting for a signed-in user. The effective access is limited to what both the app and the user are allowed."
+  - term: "Application permission"
+    definition: "A permission an app uses as itself, with no user present. It usually needs administrator consent."
+  - term: "On-behalf-of (OBO) flow"
+    definition: "A flow where a middle-tier API exchanges the access token it received from a user for a token to call another API as that user."
+  - term: "Consent"
+    definition: "The user or administrator agreeing that an app may use a delegated permission. OBO fails with AADSTS65001 until consent exists."
+  - term: "API key"
+    definition: "A static shared secret sent with a request. It proves possession of the key, not who is calling."
+interview:
+  - level: beginner
+    q: "What does on-behalf-of mean in plain words?"
+    a: "The API that received the user's token trades it for a new token to call another API, and the new token still says the user is the caller. So the second API can apply that user's permissions."
+    followUps: []
+  - level: intermediate
+    q: "When would you pick a managed identity over OBO?"
+    a: "When there is no user in the picture, or the app should act with its own rights: a nightly summary job, reading a secret from Key Vault, calling Foundry. If the data should depend on who asked, I use OBO."
+    followUps: []
+  - level: experienced
+    q: "An OBO call fails with AADSTS65001 for new employees only. What do you check?"
+    a: "Consent. Existing users consented or an admin did for the tenant, but new users haven't and the app isn't set up for it. I'd grant admin consent for the delegated permission, or pre-authorize the client app, and test with a fresh account."
+    followUps: []
+  - level: scenario
+    q: "A partner system only accepts an API key. How do you keep that safe?"
+    a: "I'd keep the key in Key Vault, read it with a managed identity at run time, rotate it on a schedule, give it the smallest scope the partner allows, and log which agent used it. And I'd ask the partner for token-based auth, because a key can't tell me who called."
+    followUps: []
+revision:
+  keyPoints:
+    - "Choose the flow by who the downstream API should see: the user or the app."
+    - "OBO exchanges the user token for a downstream token, and keeps the user identity."
+    - "Delegated permissions need consent. Application permissions need admin consent."
+    - "Managed identities and client credentials are app-only flows with no user."
+    - "An API key identifies nobody and works anywhere, so keep it in Key Vault and treat it as a last resort."
+  mistakes:
+    - "Using an app-only flow when each user should see only their own data."
+    - "Calling the API with a broad app permission and filtering by user in the prompt."
+    - "Forgetting consent, so OBO works for the developer and fails for everyone else."
+  examTips:
+    - "\"Act as the signed-in user downstream\" = **on-behalf-of**."
+    - "\"No user present, no secret stored\" = **managed identity**."
+    - "\"AADSTS65001\" = **consent has not been granted**."
+    - "\"Shared secret in a header\" = **API key**."
+  quick:
+    - q: "Which flow keeps the user identity downstream?"
+      a: "On-behalf-of."
+    - q: "Which permission type is used when no user is signed in?"
+      a: "Application permission."
+    - q: "What does AADSTS65001 mean?"
+      a: "Consent for the permission is missing."
+    - q: "Which option has no stored secret and acts as the app?"
+      a: "A managed identity."
+    - q: "Why is an API key weak?"
+      a: "It does not say who called and works from anywhere if it leaks."
+references:
+  - title: "OAuth 2.0 on-behalf-of flow"
+    url: https://learn.microsoft.com/entra/identity-platform/v2-oauth2-on-behalf-of-flow
+  - title: "Managed identities for Azure resources"
+    url: https://learn.microsoft.com/entra/identity/managed-identities-azure-resources/overview
+  - title: "Workload identity federation"
+    url: https://learn.microsoft.com/entra/workload-id/workload-identity-federation
+  - title: "What is Microsoft Entra Agent ID?"
+    url: https://learn.microsoft.com/entra/agent-id/identity-platform/what-is-agent-id
+  - title: "Key Vault secrets in Python"
+    url: https://learn.microsoft.com/python/api/overview/azure/keyvault-secrets-readme
+related:
+  - agent-identity-network-and-rbac
+  - key-vault-secrets-for-agents
+  - multi-agent-orchestration
+---
+
+## Start with a question
+
+<Story question="Why does the agent show Ravi's calendar to Meera?">
+
+Contoso's scheduling agent has a back-end API that calls Microsoft Graph. The API uses its own app permission, so it can read every calendar. The agent asks the model to "only show the user's events", and one day a clever prompt gets it to read Ravi's.
+
+The real mistake wasn't the prompt. The API asked Graph for *everything* and trusted the model to filter. If the API called Graph **as Meera**, Graph itself would refuse to return Ravi's calendar.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine you want a library book that belongs to your friend. You can ask the librarian with your **own** card, and you only get what *you* may borrow. That's acting as the user.
+
+Or you could show the librarian a staff pass that opens every shelf and promise to pick only your friend's book. That's an app-only token, and everything depends on your promise.
+
+**On-behalf-of** is the first way: the librarian sees *your* card, even though a helper walked in to ask.
+
+</Eli10>
+
+## The technical explanation
+
+### Who should the downstream system see?
+
+| Flow | Downstream sees | Needs a user? | Typical agent use |
+| --- | --- | --- | --- |
+| **User impersonation (delegated)** | The signed-in user | Yes, the app calls directly with the user's token | A web app or agent front end that calls an API for the user |
+| **On-behalf-of (OBO)** | The signed-in user | Yes, an incoming user token | The agent's **middle-tier API** calls Graph or another API as the user |
+| **Client credentials / managed identity** | The app itself | No | Background jobs, Key Vault, calling Foundry |
+| **API key** | Whoever holds the key | No | Legacy or third-party APIs only |
+
+### The OBO flow
+
+1. The user signs in to your front end and gets an access token **for your API** (scope such as `api://<api-id>/access_as_user`).
+2. The front end calls your agent API with that token.
+3. Your API proves **its own identity** (a certificate or a federated credential) and sends the **incoming token** to Microsoft Entra ID with a request for a downstream scope.
+4. Entra ID checks consent and returns a token **for the downstream API, still naming the user**.
+5. Your API calls the downstream API. It enforces **that user's** permissions.
+
+```python
+import msal
+
+app = msal.ConfidentialClientApplication(
+    CLIENT_ID, authority=f"https://login.microsoftonline.com/{TENANT_ID}",
+    client_credential=CERTIFICATE_OR_FEDERATED_ASSERTION)      # not a hard-coded secret
+
+result = app.acquire_token_on_behalf_of(
+    user_assertion=incoming_access_token,                      # the token your API received
+    scopes=["https://graph.microsoft.com/Calendars.Read"])     # a DELEGATED permission
+```
+
+Two conditions trip people up. The middle tier must be set up as an **API** (it exposes a scope), and the downstream permission must be **consented**. Without consent the exchange fails with **AADSTS65001**. A tenant admin can grant consent for everyone, or you can pre-authorize the client app.
+
+### App-only flows
+
+- **Managed identity**: Azure gives the app an identity and tokens, with no secret to store. Best choice for Azure-hosted agents calling Azure services.
+- **Client credentials**: the app signs in with a certificate or a federated credential. For code outside Azure, **workload identity federation** trusts a token from your CI system or another cloud instead of a stored secret.
+- These flows use **application permissions** (or roles), which usually need **admin consent**. The app can see what the permission allows, for every user, so filter carefully.
+
+### API keys
+
+A key goes in a header and the server only checks that it matches. It can't tell a person from an agent, and a leaked key works from any laptop. If you must use one, keep it in **Key Vault**, read it with a managed identity, rotate it and give it the smallest scope the partner offers.
+
+### Agents and tools
+
+Foundry Agent Service lets agents call tools such as MCP servers. The authentication choice for a tool follows the same logic: a managed identity for the agent's own access, **OAuth identity passthrough** (a preview feature, so check its status) when the tool should act as the signed-in user, and a stored key only for services with nothing else.
+
+<TryIt labs="mas-secure-auth-flows" text="Run OBO before and after consent, compare it with a managed identity, then replay a leaked API key." />
+
+<Callout type="exam">
+Look for who the downstream API must see. "Return only what the signed-in user may access" is **on-behalf-of**. "No user is signed in" is an **application permission** with a **managed identity** or client credentials. "AADSTS65001" is **missing consent**. "Shared secret in a header" is an **API key**, and the exam usually prefers an Entra ID based option.
+</Callout>
+
+<DeepDive title="Why filtering in the prompt is not authorization">
+
+A model can be talked out of an instruction. A downstream API that receives a token for the user can't be talked into anything, because it checks the token. That is why OBO beats an app-wide permission plus a prompt that says "only show this user's data". Authorization belongs in the system that holds the data, with an identity it can trust, and not in a request to the model.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Staffing (fictional)"
+  industry="Human resources"
+  problem="An HR agent called Microsoft Graph with an application permission, so a manager could ask it about other managers' calendars and sometimes get answers."
+  service="The agent API now uses the on-behalf-of flow with the delegated Calendars.Read permission, a federated credential for the API itself, and admin consent granted once for the tenant. Background reports use a managed identity."
+  why="Graph applies each user's own permissions, so the agent can't return data the user couldn't open in Outlook, and the sign-in logs name the person."
+  outcome="Cross-manager data leaks stopped, and the privacy team accepted the design without a prompt-based workaround."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    "The answer depends on who is asking and the downstream API enforces permissions.",
+    "A middle-tier API receives a user token and must call another API.",
+    "You want audit logs that name the user.",
+  ]}
+  avoid={[
+    "No user is present, such as a scheduled job (use a managed identity).",
+    "You can't get consent for the delegated permission.",
+    "You are tempted to use an API key because setting up Entra is slower.",
+  ]}
+  alternatives={[
+    "<strong>Managed identity</strong> for app-only access to Azure services.",
+    "<strong>Workload identity federation</strong> for callers outside Azure.",
+    "<strong>OAuth identity passthrough</strong> (preview) for MCP tools that should act as the user.",
+  ]}
+/>

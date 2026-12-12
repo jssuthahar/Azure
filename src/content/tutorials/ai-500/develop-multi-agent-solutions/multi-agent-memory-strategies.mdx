@@ -1,0 +1,170 @@
+---
+title: "Single-Agent and Multi-Agent Memory Strategies"
+seoTitle: "Multi-Agent Memory Strategies | AI-500"
+description: "Design session, long-term and shared team memory with storage choices, security, compliance, lifecycle and session management. AI-500 objective 2.2.2."
+answer: "Use **tiers**: **session** memory for one conversation, **long-term** memory per user for facts that last, and **shared team state** for facts agents pass to each other. Scope every tier by **tenant and user**, set a **retention** period, support **deletion on request**, encrypt it and log access. Don't store what you don't need."
+updated: 2026-12-09
+readingMinutes: 12
+keyTerms:
+  - term: "Session memory"
+    definition: "Short-term context for one conversation or thread."
+  - term: "Long-term memory"
+    definition: "Facts kept across sessions for a user, such as preferences and past decisions."
+  - term: "Shared team state"
+    definition: "A small structured record that several agents read and write for one case."
+  - term: "Memory scope"
+    definition: "The tenant, user or case a memory entry belongs to, enforced at read and write."
+  - term: "Retention"
+    definition: "How long a memory entry is kept before it expires."
+  - term: "Right to erasure"
+    definition: "A person's right to have their stored data deleted."
+interview:
+  - level: beginner
+    q: "What is the difference between session and long-term memory?"
+    a: "Session memory lasts for one conversation. Long-term memory lasts across conversations for one person, like \"prefers WhatsApp\". A new session starts with only the long-term facts that were saved."
+    followUps: []
+  - level: intermediate
+    q: "What would you store as shared team state?"
+    a: "Small, structured facts about the case: status, decisions, ids and who is doing what. I wouldn't copy whole conversations into it. Each agent writes what it did, and the next agent reads it."
+    followUps: []
+  - level: experienced
+    q: "How do you keep memory secure and compliant?"
+    a: "Scope each entry by tenant and user and enforce it in the store, not only in the prompt. Encrypt at rest, limit who can read it with identities and roles, store only what's needed, set retention, and make deletion by user id work and be tested."
+    followUps: []
+  - level: scenario
+    q: "A customer asks you to delete everything you know about them. What must happen?"
+    a: "Delete their long-term memory and any team state tied to them, and check backups and logs follow the retention policy. A new session should then start blank. I'd keep an audit record that the deletion happened, without keeping the content."
+    followUps: []
+revision:
+  keyPoints:
+    - "Three tiers: session, long-term per user, and shared team state."
+    - "Scope by tenant and user, and enforce it in the store."
+    - "Store only what helps, and set a retention period for every entry."
+    - "Deletion on request must work, including shared state tied to the person."
+    - "Foundry agent memory is a preview feature, so check its status before relying on it."
+  mistakes:
+    - "Storing sensitive details such as card numbers \"just in case\"."
+    - "Scoping memory only in the prompt, not in the store."
+    - "Having no retention rule, so memory grows forever."
+  examTips:
+    - "\"Remember a preference next week\" is **long-term memory**."
+    - "\"Agents pass case facts to each other\" is **shared team state**."
+    - "\"Another tenant must not read this\" is **scope and tenant isolation** enforced by the store."
+  quick:
+    - q: "Which memory tier lasts one conversation?"
+      a: "Session memory."
+    - q: "Which tier survives into a new session?"
+      a: "Long-term memory."
+    - q: "Where do agents share case facts?"
+      a: "Shared team state."
+    - q: "What must every entry have?"
+      a: "A scope and a retention period."
+    - q: "What must work on request?"
+      a: "Deletion of the person's data."
+references:
+  - title: "What is memory in Foundry Agent Service?"
+    url: https://learn.microsoft.com/azure/ai-foundry/agents/concepts/what-is-memory
+  - title: "What is Foundry Agent Service?"
+    url: https://learn.microsoft.com/azure/ai-foundry/agents/overview
+  - title: "Microsoft Agent Framework overview"
+    url: https://learn.microsoft.com/agent-framework/overview/agent-framework-overview
+related:
+  - context-management-and-compaction
+  - knowledge-integration-for-agent-teams
+  - context-aware-agents-and-fine-tuning
+---
+
+## Start with a question
+
+<Story question="Should the agent remember Priya next week, and who may read what it remembers?">
+
+Priya told the agent she likes updates on WhatsApp. Next week, she'd like it to remember. But the team also runs the same agent for another company, and a bug that mixes the two would be a disaster.
+
+Memory is a feature and a liability. You decide **what to keep, where, for how long, and who can read it**.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine a hotel. The front desk has a **sticky note** for this visit: room 12, extra pillow. When you leave, it goes in the bin. That's session memory.
+
+The hotel also has a **guest book** that remembers you like a window seat next time. That's long-term memory, and only your own page is shown to you.
+
+Staff also use a **shared whiteboard** in the kitchen: "table 4 allergic to nuts". That's team state. And if you say, "please forget me", they tear out your page.
+
+</Eli10>
+
+## The technical explanation
+
+### Memory tiers
+
+| Tier | Lives for | Scope | Example | Where it can live |
+| --- | --- | --- | --- | --- |
+| **Session** | One conversation | user + thread | The last 10 turns | The agent thread, Redis |
+| **Long-term** | Weeks to months | tenant + user | "Prefers WhatsApp" | A memory store, Cosmos DB, a vector index |
+| **Team state** | One case | tenant + case | Status, approvals, ids | Cosmos DB, a table, Redis |
+| **Semantic memory** | Long | tenant | Past solved cases | Azure AI Search or another vector index |
+
+In Foundry Agent Service, **memory** (a preview feature at the time of writing) stores user profile facts and chat summaries per scope. With the standard agent setup you can also keep threads and vectors in your own Cosmos DB, Storage and Azure AI Search, which gives you control over retention, encryption and networking.
+
+### Single agent versus multi-agent
+
+A single agent needs session and long-term memory. A team adds two questions:
+
+1. **What is private to one agent?** A reviewer's draft notes may stay private.
+2. **What is shared?** Facts others depend on go to team state. Keep it small and structured, with a clear owner for each field, so two agents don't overwrite each other.
+
+Copying entire conversations between agents creates cost, noise and leaks. Share **conclusions and ids**, not transcripts.
+
+### Security and compliance
+
+- **Isolation:** the store enforces tenant and user scope on every read and write. A request from the wrong scope fails, whatever the prompt says.
+- **Identity:** agents use managed identities or Microsoft Entra Agent ID with only the roles they need. Don't share a key.
+- **Encryption** at rest and in transit, with customer-managed keys when policy demands them.
+- **Minimise:** store preferences and decisions, not card numbers or health details.
+- **Retention:** every entry gets a time to live, and expired entries disappear.
+- **Deletion:** support erasure by user id across every tier, and test it.
+- **Audit:** log who read or wrote what, without logging the content itself.
+
+### Session management
+
+Give each conversation a **session id**, set an **idle timeout**, and decide what happens on resume: reload the thread, summarise it, or start fresh and pull long-term facts. Don't let a session id grant access to another user's data. Bind it to an authenticated user.
+
+```python
+memory.write(scope={"tenant": "tenant-a", "user": "priya"}, text="prefers WhatsApp", ttl_days=90)
+memory.read(scope={"tenant": "tenant-a", "user": "priya"})        # ok
+memory.read(scope={"tenant": "tenant-b", "user": "priya"})        # 403: out of scope
+```
+
+<TryIt labs="mas-build-context-memory" text="Write, recall, share and delete memory, and try to read it from the wrong tenant." />
+
+<Callout type="exam">
+Pick the tier by lifetime and audience. "Next week, same user" is **long-term**. "Other agents on this case" is **shared team state**. "One conversation" is **session**. Any question about another tenant reading data is answered with **scope enforced in the store**, and "delete on request" means **erasure across tiers**.
+</Callout>
+
+<DeepDive title="Memory is not a knowledge base">
+
+Knowledge is company content anyone may read, such as policies. Memory is about one person or one case. Putting policy in memory makes it stale and private by accident, and putting personal facts in a shared knowledge base exposes them. Keep the two apart.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Insurance (fictional)"
+  industry="Insurance"
+  problem="Claims agents forgot customer preferences between calls, while two tenant brands shared one deployment and legal required deletion on request."
+  service="Per-user long-term memory scoped by tenant and user with a 90-day retention, a Cosmos DB team-state record per claim, managed identities with narrow roles, and an erasure job that runs by user id."
+  why="Memory improves service, the store enforces isolation, and retention and deletion are built in rather than bolted on."
+  outcome="Call time dropped because preferences were remembered, a test with the wrong tenant was refused, and deletion requests were completed within the policy window."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Users return and expect continuity.", "Several agents must share case facts.", "You can state what is stored, for how long and why."]}
+  avoid={["The data is sensitive and not needed to do the job.", "You can't enforce scope or deletion in the store.", "You want to keep company policy. Use a knowledge base."]}
+  alternatives={["<strong>Stateless agents</strong> that load facts from a system of record.", "<strong>Knowledge bases</strong> for shared company content.", "<strong>User-visible profiles</strong> that the person can edit."]}
+/>

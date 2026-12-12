@@ -1,0 +1,184 @@
+---
+title: "Orchestration Patterns: Hub-and-Spoke, Sequential, Parallel, Peer-to-Peer"
+seoTitle: "Multi-Agent Orchestration Patterns | AI-500"
+description: "Implement the five multi-agent orchestration patterns: hub-and-spoke, sequential, parallel, peer-to-peer and orchestrator-subagent, and choose between them. AI-500 2.4.1."
+answer: "Pick the pattern by **who decides the next step**. **Sequential** is a fixed line. **Parallel** fans out independent work and merges it. **Hub-and-spoke** sends everything through one central agent. **Peer-to-peer** lets agents talk directly. **Orchestrator-subagent** has a lead agent plan and spawn subagents. Each needs limits: timeouts, round caps or a spawn depth."
+updated: 2026-12-09
+readingMinutes: 13
+keyTerms:
+  - term: "Sequential"
+    definition: "Agents run in a fixed order, each using the previous output."
+  - term: "Parallel"
+    definition: "Independent agents run at the same time and their results are merged."
+  - term: "Hub-and-spoke"
+    definition: "One central agent calls every specialist, and specialists don't talk to each other."
+  - term: "Peer-to-peer"
+    definition: "Agents message each other directly with no coordinator."
+  - term: "Orchestrator-subagent"
+    definition: "A lead agent plans the work and starts subagents, which may start their own."
+  - term: "Fan-out and fan-in"
+    definition: "Sending work to many agents, then combining their results."
+interview:
+  - level: beginner
+    q: "What is the difference between sequential and parallel orchestration?"
+    a: "Sequential agents run one after another and each needs the previous result. Parallel agents run at the same time on independent work, and the total time is about the slowest one."
+    followUps: []
+  - level: intermediate
+    q: "When would you pick hub-and-spoke over peer-to-peer?"
+    a: "When I want one place to enforce rules, log everything and keep control. Peer-to-peer is more flexible, but it can loop and is harder to trace, so I use it for a few agents that really need to negotiate, with a round limit."
+    followUps: []
+  - level: experienced
+    q: "What controls do you add to an orchestrator-subagent design?"
+    a: "A maximum depth, a maximum number of agents per job, a concurrency cap, per-agent timeouts and a budget for tokens. And I trace the parent-child relationship so I can see who started what."
+    followUps: []
+  - level: scenario
+    q: "Policy and fraud checks both take about 1.3 seconds and don't depend on each other. What changes if you run them in parallel?"
+    a: "Instead of about 2.6 seconds one after the other, the pair takes about 1.4 seconds, so the whole task drops. I'd merge the two results in the refunds agent and keep an eye on the cost, since both still use tokens."
+    followUps: []
+revision:
+  keyPoints:
+    - "Choose by who decides the next step, not by what sounds modern."
+    - "Sequential adds times; parallel takes about the slowest branch."
+    - "Hub-and-spoke is easy to govern but the hub is a bottleneck."
+    - "Peer-to-peer needs a round limit and good traces."
+    - "Orchestrator-subagent needs a depth limit and a cap on total agents."
+  mistakes:
+    - "Running dependent steps in parallel."
+    - "Letting peer agents talk with no round limit."
+    - "Letting a subagent spawn subagents with no depth cap."
+  examTips:
+    - "\"Fixed order, each uses the previous output\" is **sequential**."
+    - "\"Independent checks at the same time\" is **parallel**."
+    - "\"A lead agent plans and starts helpers\" is **orchestrator-subagent**."
+  quick:
+    - q: "Which pattern is a fixed pipeline?"
+      a: "Sequential."
+    - q: "Which pattern runs independent work together?"
+      a: "Parallel."
+    - q: "Which has a central coordinator that calls every specialist?"
+      a: "Hub-and-spoke."
+    - q: "Which has no coordinator?"
+      a: "Peer-to-peer."
+    - q: "Which needs a maximum spawn depth?"
+      a: "Orchestrator-subagent."
+references:
+  - title: "Agent Framework workflows orchestrations"
+    url: https://learn.microsoft.com/agent-framework/user-guide/workflows/orchestrations/overview
+  - title: "Microsoft Agent Framework overview"
+    url: https://learn.microsoft.com/agent-framework/overview/agent-framework-overview
+  - title: "What is Foundry Agent Service?"
+    url: https://learn.microsoft.com/azure/ai-foundry/agents/overview
+related:
+  - human-in-the-loop-approvals-and-overrides
+  - agent-spawning-batching-and-concurrency
+  - context-management-and-compaction
+---
+
+## Start with a question
+
+<Story question="A refund needs a policy check and a fraud check. Who goes first, and do they have to wait for each other?">
+
+Triage reads the request. The policy agent checks the 10-day window. The fraud agent checks for odd signals. The refunds agent acts. The question is how they are **wired**: in a line, side by side, through one boss, or by talking to each other.
+
+Same four agents, five wirings, five different speeds, costs and ways to fail.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A class is cleaning the classroom. In **sequential**, one child sweeps, then the next mops, then the next wipes. In **parallel**, one sweeps while another wipes the board. In **hub-and-spoke**, the teacher tells each child what to do and every child reports back to the teacher.
+
+In **peer-to-peer**, two friends decide between themselves who takes the bins. In **orchestrator-subagent**, the class captain makes a plan, picks helpers, and a helper may pick a helper of their own, so you set a rule: no more than two layers.
+
+</Eli10>
+
+## The technical explanation
+
+### The five patterns
+
+| Pattern | Who decides the next step | Strength | Watch out | Limit to set |
+| --- | --- | --- | --- | --- |
+| **Sequential** | You, in advance | Simple, predictable | Times add up | Per-step timeout |
+| **Parallel** | You, in advance | Speed on independent work | Merging results | Concurrency cap |
+| **Hub-and-spoke** | The hub | One place to govern and log | Hub is a bottleneck | Hub timeout |
+| **Peer-to-peer** | The agents | Flexible, no single point | Loops, hard traces | Maximum rounds |
+| **Orchestrator-subagent** | The lead, then each subagent | Handles open-ended work | Runaway spawning, cost | Maximum depth and total agents |
+
+### The same refund, five ways
+
+Running the refund team for "refund order 1042" in the practice lab gives:
+
+```
+sequential : triage → policy → refunds                          3 agents · 4.2 s
+parallel   : triage → [policy | fraud] → refunds                3 agents · 2.6 s
+hub-and-spoke        : hub triage ⇄ policy, fraud, refunds
+peer-to-peer         : policy ⇄ fraud → refunds (no coordinator)
+orchestrator-subagent: orchestrator → policy, refunds → order-lookup
+```
+
+The numbers come from the simulator and are only there to show the shape: parallel wins here because policy and fraud don't depend on each other.
+
+### Building them with Microsoft Agent Framework
+
+Agent Framework ships orchestration builders you can combine with Foundry agents. Sequential and concurrent map directly to the first two patterns.
+
+```python
+from agent_framework.orchestrations import SequentialBuilder, ConcurrentBuilder
+
+line     = SequentialBuilder(participants=[triage, policy, refunds]).build()
+parallel = ConcurrentBuilder(participants=[policy, fraud]).build()   # fan out, then aggregate
+```
+
+The framework also offers handoff, group chat and Magentic builders. The AI-500 pattern names are more general than any one SDK, so expect to **compose** them. A common mapping, which you should check against current Microsoft Learn pages:
+
+- **Hub-and-spoke:** a central agent that calls specialist agents as tools, or a manager in a group chat.
+- **Peer-to-peer:** handoff between agents, or agents that message each other directly.
+- **Orchestrator-subagent:** a planner that delegates, such as the Magentic pattern, or an agent that creates and calls child agents.
+
+### Choosing
+
+1. Are the steps **known and ordered**? Sequential.
+2. Are some steps **independent**? Parallel for those.
+3. Do you need **central control and audit**? Hub-and-spoke.
+4. Must two or three specialists **negotiate**? Peer-to-peer, with a round limit.
+5. Are the **subtasks unknown** until someone plans? Orchestrator-subagent, with a depth cap.
+
+### Rules for all of them
+
+- **Limits:** timeouts, a maximum number of rounds, and caps on agents and tokens.
+- **Traces:** one correlation id across every agent turn, so you can follow a task.
+- **Failure handling:** decide what happens when one agent fails, such as retry, fallback or human review.
+- **Start small:** one agent with good tools is often enough. Split only when instructions or tools collide.
+
+<TryIt labs="mas-build-orchestration-patterns" text="Run python run_team.py with each pattern on the same refund and compare agents and time." />
+
+<Callout type="exam">
+Read the wiring. "Fixed order" is **sequential**. "Same time, then merge" is **parallel**. "Every specialist is called by one central agent" is **hub-and-spoke**. "Agents message each other with no coordinator" is **peer-to-peer**. "A lead plans and spawns subagents" is **orchestrator-subagent**, which needs a **depth limit**.
+</Callout>
+
+<DeepDive title="Why parallel isn't always cheaper">
+
+Parallel saves clock time, not tokens. Two agents still make two model calls, and if their results conflict, a merge step adds a third. Use it when waiting is the problem, and watch the rate limit, because two simultaneous calls hit the quota together.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fabrikam Retail (fictional)"
+  industry="Retail"
+  problem="The refund team ran policy and fraud checks one after the other in 4.2 seconds, and a peer-to-peer experiment looped for 40 turns."
+  service="Triage fans out to policy and fraud in parallel and refunds merges them, with a 6-round cap and a 60-second timeout, and the orchestrator-subagent design reserved for open-ended investigations with depth 2."
+  why="Time per refund drops because independent checks overlap, and loops are stopped by limits."
+  outcome="Average refund time fell from 4.2 to 2.6 seconds, and the looping case was caught by the round cap in testing."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["The task has distinct specialist steps.", "Some steps are independent and waiting is the problem.", "You need central control, or the work is open-ended."]}
+  avoid={["One agent with a few tools already works.", "Steps depend on each other, so parallel would break them.", "You can't trace or cap agents that talk freely."]}
+  alternatives={["<strong>A single agent</strong> with a small tool set.", "<strong>A fixed workflow</strong> of code steps.", "<strong>Handoff or Magentic</strong> in Agent Framework for conversation-driven or planned work."]}
+/>

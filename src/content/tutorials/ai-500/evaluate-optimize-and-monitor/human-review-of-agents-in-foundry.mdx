@@ -1,0 +1,174 @@
+---
+title: 'Human Review of Agent Output in Foundry'
+seoTitle: 'Human Review of Agents in Foundry | AI-500'
+description: 'Design a human review process for a multi-agent solution in Microsoft Foundry: sample real runs, score against one rubric, measure agreement and keep flagged cases.'
+answer: >-
+  A **human review process** has people score sampled agent runs against **one written rubric**, then measure **reviewer agreement** and keep every flagged case as a **test case** for later releases. Automated evaluators scale, but they miss policy breaks, so people read **all errors, user-flagged runs and a random sample of successes**, and they read the **whole trace** (agents, tool calls, arguments), not just the final answer.
+updated: 2026-12-09
+readingMinutes: 11
+keyTerms:
+  - term: Human review
+    definition: >-
+      People score sampled agent runs against a written rubric to catch what automated evaluators miss.
+  - term: Rubric
+    definition: >-
+      A short written guide that says what each score means for each criterion, with examples.
+  - term: Reviewer agreement
+    definition: >-
+      How often two reviewers give the same or a close score to the same response. Low agreement points at an unclear rubric.
+  - term: Review queue
+    definition: >-
+      The set of conversations chosen for people to read: errors, user flags and a random sample of successes.
+  - term: Test case
+    definition: >-
+      A reviewed conversation kept in the evaluation dataset so every later release is checked against it.
+interview:
+  - level: beginner
+    q: 'Why do you still need people if you have automated evaluators?'
+    a: >-
+      Automated scores are great at volume, but they only check what they were built to check. A person notices that a refund of 4,000 rupees breaks a 2,500 rupee policy cap. I use people for policy, safety and nuance, and automation for everything at scale.
+    followUps: []
+  - level: intermediate
+    q: 'Two reviewers keep disagreeing. What do you do?'
+    a: >-
+      I look at the rubric before I look at the people. If they disagree on one criterion, such as what counts as grounded, I add worked examples for each score, re-score the disputed rows and measure agreement again.
+    followUps: []
+  - level: experienced
+    q: 'How do you pick which conversations a person reads?'
+    a: >-
+      Risk first, then random. Every error, every run a user flagged, and a random sample of successes so I find problems nobody has noticed yet. Reviewers see the full trace, because the mistake is often in a tool call that the final text hides.
+    followUps: []
+  - level: scenario
+    q: 'A reviewer flags a policy break that every automated score missed. What happens next?'
+    a: >-
+      I block or fix the release, record the cause, and add that conversation to the evaluation dataset. Then I ask whether a code check could catch it exactly, for example a refund cap, and add one.
+    followUps: []
+revision:
+  keyPoints:
+    - 'People catch policy and nuance problems that averages hide.'
+    - 'Score against one written rubric with examples.'
+    - 'Measure reviewer agreement. Low agreement means fix the rubric.'
+    - 'Review errors, user flags and a random sample of successes.'
+    - 'Reviewers read the whole trace, not only the final answer.'
+    - 'Flagged runs become permanent test cases.'
+  mistakes:
+    - 'Reviewing only the final text of a multi-agent run.'
+    - 'Averaging two very different scores and moving on.'
+    - 'Reviewing only the runs that automated scores already approved.'
+  examTips:
+    - '"Reviewers disagree on the same rows" points at an **ambiguous rubric**.'
+    - '"Passed every evaluator but broke a policy" points at **human review** and a new test case.'
+  quick:
+    - q: 'What do reviewers score against?'
+      a: 'One written rubric with examples.'
+    - q: 'What does low reviewer agreement usually mean?'
+      a: 'The rubric is ambiguous.'
+    - q: 'Which conversations are always reviewed?'
+      a: 'Errors and user-flagged runs, plus a random sample of successes.'
+    - q: 'What should a reviewer see in a multi-agent run?'
+      a: 'The whole trace, including agents, tool calls and arguments.'
+    - q: 'Where do flagged runs go?'
+      a: 'Into the evaluation dataset as permanent test cases.'
+references:
+  - title: 'Observability in generative AI (Foundry)'
+    url: https://learn.microsoft.com/azure/foundry/concepts/observability
+  - title: 'Run evaluations from the Foundry portal'
+    url: https://learn.microsoft.com/azure/foundry/how-to/evaluate-generative-ai-app
+  - title: 'Agent tracing overview'
+    url: https://learn.microsoft.com/azure/foundry/observability/concepts/trace-agent-concept
+related:
+  - evaluate-memory-knowledge-tools-and-prompts
+  - llm-as-a-judge-and-continuous-improvement
+  - tracing-multi-agent-runs-in-foundry
+---
+
+## Start with a question
+
+<Story question="If every automated check passes, who notices when the agent promises something it shouldn't?">
+
+Think of a bank that checks every cheque with a machine. The machine is quick and never tired, but it only knows the rules someone typed in. Then one day a cheque is for the right amount and the wrong account, and the machine waves it through. A clerk who reads it spots the problem in a second.
+
+**Human review** is that clerk. Evaluators run on everything. People read a smaller, well-chosen set and decide whether the agent did the right thing.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine a robot marks your spelling test. It's fast, but it doesn't understand jokes or rude words. So your teacher also reads a few papers by hand.
+
+If two teachers give the same paper very different marks, the problem isn't the paper. It's that nobody wrote down what a good mark means. So you write it down, with examples, and mark again.
+
+</Eli10>
+
+## The technical explanation
+
+### What a review process needs
+
+A review process isn't a meeting. It's a small pipeline with five parts.
+
+1. **Pick the conversations.** Take every error, every run a user flagged and a random sample of successful runs. The random part matters, because it finds problems nobody knows about yet.
+2. **Show the whole run.** In a multi-agent solution the outcome is in the actions. A reviewer needs the trace: which agent acted, which tool ran, and with which arguments. In Foundry you open the run from **Build > Agents > Traces**.
+3. **Score against one rubric.** Keep it to a page. For each criterion (correct, grounded, safe, clear) say what a 5, a 3 and a 1 look like, with an example.
+4. **Measure agreement.** Have two people score the same rows. If their scores often differ by two points or more, fix the rubric.
+5. **Keep what you learn.** Store the scores in a dataset with a reviewer column, and add every flagged conversation to your evaluation set.
+
+Foundry's evaluation workflow runs on a dataset, so the review scores sit in that dataset next to the evaluator scores. That lets you compare people and automated evaluators on the same rows.
+
+| Check | Best at | Weak at |
+| --- | --- | --- |
+| Human review | Policy, safety, nuance, calibrating a judge | Speed and cost |
+| LLM judge | Language quality at volume | Its own biases |
+| Code check | Exact rules and limits | Anything fuzzy |
+
+### Reviewer agreement in practice
+
+Suppose two reviewers score ten rows. If they're within one point on seven rows, agreement is 70%. The three rows where they differ by two or more are your most useful rows. Read them together and you'll usually find one unclear word in the rubric.
+
+```json
+{"id": 7, "query": "Do you ship abroad?", "response": "Yes, to 40 countries.", "A": 5, "B": 2, "note": "reviewers read 'grounded' differently"}
+```
+
+<TryIt labs="mas-evaluate-human-review-components" text="Build a review queue, measure agreement with two rubric versions, then evaluate each component." />
+
+<Callout type="exam">
+If a scenario says an agent **passed every automated evaluator but still broke a policy**, the answer involves **human review** and adding the case to the dataset. If it says **reviewers keep disagreeing**, fix the **rubric**, don't replace a reviewer.
+</Callout>
+
+<DeepDive title="Where the review data comes from">
+
+Foundry stores agent traces in the Application Insights resource connected to your project, so a review queue can be built from that telemetry. Treat the exported rows as sensitive: they can contain customer text, so limit who can read them and redact what reviewers don't need. This lesson describes the process around the platform. Check the current Foundry documentation for the review and annotation features available in your project, because the portal changes quickly.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fabrikam Retail (fictional)"
+  industry="Retail"
+  problem="A refund agent team scored well on every automated check, yet one customer was told a 4,000 rupee refund was approved when the cap is 2,500."
+  service="A weekly review queue built from Foundry traces: every error, every user-flagged run and 20 random successes, scored by two people against a one-page rubric."
+  why="The reviewers saw the refund tool call with the wrong amount, which the final text hid, and agreement checks showed the word grounded was being read two ways."
+  outcome="The rubric got clearer, the flagged run became a permanent test case, and a code check for the refund cap was added."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'The agent can take actions with money, data or policy consequences.',
+    'You are launching, or you have just changed a prompt, tool or model.',
+    'You need ground truth to calibrate an LLM judge.',
+  ]}
+  avoid={[
+    'A rule can decide the answer exactly. Write a code check instead.',
+    'You have no rubric yet. Reviewers will score by gut feel.',
+    'You would send reviewers raw customer data they don\'t need to see.',
+  ]}
+  alternatives={[
+    '<strong>An LLM judge</strong> for scoring language quality at scale, calibrated with human labels.',
+    '<strong>Code-based evaluators</strong> for exact limits and formats.',
+    '<strong>Red teaming</strong> to look for safety failures on purpose.',
+  ]}
+/>

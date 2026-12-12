@@ -1,0 +1,182 @@
+{
+ "cert": "ai-500",
+ "domain": 4,
+ "topic": "authentication-flows-obo-and-oauth",
+ "questions": [
+  {
+   "id": "mas-s-authflows-1",
+   "type": "single",
+   "scenario": "An agent API receives an access token for a signed-in employee. It must call Microsoft Graph so that Graph returns only the calendar events that this employee is permitted to read.",
+   "question": "Which flow should the API use?",
+   "options": [
+    {
+     "text": "OAuth 2.0 on-behalf-of flow with a delegated permission",
+     "why": "Correct. Graph receives a token that names the user and applies the user's permissions."
+    },
+    {
+     "text": "Client credentials flow with an application permission",
+     "why": "This acts as the app and can return data for every user the permission covers."
+    },
+    {
+     "text": "A managed identity with the Calendars.Read application role",
+     "why": "This is an app-only identity and ignores which employee is asking."
+    },
+    {
+     "text": "An API key stored in Key Vault",
+     "why": "An API key does not identify the employee."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "OBO preserves the user's identity downstream so the downstream API can enforce that user's permissions.",
+   "objective": "4.1.2"
+  },
+  {
+   "id": "mas-s-authflows-2",
+   "type": "single",
+   "scenario": "A scheduled job summarises all open support tickets every night. No user is signed in. The job runs in Azure Functions and must not store credentials.",
+   "question": "Which authentication approach should you use?",
+   "options": [
+    {
+     "text": "A managed identity assigned to the function app",
+     "why": "Correct. It provides tokens with no stored secret and no user is required."
+    },
+    {
+     "text": "The on-behalf-of flow",
+     "why": "OBO requires an incoming user token, which a scheduled job does not have."
+    },
+    {
+     "text": "An API key stored in an app setting",
+     "why": "This stores a credential, which the requirement forbids."
+    },
+    {
+     "text": "User impersonation with the administrator's password",
+     "why": "This stores a credential and ties the job to a person."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "App-only work with no user and no stored credential is the case for a managed identity.",
+   "objective": "4.1.2"
+  },
+  {
+   "id": "mas-s-authflows-3",
+   "type": "single",
+   "scenario": "An on-behalf-of token request from your API fails with error AADSTS65001 for newly hired users, although it works for existing users.",
+   "question": "What is the most likely cause and fix?",
+   "options": [
+    {
+     "text": "Consent for the delegated permission has not been granted; grant admin consent for the tenant",
+     "why": "Correct. AADSTS65001 indicates missing consent for the requested permission."
+    },
+    {
+     "text": "The user's password has expired; reset it",
+     "why": "An expired password produces a different sign-in error, not a consent error."
+    },
+    {
+     "text": "The API key was rotated; update the key",
+     "why": "OBO does not use an API key."
+    },
+    {
+     "text": "The managed identity lacks the Reader role; assign it",
+     "why": "Role assignment is not the cause of a consent error."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "The OBO exchange requires consent. An administrator can grant it for all users, or the client application can be pre-authorized.",
+   "objective": "4.1.2"
+  },
+  {
+   "id": "mas-s-authflows-4",
+   "type": "single",
+   "scenario": "A third-party shipping API supports only a static key in a request header. Your agents must call it.",
+   "question": "What is the most secure way to handle the key?",
+   "options": [
+    {
+     "text": "Store it in Azure Key Vault, read it with a managed identity and rotate it regularly",
+     "why": "Correct. This avoids secrets in code and limits the damage of a leak."
+    },
+    {
+     "text": "Hard-code it in the agent's instructions",
+     "why": "Instructions can be exposed to users and are not a secret store."
+    },
+    {
+     "text": "Commit it to the repository in an encrypted zip",
+     "why": "This leaves the secret in source control history."
+    },
+    {
+     "text": "Send it to the model so it can add the header",
+     "why": "The model should never see secrets."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "When a key is unavoidable, protect it with Key Vault, a managed identity for retrieval, and rotation.",
+   "objective": "4.1.2"
+  },
+  {
+   "id": "mas-s-authflows-5",
+   "type": "multi",
+   "scenario": "You are comparing the on-behalf-of flow with a managed identity for an agent API.",
+   "question": "Which two statements are true? (Select two.)",
+   "options": [
+    {
+     "text": "On-behalf-of keeps the signed-in user as the caller of the downstream API",
+     "why": "Correct. The downstream token names the user."
+    },
+    {
+     "text": "A managed identity acts as the application and does not require a user",
+     "why": "Correct. It is an app-only identity."
+    },
+    {
+     "text": "A managed identity needs the user's password to get a token",
+     "why": "Managed identities never use user passwords."
+    },
+    {
+     "text": "On-behalf-of works when there is no incoming user token",
+     "why": "OBO exchanges an incoming user token, so it needs one."
+    }
+   ],
+   "answer": [
+    0,
+    1
+   ],
+   "explanation": "OBO is user-centric and needs an incoming user token, while a managed identity is app-centric and needs no user.",
+   "objective": "4.1.2"
+  },
+  {
+   "id": "mas-s-authflows-6",
+   "type": "single",
+   "scenario": "A security reviewer objects that the agent prompt says \"only return the signed-in user's data\", while the API calls the data store with a permission that can read every user's records.",
+   "question": "What is the correct design change?",
+   "options": [
+    {
+     "text": "Call the data store on behalf of the user so the store enforces that user's permissions",
+     "why": "Correct. Authorization is enforced by the system that holds the data."
+    },
+    {
+     "text": "Add stronger wording to the prompt",
+     "why": "A prompt can be bypassed and is not an access control."
+    },
+    {
+     "text": "Increase the model temperature",
+     "why": "Temperature does not affect authorization."
+    },
+    {
+     "text": "Rotate the application permission daily",
+     "why": "Rotation does not narrow what the permission can read."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Authorization should be enforced by the data system using the user's identity, not delegated to the model.",
+   "objective": "4.1.2"
+  }
+ ]
+}

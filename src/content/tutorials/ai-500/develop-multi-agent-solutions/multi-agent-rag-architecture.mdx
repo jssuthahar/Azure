@@ -1,0 +1,174 @@
+---
+title: "Multi-Agent RAG: Chunking, Embeddings and Retrieval Precision"
+seoTitle: "Multi-Agent RAG: Chunking and Precision | AI-500"
+description: "Design a shared RAG architecture for agent teams: chunk size and overlap, embedding quality, hybrid search, reranking and measuring retrieval precision. AI-500 2.2.3."
+answer: "In multi-agent **RAG**, several agents retrieve from shared indexes, so retrieval quality decides everyone's answers. Tune **chunking** (about 300 to 800 tokens with a small overlap), use one good **embedding model** for index and query, add **hybrid search plus a reranker**, filter by metadata and permissions, and measure **retrieval precision** on test questions."
+updated: 2026-12-09
+readingMinutes: 12
+keyTerms:
+  - term: "Chunking"
+    definition: "Splitting documents into pieces before embedding and indexing."
+  - term: "Overlap"
+    definition: "Tokens repeated between neighbouring chunks so a rule isn't cut in half."
+  - term: "Embedding"
+    definition: "A list of numbers that represents the meaning of a piece of text."
+  - term: "Hybrid search"
+    definition: "Keyword and vector search combined into one ranked result."
+  - term: "Reranker"
+    definition: "A second step that rescores top results by meaning, such as the Azure AI Search semantic ranker."
+  - term: "Retrieval precision"
+    definition: "The share of retrieved chunks, or test questions, where the right content was retrieved."
+interview:
+  - level: beginner
+    q: "Why do we split documents into chunks?"
+    a: "Models read a limited amount, and a vector can only describe one idea well. Small, focused chunks are easier to match to a question and cheaper to put into a prompt."
+    followUps: []
+  - level: intermediate
+    q: "What goes wrong with chunks that are too small or too large?"
+    a: "Too small and sentences are cut in half, so the matched text can't answer the question. Too large and each chunk mixes topics, so matches are noisy and the prompt gets expensive."
+    followUps: []
+  - level: experienced
+    q: "How do you improve retrieval precision without changing the model?"
+    a: "Hybrid search so ids and exact terms match, a semantic reranker to reorder candidates, metadata filters, better chunk boundaries and a good embedding model that matches the domain and language. Then I measure it on a test set of real questions."
+    followUps: []
+  - level: scenario
+    q: "Three agents share one index and one of them gets worse answers. Where do you look?"
+    a: "I'd check what that agent asks. If it sends short or vague queries, add query rewriting. Then check its filters, its top-k and whether it uses a different embedding model than the index."
+    followUps: []
+revision:
+  keyPoints:
+    - "Chunk size and overlap decide whether a rule stays whole."
+    - "Use the same embedding model for indexing and querying."
+    - "Hybrid search plus a reranker raises precision."
+    - "Filter by metadata and permissions at query time."
+    - "Measure precision at k on real test questions, and re-measure after changes."
+  mistakes:
+    - "Using different embedding models for the index and for queries."
+    - "Choosing chunk size by habit and never testing it."
+    - "Sending the top 20 chunks to every agent instead of reranking to a few."
+  examTips:
+    - "\"Right document, wrong passage\" points to **chunking or reranking**."
+    - "\"Exact part numbers aren't found\" points to **hybrid search**."
+    - "\"Fewer, better chunks in the prompt\" is **reranking**."
+  quick:
+    - q: "What is overlap for?"
+      a: "So a rule isn't split between two chunks."
+    - q: "Which embedding model must queries use?"
+      a: "The same one used to index."
+    - q: "What does hybrid search combine?"
+      a: "Keyword and vector search."
+    - q: "What does a reranker do?"
+      a: "Rescores top results so the best few go to the agents."
+    - q: "How do you know retrieval works?"
+      a: "Measure precision on test questions."
+references:
+  - title: "Chunk documents for vector search"
+    url: https://learn.microsoft.com/azure/search/vector-search-how-to-chunk-documents
+  - title: "Semantic ranking in Azure AI Search"
+    url: https://learn.microsoft.com/azure/search/semantic-search-overview
+  - title: "What is Foundry Agent Service?"
+    url: https://learn.microsoft.com/azure/ai-foundry/agents/overview
+related:
+  - knowledge-integration-for-agent-teams
+  - context-management-and-compaction
+  - multi-agent-memory-strategies
+---
+
+## Start with a question
+
+<Story question="Three agents read the same policy index. Why does one of them quote the wrong rule?">
+
+The index is shared, so a good index helps everyone and a bad one hurts everyone. Here the problem was a chunk of 40 tokens: it said "within 10" and nothing about days or damaged goods. The vector matched, the text was useless.
+
+RAG quality isn't a model setting. It's the work you do **before** the question: how you cut the documents, how you turn them into vectors, and how you pick the best few.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A library has a huge book about everything. If you tear it into single sentences, you can't tell what any sentence means. If you leave it as one giant lump, you have to read all of it to answer one question.
+
+A good librarian cuts the book into **page-sized** pieces with a little overlap, writes a tiny label for each, and when you ask a question grabs twenty likely pages and then **picks the best three**. That's chunking, embeddings and reranking.
+
+</Eli10>
+
+## The technical explanation
+
+### The pipeline
+
+```
+ingest:  documents → chunk (size, overlap) → embed → index (text + vector + metadata)
+query:   question → (rewrite) → hybrid search → rerank → top few chunks → agent prompt
+```
+
+### Chunking
+
+| Choice | Effect |
+| --- | --- |
+| **Too small** (tens of tokens) | Meaning cut off, fragments |
+| **Too large** (thousands) | Mixed topics, noisy matches, costly prompts |
+| **About 300 to 800 tokens** | A good starting range for prose |
+| **Overlap** (about 10%) | Rules that straddle a boundary stay whole |
+| **Structure-aware** | Split on headings, tables and sections before splitting by size |
+
+Treat these as starting points, then test. Policy PDFs, code and tables chunk differently. Azure AI Search can split text with a skill during indexing, or you can chunk in your own pipeline. Keep **metadata** with each chunk: source, page, date, tenant, access group.
+
+### Embedding quality
+
+- Use **one embedding model** for indexing and for queries, and record its name and dimension. Changing it means re-indexing.
+- Choose a model that fits your **language and domain**. Test with real questions, not only the benchmark.
+- Normalise text before embedding (remove boilerplate, headers and footers), because noise lowers match quality.
+
+### Retrieval precision
+
+1. **Hybrid search** combines keywords (exact ids, names) and vectors (meaning).
+2. A **semantic ranker** reranks the top results so the best chunk comes first.
+3. **Filters** on metadata and permissions keep results relevant and secure. Apply the user's access rights at query time, not after.
+4. **Top-k**: retrieve wide (such as 20), rerank, send a few. Fewer, better chunks save tokens and reduce confusion.
+5. **Query rewriting** turns short or vague agent queries into good search queries.
+
+Measure it. Build 20 to 50 test questions with the known right source, then track **precision at k** (is the right chunk in the top k?) and answer groundedness. Re-run after any change to chunking, the embedding model or filters.
+
+### Multi-agent choices
+
+| Design | Good for | Watch out |
+| --- | --- | --- |
+| **One shared index** | Common knowledge such as policies | Filters must separate tenants and roles |
+| **Index per domain or agent** | Different content and rules | More to maintain |
+| **A retrieval agent** other agents call | One place to tune retrieval | Adds a hop |
+| **Agentic retrieval** | Complex questions broken into sub-queries | More calls and latency |
+
+Whichever you choose, give each agent a clear source list, and trace which chunks each agent received. When one agent gives worse answers, compare its queries and filters with the others'.
+
+<TryIt labs="mas-build-rag-knowledge" text="Chunk at 40, 3000 and 500 tokens, then add a reranker and watch precision change." />
+
+<Callout type="exam">
+Diagnose by symptom. "Fragments that lack the answer" means **chunks too small**. "Right page, lots of irrelevant text" means **chunks too large**. "Exact identifiers not found" calls for **hybrid search**. "Best chunk isn't first" calls for a **semantic ranker**. Query and index must share an **embedding model**.
+</Callout>
+
+<DeepDive title="Why 500 tokens isn't a law">
+
+A short FAQ may chunk best by question and answer pair, a contract by clause, and a table by row group. Measure precision with two or three strategies on the same test questions and keep the one that wins. The number you choose matters less than the fact that you tested it.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Adventure Works Outdoors (fictional)"
+  industry="Retail"
+  problem="Three agents (returns, warranty and sales) shared a policy index, and returns answers were right only about 6 times in 10 because chunks were cut at 50 tokens."
+  service="Chunks rebuilt at 500 tokens with 50 overlap and section metadata, one embedding model for index and queries, hybrid search with the semantic ranker, and a 40-question precision test run on every index change."
+  why="Every agent receives three strong chunks instead of ten weak ones, and each change is measured before release."
+  outcome="Retrieval precision at 3 rose from 60% to above 90%, and prompt tokens per question fell by about a third."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Several agents depend on the same knowledge.", "Documents are long, structured or often updated.", "You can build a test set of real questions."]}
+  avoid={["The data is small enough to put in the prompt.", "The facts are live. Use a tool.", "Nobody will measure retrieval quality after launch."]}
+  alternatives={["<strong>Long-context prompts</strong> for a few short documents.", "<strong>Tools or APIs</strong> for live data.", "<strong>Knowledge graph or SQL</strong> for structured facts."]}
+/>

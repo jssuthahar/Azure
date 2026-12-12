@@ -1,0 +1,181 @@
+---
+title: 'Integration and Zero Trust Components for Multi-Agent Systems'
+seoTitle: 'Integration and Zero Trust for Agent Systems | AI-500'
+description: 'Specify the gateway, messaging and routing components that connect agents, and the Zero Trust controls: per-agent identity, no lateral movement and control mapping.'
+answer: >-
+  Specify **integration components** that carry **agent-to-agent**, **agent-to-tool** and **agent-to-knowledge** traffic: a gateway such as **API Management**, messaging such as **Service Bus**, and routing to the right knowledge source. For **Zero Trust**, give **every agent its own identity** and roles, keep secrets in **Key Vault**, prevent **lateral movement**, and **map each control** to the compliance requirement it supports.
+updated: 2026-12-09
+readingMinutes: 12
+keyTerms:
+  - term: Zero Trust
+    definition: >-
+      A security approach that verifies every request explicitly, grants least privilege and assumes a breach.
+  - term: Per-agent identity
+    definition: >-
+      A separate identity, such as a managed identity, for each agent, holding only the roles that agent needs.
+  - term: Lateral movement
+    definition: >-
+      An attacker using one compromised component to reach others.
+  - term: Blast radius
+    definition: >-
+      Everything an attacker could reach from one compromised identity.
+  - term: Compliance control mapping
+    definition: >-
+      A table that links each technical control to the policy or regulation requirement it supports.
+interview:
+  - level: beginner
+    q: 'Why does each agent need its own identity?'
+    a: >-
+      So each one holds only its own permissions. If an agent is compromised, the attacker gets that agent's access and nothing more.
+    followUps: []
+  - level: intermediate
+    q: 'What does a gateway add in front of agent tools?'
+    a: >-
+      One place to authenticate callers, apply rate limits and policies, and log every call. Without it, each tool has to do all of that on its own.
+    followUps: []
+  - level: experienced
+    q: 'How do you prevent lateral movement between agents?'
+    a: >-
+      Separate identities, least-privilege roles, network rules between tiers, and no shared secrets. Then I test it by simulating a compromised agent and checking what it can reach.
+    followUps: []
+  - level: scenario
+    q: 'An auditor asks how the design meets "least privilege" and "audit trail". What do you show?'
+    a: >-
+      A control mapping: per-agent identities and role assignments for least privilege, and gateway and trace logs for the audit trail, each with where the evidence lives.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Integration components cover agent-to-agent, agent-to-tool and agent-to-knowledge traffic.'
+    - 'A gateway gives one place to authenticate, limit and log.'
+    - 'One identity per agent, with least-privilege roles.'
+    - 'Secrets live in Key Vault, read at run time.'
+    - 'Map each control to the compliance need it supports.'
+  mistakes:
+    - 'One shared identity or key for every agent.'
+    - 'Secrets in code, prompts or app settings.'
+    - 'No test of what a compromised agent can reach.'
+  examTips:
+    - '"Compromised agent reaches other systems" points to **lateral movement**, fixed by **per-agent identity** and least privilege.'
+    - '"Central authentication, rate limiting and logging for tools" points to a **gateway**.'
+    - '"Show how controls meet requirements" is **compliance control mapping**.'
+  quick:
+    - q: 'What stops lateral movement between agents?'
+      a: 'Separate identities with least-privilege roles.'
+    - q: 'Where do secrets belong?'
+      a: 'In Key Vault.'
+    - q: 'What gives one control point for tool traffic?'
+      a: 'A gateway such as API Management.'
+    - q: 'What is blast radius?'
+      a: 'What an attacker can reach from one compromised identity.'
+    - q: 'What does a control mapping show?'
+      a: 'Which control supports which compliance requirement.'
+references:
+  - title: 'Agent identity in Microsoft Entra'
+    url: https://learn.microsoft.com/entra/agent-id/identity-platform/what-is-agent-id
+  - title: 'Managed identities for Azure resources'
+    url: https://learn.microsoft.com/entra/identity/managed-identities-azure-resources/overview
+  - title: 'Zero Trust overview'
+    url: https://learn.microsoft.com/security/zero-trust/zero-trust-overview
+related:
+  - tool-permissions-and-agent-protocols
+  - state-persistence-and-compute-components
+  - observability-and-monitoring-components
+---
+
+## Start with a question
+
+<Story question="Why do offices give each employee their own badge?">
+
+If everyone used one shared badge, you couldn't tell who walked in, and if it was stolen the thief could open every door. Separate badges mean each person opens only their own doors, and the logs show who went where.
+
+That's **Zero Trust** for agents: **verify every call, give each agent only its own access, and assume one of them will eventually be compromised**.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine a school where every kid has a key card.
+
+The art kid's card opens the art room. The library kid's card opens the library. If someone steals the art card, they still can't walk into the library.
+
+If the school gave everyone **one** card instead, stealing it would open every door. That's what happens when all agents share one identity.
+
+</Eli10>
+
+## The technical explanation
+
+### Integration components
+
+| Traffic | Component | What it adds |
+| --- | --- | --- |
+| **Agent to tool** | A gateway such as **Azure API Management** in front of MCP servers and APIs | Authentication, rate limits, policies, logging in one place |
+| **Agent to agent** | Framework messages in one app, **A2A** across teams, **Azure Service Bus** for work that can wait | Agreed contracts, retries, decoupling |
+| **Agent to knowledge** | A router that sends each question to Azure AI Search, a database or an MCP source | The right source per question, with access checks |
+| **Secrets** | **Azure Key Vault** | Secrets read at run time with the agent's own identity |
+
+### Zero Trust controls for agents
+
+1. **Per-agent identity scoping.** One managed identity (or Microsoft Entra agent identity, parts of which are in preview) per agent, with only the roles that agent's job needs.
+2. **Prevent lateral movement.** Deny by default. Separate roles and network paths per tier. No shared keys. Test it: simulate a compromised agent and list what it can reach.
+3. **Assume breach.** Log every call at the gateway and in traces, so you can see what a stolen identity did.
+4. **Short-lived credentials.** Tokens from Entra ID expire. Keys don't unless you rotate them.
+5. **Compliance control mapping.** A table that links each control to the requirement it supports.
+
+| Control | Zero Trust principle | Compliance need it supports (example) |
+| --- | --- | --- |
+| Identity per agent | Verify explicitly, least privilege | Access reviews, separation of duties |
+| Gateway logging | Assume breach | Audit trail of tool calls |
+| Key Vault for secrets | Least privilege | Secret rotation policy |
+| Deny-by-default roles | Least privilege | Least-privilege policy |
+
+```bash
+# one identity per agent, then one narrow role each
+az identity create -g rg-mas-arch -n id-agent-intake
+az identity create -g rg-mas-arch -n id-agent-payout
+# intake gets read on claims data only; payout gets the payment role and nothing else
+```
+
+<TryIt labs="mas-arch-zero-trust" text="Create an identity per agent, then compromise the intake agent with a shared identity and with its own." />
+
+<Callout type="exam">
+"A compromised agent accessed systems it shouldn't" is **lateral movement**: the fix is **a separate identity per agent with least privilege**, not a bigger firewall. "One place to authenticate and log tool traffic" is a **gateway**. "Remove credentials from code" is a **managed identity plus Key Vault**. "Show how the design meets a requirement" is a **control mapping**.
+</Callout>
+
+<DeepDive title="Test the blast radius, don't assume it">
+
+Write down, for each agent, what its identity can reach, then check it. A short script that signs in as the intake agent and tries to call payments should fail. Run it after every role change. The first time most teams do this they find a leftover "Contributor" on a resource group that gives every agent far more than it needs.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Adatum Bank (fictional)"
+  industry="Banking"
+  problem="Four agents shared one service principal with a client secret. A penetration test took over the FAQ agent and then reached the payments API."
+  service="One user-assigned managed identity per agent with its own roles, API Management in front of the tools, Key Vault for the remaining secrets and a control mapping for the auditors."
+  why="A stolen FAQ agent now holds only read access to FAQs, every call is logged at the gateway and the mapping shows each control's evidence."
+  outcome="The repeat penetration test could not move from the FAQ agent to payments, and the audit asked for no extra evidence."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Agents touch sensitive data, money or customer records.',
+    'More than one agent or team shares the same tools.',
+    'You must show auditors how access is controlled.',
+  ]}
+  avoid={[
+    'Adding a gateway for one internal tool with one caller.',
+    'Using a managed identity where the caller isn\'t in Azure. Use workload identity federation there.',
+    'Treating identity as the only control and skipping approvals and logging.',
+  ]}
+  alternatives={[
+    '<strong>Workload identity federation</strong> for callers outside Azure.',
+    '<strong>Private endpoints and network rules</strong> alongside identity.',
+    '<strong>Approvals and guardrails</strong> for risky actions inside a permitted scope.',
+  ]}
+/>
