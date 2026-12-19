@@ -8,6 +8,7 @@
 import { TOURS } from '../../data/portal-tours';
 import { inlineMd } from '../../lib/learn';
 import CurrencySelect from '../CurrencySelect.astro';
+import QuickBar from '../QuickBar.astro';
 import EmbedButton from '../EmbedButton.astro';
 import '../../styles/portal.css';
 interface Props { id: string; intro?: string; title?: string; embed?: boolean }
@@ -19,7 +20,7 @@ const plain = (s: string) => s.replace(/\*\*|\*|`/g, '');
 const dev = tour.steps.some((s) => s.chrome === 'vscode' || s.chrome === 'github');
 const noun = dev ? 'VS Code & GitHub' : 'Azure portal';
 ---
-<figure class="pt-root not-prose" data-tour={JSON.stringify(tour.steps)}>
+<figure class="pt-root not-prose" data-fs data-tour={JSON.stringify(tour.steps)}>
   <div class="pt-head">
     <span class="pt-head-ico" aria-hidden="true">{dev ? "💻" : "🖥️"}</span>
     <span class="min-w-0 flex-1">
@@ -28,6 +29,7 @@ const noun = dev ? 'VS Code & GitHub' : 'Azure portal';
     </span>
     <span class="flex shrink-0 items-center gap-1.5">{!dev && <CurrencySelect compact />}{!embed && <EmbedButton path={`/embed/portal/${id}/`} title={tour.title} height={860} />}</span>
   </div>
+  <QuickBar label="Walkthrough quick actions" actions={[{ id: 'play', icon: '▶', label: 'Auto play' }, { id: 'restart', icon: '↺', label: 'Restart' }]} />
   <div class={`pt-frame${dev ? ' pt-dev' : ''}`} aria-label={dev ? 'Simulated VS Code and GitHub' : 'Simulated Azure portal'} role="group"><div class="pt-boot">{dev ? 'Loading…' : 'Loading the portal…'}</div></div>
   <div class="pt-cap">
     <div class="pt-progress"><span></span></div>
@@ -50,6 +52,7 @@ const noun = dev ? 'VS Code & GitHub' : 'Azure portal';
 <script>
   import { renderStep, type Step } from '../../lib/portal-tour';
   import { localizeText } from '../../lib/currency';
+  import { autoPlay } from '../../lib/quickbar';
 
   const md = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/`(.+?)`/g, '<code>$1</code>').replace(/\*(.+?)\*/g, '<em>$1</em>');
   const plain = (s: string) => s.replace(/\*\*|\*|`/g, '');
@@ -106,6 +109,8 @@ const noun = dev ? 'VS Code & GitHub' : 'Azure portal';
     });
     back.addEventListener('click', () => show(i - 1));
     next.addEventListener('click', () => show(i === steps.length - 1 ? 0 : i + 1));
+    root.addEventListener('quick', (e) => { if ((e as CustomEvent<string>).detail === 'restart') show(0); });
+    autoPlay(root, { last: () => i === steps.length - 1, next: () => show(i + 1), words: () => steps[i].say.split(/\s+/).length });
     window.addEventListener('currency-change', () => show(i));
     show(0);
   }

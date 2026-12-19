@@ -9,13 +9,14 @@
 import { SIMS3D, type Mode3D } from '../../data/sims3d';
 import { inlineMd } from '../../lib/learn';
 import CurrencySelect from '../CurrencySelect.astro';
+import QuickBar from '../QuickBar.astro';
 import EmbedButton from '../EmbedButton.astro';
 interface Props { mode: Mode3D; intro?: string; start?: number; title?: string; embed?: boolean }
 const { mode, intro, start = 0, title, embed = false } = Astro.props;
 const sim = SIMS3D[mode];
 const steps = sim.steps.map((s) => ({ ...s, html: inlineMd(s.text), say: s.text.replace(/\*\*/g, '') }));
 ---
-<figure class="d3 not-prose" data-mode={mode} data-start={start} data-steps={JSON.stringify(steps)}>
+<figure class="d3 not-prose" data-fs data-mode={mode} data-start={start} data-steps={JSON.stringify(steps)}>
   <div class="d3-head">
     <span class="d3-badge">3D</span>
     <span class="min-w-0 flex-1">
@@ -23,6 +24,8 @@ const steps = sim.steps.map((s) => ({ ...s, html: inlineMd(s.text), say: s.text.
       {intro && <span class="block text-sm text-muted" set:html={inlineMd(intro)} />}
     </span>
   </div>
+
+  <QuickBar label="3D quick actions" actions={[{ id: 'play', icon: '▶', label: 'Auto play' }, { id: 'restart', icon: '↺', label: 'Restart' }]} />
 
   <div class="d3-view" aria-label={`Interactive 3D scene: ${title ?? sim.title}`} role="region">
     <div class="d3-labels" aria-hidden="true"></div>
@@ -127,6 +130,7 @@ const steps = sim.steps.map((s) => ({ ...s, html: inlineMd(s.text), say: s.text.
   type Step = { title: string; html: string; say: string; actions?: { id: string; label: string; kind?: string }[] };
   import type { Mode3D } from '../../data/sims3d';
   import { money } from '../../lib/currency';
+  import { autoPlay } from '../../lib/quickbar';
 
   function init(fig: HTMLElement) {
     const steps: Step[] = JSON.parse(fig.dataset.steps!);
@@ -177,6 +181,13 @@ const steps = sim.steps.map((s) => ({ ...s, html: inlineMd(s.text), say: s.text.
       ctl?.input?.('users', Number(slider.value));
     });
     render();
+
+    fig.addEventListener('quick', (e) => {
+      const name = (e as CustomEvent<string>).detail;
+      if (name === 'restart') goTo(0);
+      if (name === 'play' || name === 'full') start(); // phones load the 3D engine on the first tap
+    });
+    autoPlay(fig, { last: () => cur === steps.length - 1, next: () => goTo(cur + 1), words: () => `${steps[cur].title} ${steps[cur].say}`.split(/\s+/).length });
 
     const load = async () => {
       const lib = await import('../../lib/dc3d');

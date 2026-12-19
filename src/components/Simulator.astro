@@ -8,6 +8,7 @@
 import type { Lab } from '../lib/sim/labs';
 import { inlineMd } from '../lib/learn';
 import { examFromPath } from '../data/exams';
+import QuickBar from './QuickBar.astro';
 import ShareButtons from './ShareButtons.astro';
 import { SITE } from '../config';
 import '../styles/portal.css';
@@ -18,7 +19,11 @@ const labUrl = `${SITE.url}${labsHub}${lab.id}/`;
 const term = lab.start === 'terminal';
 const shellName = term ? 'terminal' : 'Cloud Shell';
 ---
-<div class="sim-root grid gap-5 lg:grid-cols-[22rem_minmax(0,1fr)]" data-lab={lab.id} data-start={lab.start}>
+<div data-fs class="sim-root grid gap-5 lg:grid-cols-[22rem_minmax(0,1fr)]" data-lab={lab.id} data-start={lab.start}>
+  <QuickBar class="sim-qb lg:col-span-2" label="Lab quick actions" actions={[
+      ...(lab.tasks.length ? [{ id: 'how', icon: '💡', label: 'Show me how' }, { id: 'try', icon: '▶', label: 'Try this step' }] : []),
+      { id: 'reset', icon: '↺', label: 'Reset' },
+    ]} />
   <!-- Tasks -->
   <aside class="space-y-4">
     {lab.tasks.length > 0 ? (
@@ -90,8 +95,6 @@ const shellName = term ? 'terminal' : 'Cloud Shell';
         <button type="button" role="tab" data-tab="shell" class="rounded-full px-4 py-1.5">{term ? '💻 VS Code' : '⌨️ Cloud Shell'}</button>
       </div>
       <span class={`sim-cost chip ml-auto${term ? ' hidden' : ''}`}>💰 0/mo</span>
-      <button type="button" class="sim-full rounded-full border border-default px-3 py-1.5 text-sm hover:bg-[var(--pastel-grey)]" title="Full screen">⛶ Full screen</button>
-      <button type="button" class="sim-reset rounded-full border border-default px-3 py-1.5 text-sm hover:bg-[var(--pastel-grey)]">↺ Reset</button>
     </div>
 
     <div class="sim-portal relative mt-3 overflow-hidden rounded-xl border border-default" data-panel="portal"></div>
@@ -160,9 +163,10 @@ const shellName = term ? 'terminal' : 'Cloud Shell';
   .in-lesson .sim-disclaimer, .in-lesson .lab-embed-intro { display: none; }
   .in-lesson .sim-root { gap: .75rem; }
   .in-lesson .sim-portal { height: clamp(560px, 74vh, 760px); }
-  .sim-root:fullscreen { background: var(--bg); padding: 12px; overflow: auto; grid-template-columns: 20rem minmax(0, 1fr); }
-  .sim-root:fullscreen .sim-portal { height: calc(100vh - 80px); }
-  .sim-root:fullscreen .sim-shell:not(.sim-vsc) .sim-out { height: calc(100vh - 160px); }
+  .sim-root.is-full { background: var(--bg); padding: 12px; overflow: auto; align-content: start; }
+  @media (min-width: 1024px) { .sim-root.is-full { grid-template-columns: 20rem minmax(0, 1fr); } }
+  .sim-root.is-full .sim-portal { height: calc(100vh - 124px); }
+  .sim-root.is-full .sim-shell:not(.sim-vsc) .sim-out { height: calc(100vh - 204px); }
   /* GitHub labs: VS Code window (look shared with the lesson's first tab, styles/portal.css) */
   .sim-vsc.pt-frame { height: clamp(560px, 76vh, 780px); background: #1f1f1f; }
   .sim-vsc.hidden { display: none; }
@@ -171,7 +175,7 @@ const shellName = term ? 'terminal' : 'Cloud Shell';
   .sim-vsc .vc, .sim-vsc .vc-ed, .sim-vsc .vc-term { min-height: 0; }
   .sim-vsc .vc-term { overflow: hidden; }
   .in-lesson .sim-vsc.pt-frame { height: clamp(540px, 74vh, 760px); }
-  .sim-root:fullscreen .sim-vsc.pt-frame { height: calc(100vh - 80px); }
+  .sim-root.is-full .sim-vsc.pt-frame { height: calc(100vh - 124px); }
   .sim-vsc .pt-body { flex: 1; min-height: 0; }
   .sim-vsc .vc-code { flex: 1 1 40%; }
   .sim-vsc .vc-term { flex: 1 1 60%; height: auto; }
@@ -352,6 +356,9 @@ const shellName = term ? 'terminal' : 'Cloud Shell';
       });
       const next = lab.tasks.findIndex((_, i) => !doneSet.has(i));
       tasks.forEach((t, i) => t.toggleAttribute('data-current', i === next));
+      const quick = (id: string, on: boolean) => { const q = root.querySelector<HTMLElement>(`[data-quick="${id}"]`); if (q) q.hidden = !on; };
+      quick('how', next >= 0);
+      quick('try', next >= 0 && !!tasks[next].querySelector('.sim-try'));
       const n = doneSet.size;
       const doneEl = root.querySelector('.sim-done');
       if (doneEl) doneEl.textContent = String(n);
@@ -471,10 +478,22 @@ const shellName = term ? 'terminal' : 'Cloud Shell';
         input.setSelectionRange(input.value.length, input.value.length);
       }),
     );
-    root.querySelector('.sim-reset')!.addEventListener('click', () => {
+    const reset = () => {
       if (!confirm('Reset the practice world? Everything you created will be removed.')) return;
       try { localStorage.removeItem(KEY); } catch {}
       boot(false);
+    };
+    root.addEventListener('quick', (e) => {
+      const name = (e as CustomEvent<string>).detail;
+      const task = root.querySelector<HTMLElement>('.sim-task[data-current]');
+      if (name === 'reset') reset();
+      if (name === 'how' && task) {
+        const help = task.querySelector('details');
+        if (help) help.open = true;
+        task.scrollIntoView({ block: 'nearest' });
+        help?.querySelector('summary')?.focus({ preventScroll: true });
+      }
+      if (name === 'try') task?.querySelector<HTMLButtonElement>('.sim-try')?.click();
     });
     const allBtn = root.querySelector<HTMLButtonElement>('.sim-alltasks');
     allBtn?.addEventListener('click', () => {
@@ -482,13 +501,6 @@ const shellName = term ? 'terminal' : 'Cloud Shell';
       allBtn.setAttribute('aria-expanded', String(on));
       allBtn.textContent = on ? 'Show current task ▴' : 'Show all tasks ▾';
     });
-    const fullBtn = root.querySelector<HTMLButtonElement>('.sim-full')!;
-    fullBtn.addEventListener('click', () => {
-      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-      else root.requestFullscreen?.().catch(() => {});
-    });
-    document.addEventListener('fullscreenchange', () => { fullBtn.textContent = document.fullscreenElement === root ? '✕ Exit full screen' : '⛶ Full screen'; });
-
     boot();
     show(root.dataset.start === 'portal' ? 'portal' : 'shell');
   });
