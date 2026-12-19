@@ -5,7 +5,7 @@ export const SITE = {
   name: 'MSDEVBUILD Azure',
   title: 'MSDEVBUILD Azure — Azure Certification Tutorials',
   description:
-    'Free, beginner-friendly Azure certification tutorials, quizzes, mock exams and interview preparation. Start with AZ-900 Azure Fundamentals.',
+    'Free courses for Microsoft Azure, AI and GitHub certifications: lessons, simulator labs, quizzes, mock exams and interview preparation.',
   lang: 'en',
   blog: BRAND.blog,
   main: BRAND.main,

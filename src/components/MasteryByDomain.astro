@@ -1,6 +1,6 @@
 ---
 /**
- * My Progress: mastery by exam domain, for every live exam. Each domain shows
+ * My Progress: mastery by exam domain, for the exam picked at the top of the page (src/lib/progress-exam.ts). Each domain shows
  * a mastery ring (the same readiness blend as Smart practice: question
  * strength, plus the latest mock exams when there are some), lessons done and
  * questions answered. The weakest domain gets a one-tap practice link
@@ -26,36 +26,25 @@ const payload = JSON.stringify(exams).replace(/</g, '\\u003c');
       <h2 id="mx-h" class="text-xl font-bold">Mastery by domain</h2>
       <p class="mt-1 text-sm text-muted">How ready you are in each part of the exam, from your quiz and practice answers and your latest mock exams.</p>
     </div>
-    <div class="mx-tabs" role="tablist" aria-label="Choose an exam">
-      {exams.map((e, i) => <button type="button" role="tab" class="mx-tab" data-mx-exam={e.slug} aria-selected={i === 0 ? 'true' : 'false'}>{e.code}</button>)}
-    </div>
   </div>
-  <div class="mx-body" data-mx-body role="tabpanel" aria-live="polite"></div>
+  <div class="mx-body" data-mx-body aria-live="polite"></div>
   <script type="application/json" data-mx-data set:html={payload} />
 </section>
 
 <script>
   import { load } from '../lib/progress';
   import { readiness } from '../lib/review';
+  import { currentExam, EXAM_EVENT } from '../lib/progress-exam';
   type Mod = { domain: number; title: string; weight: string; weightMid: number; url: string; keys: string[] };
   type Ex = { slug: string; code: string; modules: Mod[]; bank: { id: string; domain: number }[] };
   const root = document.querySelector<HTMLElement>('[data-mx]');
   if (root) {
     const exams = JSON.parse(root.querySelector('[data-mx-data]')!.textContent!) as Ex[];
     const body = root.querySelector<HTMLElement>('[data-mx-body]')!;
-    const tabs = [...root.querySelectorAll<HTMLButtonElement>('[data-mx-exam]')];
     const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
     const tone = (p: number) => (p >= 70 ? 'ok' : p >= 50 ? 'warn' : 'bad');
-    let current = exams[0]?.slug;
-    try {
-      const last = JSON.parse(localStorage.getItem('msdb-last-lesson') || 'null');
-      const slug = typeof last?.url === 'string' ? last.url.split('/')[1] : '';
-      if (exams.some((e) => e.slug === slug)) current = slug;
-    } catch {}
-
     const paint = () => {
-      const ex = exams.find((e) => e.slug === current)!;
-      tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.mxExam === current)));
+      const ex = exams.find((e) => e.slug === currentExam(exams.map((x) => x.slug)))!;
       const s = load();
       const mocks = s.mocks.filter((m) => (m.exam ?? 'az-900') === ex.slug);
       const weights = Object.fromEntries(ex.modules.map((m) => [m.domain, m.weightMid]));
@@ -87,7 +76,7 @@ const payload = JSON.stringify(exams).replace(/</g, '\\u003c');
         </ol>
         ${started ? '' : `<p class="mt-3 text-sm text-muted">Nothing here yet for ${esc(ex.code)}. Finish a lesson quiz or a few Smart practice questions and your mastery fills in.</p>`}`;
     };
-    tabs.forEach((t) => t.addEventListener('click', () => { current = t.dataset.mxExam!; paint(); }));
+    window.addEventListener(EXAM_EVENT, paint);
     paint();
     window.addEventListener('progress-change', paint);
     window.addEventListener('review-change', paint);
@@ -97,9 +86,6 @@ const payload = JSON.stringify(exams).replace(/</g, '\\u003c');
 <style is:global>
   .mx-sec { padding: 1.1rem 1.2rem; border-radius: 1rem; border: 1px solid var(--card-line); background: var(--card); box-shadow: var(--glass-shadow); }
   .mx-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: .8rem; }
-  .mx-tabs { display: flex; flex-wrap: wrap; gap: .35rem; }
-  .mx-tab { min-height: 36px; padding: 0 .85rem; border-radius: 999px; border: 1px solid var(--border); background: var(--card); font-size: .85rem; font-weight: 700; }
-  .mx-tab[aria-selected='true'] { background: var(--text); color: var(--bg); border-color: var(--text); }
   .mx-overall { margin-top: 1rem; display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: .9rem 1rem; border-radius: 14px; background: var(--band-subtle); }
   .mx-overall > div { flex: 1 1 200px; }
   .mx-go { min-height: 42px; }

@@ -394,6 +394,16 @@ export const PRIMARY_EXAM = 'az-900';
 /** Exams that are both registered here and 'active' in certifications.ts. */
 export const liveExams = (): Exam[] => CERTIFICATIONS.filter((c) => c.status === 'active' && EXAMS[c.slug]).map((c) => EXAMS[c.slug]);
 
+/** Live exam codes for a title or description: as many as fit in `max` characters once placed by `build`, then "and more". */
+export function liveCodes(build: (codes: string) => string, max = 160): string {
+  const codes = liveExams().map((e) => e.code);
+  for (let n = codes.length; n > 1; n--) {
+    const text = build(n === codes.length ? `${codes.slice(0, -1).join(', ')} and ${codes.at(-1)}` : `${codes.slice(0, n).join(', ')} and more`);
+    if (text.length <= max) return text;
+  }
+  return build(codes[0]);
+}
+
 export function getExam(slug: string | undefined = PRIMARY_EXAM): Exam {
   const e = EXAMS[slug ?? PRIMARY_EXAM];
   if (!e) throw new Error(`Unknown exam "${slug}". Registered: ${Object.keys(EXAMS).join(', ')}`);

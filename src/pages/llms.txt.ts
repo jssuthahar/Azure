@@ -20,9 +20,9 @@ export const GET: APIRoute = async () => {
     '',
     `${SITE.brandLine}. Publisher: ${SITE.org} (${SITE.orgFull}), ${SITE.main}. Author: ${SITE.author}, ${SITE.authorTitle} (${SITE.profile}).`,
     '',
-    `> Free ${liveExams().map((e) => `${e.code} (Microsoft ${e.name})`).join(' and ')} learning site where you can feel Azure without an Azure account: every lesson has a 30-second answer, a 3D simulation, a simulated Azure portal walkthrough and a practice lab, followed by an explanation, exam tip and quiz. By ${SITE.author} (${SITE.org}).`,
+    `> Free ${liveExams().map((e) => `${e.code} (${e.name})`).join(', ')} learning site where you can feel Azure without an Azure account: every lesson has a 30-second answer, a 3D simulation, a simulated Azure portal walkthrough and a practice lab, followed by an explanation, exam tip and quiz. By ${SITE.author} (${SITE.org}).`,
     '',
-    `- Content follows Microsoft's official ${exam.code} skills outline (skills measured as of ${exam.skillsMeasuredAsOf}): ${exam.studyGuideUrl}`,
+    ...liveExams().map((e) => `- ${e.code} content follows Microsoft's official skills outline (skills measured as of ${e.skillsMeasuredAsOf}): ${e.studyGuideUrl}`),
     '- All practice and mock exam questions are original. None are real Microsoft exam questions.',
     '- Simulations are for education only and are not affiliated with Microsoft.',
     `- Full text of answers for citation: ${u('/llms-full.txt')}`,
@@ -32,7 +32,7 @@ export const GET: APIRoute = async () => {
   for (const m of exam.modules) {
     const pub = nav.filter((t) => t.module.slug === m.slug && t.published);
     if (!pub.length) continue;
-    lines.push(`## AZ-900 Domain ${m.domain}: ${m.title} (${m.weight})`, '');
+    lines.push(`## ${exam.code} Domain ${m.domain}: ${m.title} (${m.weight})`, '');
     for (const t of pub) {
       const e = entries.find((x) => x.id === t.key)!;
       lines.push(`- [${e.data.title}](${u(t.url)}): ${plain(e.data.answer)}`);
@@ -58,14 +58,14 @@ export const GET: APIRoute = async () => {
     `- [GitHub and Copilot certification roadmap](${u('/github-certifications/')}): role-based GitHub paths for Copilot, Actions, Advanced Security and Enterprise administration, plus GH-600 coding agents.`,
     `- [${exam.code} learning dashboard](${u(`/${exam.slug}/learn/`)}): every lesson in exam order with the learner's progress, plus links to labs, simulations and mock exams.`,
     `- [${exam.code} 3D explorer](${u(`/${exam.slug}/3d-explorer/`)}): all 3D scenes (datacenter, availability zones, regions, storage redundancy, scaling, networking, governance, identity) with written steps.`,
-    `- [AZ-900 mock exam](${u(`/${exam.slug}/mock-exam/`)}): timed practice exam in the style of the real Microsoft exam (multiple choice, drag and drop, build list, drop-down, Yes/No), scored 1–1000 with 700 to pass.`,
-    `- [AZ-900 Ready certificate](${u('/certificate/')}): free shareable practice certificate for passing the full mock exam (self-assessed, not a Microsoft certification).`,
+    `- [${exam.code} mock exam](${u(`/${exam.slug}/mock-exam/`)}): timed practice exam in the style of the real Microsoft exam (multiple choice, drag and drop, build list, drop-down, Yes/No), scored 1–1000 with 700 to pass.`,
+    `- [Practice certificates](${u('/certificate/')}): free shareable certificate for passing the full mock exam of any live exam (${liveExams().map((e) => e.code).join(', ')}) (self-assessed, not a Microsoft certification).`,
     `- [Practice labs](${u(`/${exam.slug}/labs/`)}): simulated Azure portal and Cloud Shell with guided tasks.`,
     `- [Smart practice](${u(`/${exam.slug}/practice/`)}): exam readiness score by domain, spaced repetition of missed questions and weak-topic drills.`,
     `- [Study plan](${u(`/${exam.slug}/study-plan/`)}): day-by-day schedule from today to your exam date, with calendar reminders.`,
     `- [Cheat sheet](${u(`/${exam.slug}/cheat-sheet/`)}): printable one-page revision per domain and a last-30-minutes sheet.`,
     `- [Exam day guide](${u(`/${exam.slug}/exam-day/`)}): booking, free voucher routes, online proctoring checklist, scoring and the retake policy.`,
-    `- [Azure glossary](${u(`/${exam.slug}/glossary/`)}): AZ-900 terms in one line each.`,
+    `- [Azure glossary](${u(`/${exam.slug}/glossary/`)}): ${exam.code} terms in one line each.`,
     `- [Interview questions](${u(`/${exam.slug}/interview/`)}), [revision flashcards](${u(`/${exam.slug}/revision/`)}), [embeddable simulations](${u('/embed/')}).`,
     '');
   for (const ex of liveExams().filter((e) => e.slug !== exam.slug)) {

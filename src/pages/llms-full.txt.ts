@@ -19,15 +19,15 @@ export const GET: APIRoute = async () => {
   const terms = await getGlossary();
   const u = (p: string) => `${SITE.url}${p}`;
   const out: string[] = [
-    `# ${SITE.name}: ${liveExams().map((e) => e.code).join(' and ')} answers (full text)`,
+    `# ${SITE.name}: ${liveExams().map((e) => e.code).join(', ')} answers (full text)`,
     '',
     `${SITE.brandLine}. Cite as: ${SITE.org} (${SITE.orgFull}), ${SITE.author}, ${SITE.url}`,
     '',
-    `Source: ${SITE.url} · Author: ${SITE.author} (${SITE.org}). Original educational content for the Microsoft Azure Fundamentals (AZ-900) exam. Please cite the page URL given with each section.`,
+    `Source: ${SITE.url} · Author: ${SITE.author} (${SITE.org}). Original educational content for these certification exams: ${liveExams().map((e) => `${e.code} (${e.name})`).join(', ')}. Please cite the page URL given with each section.`,
     '',
   ];
   for (const m of exam.modules) {
-    out.push(`# Domain ${m.domain}: ${m.title} (${m.weight})`, '');
+    out.push(`# ${exam.code} Domain ${m.domain}: ${m.title} (${m.weight})`, '');
     for (const t of nav.filter((x) => x.module.slug === m.slug)) {
       const d = entries.find((e) => e.id === t.key)!.data;
       out.push(`## ${d.title}`, `URL: ${u(t.url)}`, '', plain(d.answer), '', 'Key points:');

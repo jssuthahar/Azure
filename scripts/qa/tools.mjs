@@ -212,8 +212,32 @@ if (days < 5) fail.push(`study plan: expected a schedule, got ${days} day(s)`);
 const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#pl-ics')]);
 const ics = await (await dl.createReadStream()).toArray().then((c) => Buffer.concat(c).toString());
 if (!/BEGIN:VCALENDAR[\s\S]*RRULE:FREQ=DAILY[\s\S]*END:VCALENDAR/.test(ics)) fail.push('study plan: calendar file is malformed');
-await p.goto(`${BASE}/progress/`, { waitUntil: 'networkidle' });
-if (/No study plan yet/.test(await p.textContent('#pg-today'))) fail.push('progress: today\'s plan card did not pick up the plan');
+await p.goto(`${BASE}/progress/?exam=az-900`, { waitUntil: 'networkidle' });
+if (/No .*study plan yet/.test(await p.textContent('#pg-today'))) fail.push('progress: today\'s plan card did not pick up the plan');
+
+// 4b. My Progress follows the chosen exam: every live exam has a button, and each one drives the whole page.
+const pgExams = await p.$$eval('[data-pg-exam]', (els) => els.map((e) => ({ slug: e.dataset.pgExam, code: e.textContent.trim() })));
+if (pgExams.length < 2) fail.push(`progress: expected a button per live exam, got ${pgExams.length}`);
+for (const { slug, code } of pgExams) {
+  await p.click(`[data-pg-exam="${slug}"]`);
+  const r = await p.evaluate((slug) => ({
+    pressed: [...document.querySelectorAll('[data-pg-exam][aria-pressed="true"]')].map((e) => e.dataset.pgExam).join(),
+    codes: [...document.querySelectorAll('[data-pg-code]')].map((e) => e.textContent),
+    links: [...document.querySelectorAll('[data-pg-href], #pg-topics a, #pg-mocks a, [data-mx-body] a')].map((a) => a.getAttribute('href')),
+    lessons: document.querySelectorAll('#pg-topics a').length,
+    plan: document.querySelector('#pg-today').textContent,
+    cert: document.querySelector('#pg-cert').textContent,
+    mastery: document.querySelector('[data-mx-body]').textContent,
+  }), slug);
+  if (r.pressed !== slug) fail.push(`progress ${code}: pressed button is "${r.pressed}"`);
+  if (r.codes.some((c) => c !== code)) fail.push(`progress ${code}: labels say ${[...new Set(r.codes)].join(', ')}`);
+  const wrong = r.links.filter((h) => !h.startsWith(`/${slug}/`));
+  if (wrong.length) fail.push(`progress ${code}: link to another exam ${wrong[0]}`);
+  if (!r.lessons) fail.push(`progress ${code}: no lessons listed`);
+  if (!r.cert.includes(code)) fail.push(`progress ${code}: certificate card is for another exam`);
+  if (!r.mastery.includes(`${code} overall`)) fail.push(`progress ${code}: mastery section did not follow`);
+  if (slug !== 'az-900' && !r.plan.includes(`No ${code} study plan yet`)) fail.push(`progress ${code}: shows another exam's plan`);
+}
 
 // 5. Exam day + cheat sheet render.
 for (const u of ['/az-900/exam-day/', '/az-900/cheat-sheet/']) {
@@ -240,6 +264,34 @@ for (const id of LABS_CLI_ONLY) {
   }
   const done = Number(await p.textContent('.sim-done'));
   if (done !== total) fail.push(`lab ${id}: ${done}/${total} tasks completed from the lab's own commands`);
+}
+
+// Top bar search: every live exam is findable from any page, and an exam's own pages list that exam first.
+{
+  const live = (await (await fetch(`${BASE}/coach.json`)).json()).exams;
+  const first = async (url, q) => {
+    await p.goto(BASE + url, { waitUntil: 'load' });
+    await p.fill('#topic-q', q);
+    const li = p.locator('#topic-list .ss-opt').first();
+    return (await li.waitFor({ timeout: 8000 }).then(() => true, () => false)) ? li.getAttribute('data-u') : 'no results';
+  };
+  for (const e of live) for (const q of [e.code, e.code.replace('-', '').toLowerCase()]) {
+    const u = await first('/certifications/', q);
+    if (u !== `/${e.slug}/`) fail.push(`top bar search "${q}" opens ${u}, expected /${e.slug}/`);
+  }
+  // On a phone the open search box and its results stay inside the screen.
+  await p.setViewportSize({ width: 360, height: 740 });
+  await p.goto(`${BASE}/certifications/`, { waitUntil: 'load' });
+  await p.click('#search-toggle');
+  await p.fill('#topic-q', 'drift');
+  await p.locator('#topic-list .ss-opt').first().waitFor({ timeout: 8000 }).catch(() => {});
+  const box = await p.evaluate(() => ['#topic-q', '#topic-list'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.height)]; }));
+  if (box.some(([l, r, h]) => l < 0 || r > 360 || h < 1)) fail.push(`phone search box or results off screen: ${JSON.stringify(box)}`);
+  await p.setViewportSize({ width: 1280, height: 900 });
+  for (const e of live) {
+    const u = await first(`/${e.slug}/`, 'mock exam');
+    if (u !== `/${e.slug}/mock-exam/`) fail.push(`on /${e.slug}/ the search "mock exam" opens ${u} first`);
+  }
 }
 
 await b.close();

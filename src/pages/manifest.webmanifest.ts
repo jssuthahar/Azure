@@ -8,7 +8,7 @@ export const GET: APIRoute = () => {
   const icon = (src: string, size: number, purpose: 'any' | 'maskable') => ({ src, sizes: `${size}x${size}`, type: 'image/png', purpose });
   const manifest = {
     id: '/',
-    name: `${SITE.name}: ${exam.code} course, simulators and mock exams`,
+    name: `${SITE.name}: certification courses, simulators and mock exams`,
     short_name: 'MSDEVBUILD',
     description: `${SITE.description} ${SITE.brandLine}.`,
     lang: SITE.lang,
@@ -29,8 +29,8 @@ export const GET: APIRoute = () => {
       icon('/icons/maskable-512.png', 512, 'maskable'),
     ],
     shortcuts: [
-      { name: `${exam.code} course`, short_name: 'Course', url: `/${exam.slug}/?source=app-shortcut`, description: 'All lessons in exam order' },
-      { name: 'Mock exam', short_name: 'Mock exam', url: `/${exam.slug}/mock-exam/?source=app-shortcut`, description: 'Timed, exam-style practice test' },
+      { name: 'All courses', short_name: 'Courses', url: '/certifications/?source=app-shortcut', description: 'Every certification course' },
+      { name: `${exam.code} mock exam`, short_name: 'Mock exam', url: `/${exam.slug}/mock-exam/?source=app-shortcut`, description: 'Timed, exam-style practice test' },
       { name: 'Azure Simulator', short_name: 'Simulator', url: '/simulator/?source=app-shortcut', description: '“What happens if…?” in 3D' },
       { name: 'Daily Challenge', short_name: 'Daily', url: `/${exam.slug}/games/daily/?source=app-shortcut`, description: '5 questions a day, keep your streak' },
       { name: 'My progress', short_name: 'Progress', url: '/progress/?source=app-shortcut', description: 'XP, streak and lessons done' },

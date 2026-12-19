@@ -6,21 +6,20 @@ import Base from '../layouts/Base.astro';
 import Mascot from '../components/Mascot.astro';
 import MasteryByDomain from '../components/MasteryByDomain.astro';
 import { getCollection } from 'astro:content';
-import { getNav, getQuestionBank } from '../lib/learn';
-import { getExam } from '../data/exams';
+import { getNav } from '../lib/learn';
+import { getExam, liveExams } from '../data/exams';
+/** What the page shows before its script runs: the first exam, with nothing done. */
 const exam = getExam();
-
-const nav = await getNav();
-const published = nav.filter((t) => t.published);
-const moduleKeys = Object.fromEntries(exam.modules.map((m) => [m.slug, published.filter((t) => t.module.slug === m.slug).map((t) => t.key)]));
-const topics = published.map((t) => ({ key: t.key, title: t.title, url: t.url, module: t.module.slug }));
-const entries = await getCollection('tutorials', (e) => e.id.startsWith(`${exam.slug}/`));
-const bank = (await getQuestionBank(exam.slug)).map((q) => ({ id: q.id, domain: q.domain, topic: q.topic }));
-const lessons = published.map((t) => ({ key: t.key, title: t.title, url: t.url, domain: t.module.domain, minutes: entries.find((e) => e.id === t.key)?.data.readingMinutes ?? 8 }));
-const weights = Object.fromEntries(exam.modules.map((m) => [m.domain, m.weightMid]));
-const payload = JSON.stringify({ moduleKeys, topics, modules: exam.modules.map((m) => ({ slug: m.slug, title: m.shortTitle, domain: m.domain })), cert: exam.slug, bank, lessons, weights }).replace(/</g, '\\u003c');
+const entries = await getCollection('tutorials');
+const minutes = new Map(entries.map((e) => [e.id, e.data.readingMinutes ?? 8]));
+const exams = await Promise.all(liveExams().map(async (e) => ({
+  slug: e.slug, code: e.code, name: e.name,
+  modules: e.modules.map((m) => ({ slug: m.slug, title: m.shortTitle, domain: m.domain, weight: m.weightMid })),
+  lessons: (await getNav(e.slug)).filter((t) => t.published).map((t) => ({ key: t.key, title: t.title, url: t.url, module: t.module.slug, domain: t.module.domain, minutes: minutes.get(t.key) ?? 8 })),
+})));
+const payload = JSON.stringify({ primary: exam.slug, exams }).replace(/</g, '\\u003c');
 ---
-<Base breadcrumbs={[{ name: 'Home', url: '/' }, { name: 'My progress', url: '/progress/' }]} title="My Progress | MSDEVBUILD Azure" description="Your AZ-900 learning progress, knowledge-check scores, mock exam history and achievement badges, saved privately in your browser." noindex>
+<Base breadcrumbs={[{ name: 'Home', url: '/' }, { name: 'My progress', url: '/progress/' }]} title="My Progress | MSDEVBUILD Azure" description="Your XP, streak, mastery by exam domain, mock exam history, badges and notes, saved privately in your browser." noindex>
   <script type="application/json" id="pg-data" set:html={payload} />
   <div class="mx-auto max-w-5xl px-4 py-8 sm:px-6">
     <div class="flex flex-wrap items-center gap-4">
@@ -62,20 +61,25 @@ const payload = JSON.stringify({ moduleKeys, topics, modules: exam.modules.map((
       <p id="pg-lv-next" class="mt-1.5 text-sm text-white/75"></p>
     </section>
 
+    <div class="pg-pick mt-6" role="group" aria-labelledby="pg-pick-h">
+      <h2 id="pg-pick-h" class="text-lg font-bold">Show my progress for</h2>
+      <div class="pg-pick-row">{exams.map((e) => <button type="button" class="pg-pick-b" data-pg-exam={e.slug} aria-pressed={e.slug === exam.slug ? 'true' : 'false'} title={e.name}>{e.code}</button>)}</div>
+    </div>
+
     <section class="mt-4 grid gap-4 sm:grid-cols-3" aria-label="Summary">
-      <div class="card p-5"><p class="text-sm text-muted">Topics completed</p><p class="text-3xl font-bold" id="pg-done">0</p><div class="bar mt-2"><span id="pg-done-bar" style="width:0"></span></div></div>
+      <div class="card p-5"><p class="text-sm text-muted"><span data-pg-code>{exam.code}</span> lessons completed</p><p class="text-3xl font-bold" id="pg-done">0</p><div class="bar mt-2"><span id="pg-done-bar" style="width:0"></span></div></div>
       <div class="card p-5"><p class="text-sm text-muted">Knowledge checks taken</p><p class="text-3xl font-bold" id="pg-quiz">0</p></div>
-      <div class="card p-5"><p class="text-sm text-muted">Best mock exam</p><p class="text-3xl font-bold" id="pg-mock">–</p></div>
+      <div class="card p-5"><p class="text-sm text-muted">Best <span data-pg-code>{exam.code}</span> mock exam</p><p class="text-3xl font-bold" id="pg-mock">–</p></div>
     </section>
 
     <section class="mt-4 grid gap-4 md:grid-cols-2" aria-label="Readiness and today's plan">
-      <a href={`/${exam.slug}/practice/`} class="card card-link p-5">
-        <p class="text-sm text-muted">{exam.code} exam readiness</p>
+      <a data-pg-href="practice/" href={`/${exam.slug}/practice/`} class="card card-link p-5">
+        <p class="text-sm text-muted"><span data-pg-code>{exam.code}</span> exam readiness</p>
         <p class="text-3xl font-bold"><span id="pg-ready">0</span>% <span id="pg-ready-l" class="text-base font-semibold"></span></p>
         <div class="bar mt-2"><span id="pg-ready-bar" style="width:0"></span></div>
         <p class="mt-2 text-sm"><span id="pg-due">0</span> reviews due today · <span class="font-semibold text-accent">Smart practice ❯</span></p>
       </a>
-      <a href={`/${exam.slug}/study-plan/`} class="card card-link p-5">
+      <a data-pg-href="study-plan/" href={`/${exam.slug}/study-plan/`} class="card card-link p-5">
         <p class="text-sm text-muted">📅 Today's plan</p>
         <ul id="pg-today" class="mt-2 space-y-1 text-sm"><li class="text-muted">No study plan yet. Pick your exam date and get a day-by-day schedule.</li></ul>
         <p class="mt-2 text-sm font-semibold text-accent" id="pg-plan-cta">Make my plan ❯</p>
@@ -86,7 +90,7 @@ const payload = JSON.stringify({ moduleKeys, topics, modules: exam.modules.map((
 
     <a id="pg-cert" href="/certificate/" class="mt-4 flex flex-wrap items-center gap-4 rounded-2xl border-2 border-[#ffb900] bg-[var(--pastel-yellow)] p-5 hover:ring-2 hover:ring-[var(--accent)]">
       <span id="pg-cert-badge" class="w-16 shrink-0" aria-hidden="true"></span>
-      <span class="min-w-0 flex-1"><span id="pg-cert-t" class="block text-lg font-bold">AZ-900 Ready certificate</span><span id="pg-cert-s" class="block text-sm">Pass the full mock exam (≈ 700/1000) to earn a free, shareable certificate.</span></span>
+      <span class="min-w-0 flex-1"><span id="pg-cert-t" class="block text-lg font-bold">{exam.code} Ready certificate</span><span id="pg-cert-s" class="block text-sm">Pass the full mock exam (≈ 700/1000) to earn a free, shareable certificate.</span></span>
       <span class="nav-btn shrink-0" id="pg-cert-cta">Get it »</span>
     </a>
 
@@ -111,18 +115,18 @@ const payload = JSON.stringify({ moduleKeys, topics, modules: exam.modules.map((
     </section>
 
     <section class="mt-10" aria-labelledby="topics-h">
-      <h2 id="topics-h" class="text-xl font-bold">Topics</h2>
+      <h2 id="topics-h" class="text-xl font-bold"><span data-pg-code>{exam.code}</span> lessons</h2>
       <div id="pg-topics" class="mt-4 space-y-6"></div>
     </section>
 
     <section class="mt-10" aria-labelledby="mocks-h">
-      <h2 id="mocks-h" class="text-xl font-bold">Mock exam history</h2>
+      <h2 id="mocks-h" class="text-xl font-bold"><span data-pg-code>{exam.code}</span> mock exam history</h2>
       <div id="pg-mocks" class="mt-4 space-y-2 text-sm"></div>
     </section>
 
     <div class="mt-10 flex flex-wrap gap-3">
-      <a href="/az-900/games/" class="btn btn-accent">🎮 Play &amp; Learn</a>
-      <a href="/az-900/revision/" class="btn btn-outline">Revision flashcards</a>
+      <a data-pg-href="games/" href={`/${exam.slug}/games/`} class="btn btn-accent">🎮 Play &amp; Learn</a>
+      <a data-pg-href="revision/" href={`/${exam.slug}/revision/`} class="btn btn-outline">Revision flashcards</a>
       <button type="button" id="pg-reset" class="btn btn-outline">Reset my progress</button>
     </div>
     <SupportCoffee inPage class="mt-12" />
@@ -130,17 +134,26 @@ const payload = JSON.stringify({ moduleKeys, topics, modules: exam.modules.map((
 </Base>
 <script>
   import { load, badges, reset, levelFor, streak, today } from '../lib/progress';
-  import { loadCert, bestFullMock, badgeSvg } from '../lib/certificate';
+  import { loadCert, bestFullMock, badgeSvg, certPage, registerCertExams } from '../lib/certificate';
+  import { currentExam, chooseExam, EXAM_EVENT } from '../lib/progress-exam';
   import { readiness } from '../lib/review';
   import { loadPlan, buildSchedule } from '../lib/plan';
-  const data = JSON.parse(document.getElementById('pg-data')!.textContent!) as {
-    cert: string; bank: { id: string; domain: number; topic?: string }[]; weights: Record<number, number>;
-    lessons: { key: string; title: string; url: string; minutes: number; domain: number }[];
-    moduleKeys: Record<string, string[]>; topics: { key: string; title: string; url: string; module: string }[]; modules: { slug: string; title: string; domain: number }[];
-  };
+  interface PgExam { slug: string; code: string; name: string; modules: { slug: string; title: string; domain: number; weight: number }[]; lessons: { key: string; title: string; url: string; module: string; domain: number; minutes: number }[] }
+  const data = JSON.parse(document.getElementById('pg-data')!.textContent!) as { primary: string; exams: PgExam[] };
+  /** Question ids per exam already ship with the Mastery section; read them from there instead of sending them twice. */
+  const banks = JSON.parse(document.querySelector('[data-mx-data]')!.textContent!) as { slug: string; bank: { id: string; domain: number }[] }[];
+  registerCertExams(data.exams.map(({ slug, code, name }) => ({ slug, code, name })));
+  const slugs = data.exams.map((e) => e.slug);
+  const primary = data.exams.find((e) => e.slug === data.primary)!;
+  const badgeKeys = Object.fromEntries(primary.modules.map((m) => [m.slug, primary.lessons.filter((t) => t.module === m.slug).map((t) => t.key)]));
   const $ = (id: string) => document.getElementById(id)!;
   const paint = () => {
     const s = load();
+    const ex = data.exams.find((e) => e.slug === currentExam(slugs))!;
+    const mocks = s.mocks.filter((m) => (m.exam ?? data.primary) === ex.slug);
+    document.querySelectorAll<HTMLElement>('[data-pg-exam]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pgExam === ex.slug)));
+    document.querySelectorAll<HTMLElement>('[data-pg-code]').forEach((e) => { e.textContent = ex.code; });
+    document.querySelectorAll<HTMLAnchorElement>('[data-pg-href]').forEach((a) => { a.href = `/${ex.slug}/${a.dataset.pgHref}`; });
     const lv = levelFor(s.xp);
     $('pg-lv-icon').textContent = lv.icon;
     $('pg-lv-name').textContent = `Level ${lv.level}: ${lv.name}`;
@@ -148,50 +161,57 @@ const payload = JSON.stringify({ moduleKeys, topics, modules: exam.modules.map((
     $('pg-streak').textContent = String(streak(s));
     ($('pg-lv-bar') as HTMLElement).style.width = `${lv.pct}%`;
     $('pg-lv-next').textContent = lv.next ? `${lv.next.min - s.xp} XP to ${lv.next.icon} ${lv.next.name}` : 'Top level reached. Legendary!';
-    const done = data.topics.filter((t) => s.done[t.key]).length;
-    $('pg-done').textContent = `${done} / ${data.topics.length}`;
-    ($('pg-done-bar') as HTMLElement).style.width = `${data.topics.length ? (done / data.topics.length) * 100 : 0}%`;
-    $('pg-quiz').textContent = String(Object.keys(s.quizzes).length);
+    const done = ex.lessons.filter((t) => s.done[t.key]).length;
+    $('pg-done').textContent = `${done} / ${ex.lessons.length}`;
+    ($('pg-done-bar') as HTMLElement).style.width = `${ex.lessons.length ? (done / ex.lessons.length) * 100 : 0}%`;
+    $('pg-quiz').textContent = String(Object.keys(s.quizzes).filter((k) => k.startsWith(`${ex.slug}/`)).length);
     {
-      const r = readiness(data.cert, data.bank, data.weights, s.mocks);
+      const r = readiness(ex.slug, banks.find((b) => b.slug === ex.slug)!.bank, Object.fromEntries(ex.modules.map((m) => [m.domain, m.weight])), mocks);
       $('pg-ready').textContent = String(r.percent);
       $('pg-ready-l').textContent = r.label;
       ($('pg-ready-bar') as HTMLElement).style.width = `${r.percent}%`;
       $('pg-due').textContent = String(r.due);
-      const plan = loadPlan(data.cert);
+      const plan = loadPlan(ex.slug);
       if (plan) {
-        const days = buildSchedule(plan, data.lessons, new Set(Object.keys(s.done)), `/${data.cert}/`).days;
+        const days = buildSchedule(plan, ex.lessons, new Set(Object.keys(s.done)), `/${ex.slug}/`).days;
         const day = days.find((d) => d.date === today());
         const esc = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;');
         $('pg-today').innerHTML = !day && days[0] ? `<li class="text-muted">A day off today. Next study day: ${new Date(`${days[0].date}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}.</li>` : day ? day.items.map((it) => `<li>${it.kind === 'lesson' && s.done[it.key!] ? '✅' : '•'} ${esc(it.title)}${it.minutes ? ` <span class="text-muted">(${it.minutes} min)</span>` : ''}</li>`).join('') : '<li class="text-muted">Your exam date has passed. Set a new one.</li>';
         $('pg-plan-cta').textContent = 'Open my plan ❯';
+      } else {
+        $('pg-today').innerHTML = `<li class="text-muted">No ${ex.code} study plan yet. Pick your exam date and get a day-by-day schedule.</li>`;
+        $('pg-plan-cta').textContent = 'Make my plan ❯';
       }
     }
-    $('pg-mock').textContent = s.mocks.length ? `${Math.max(...s.mocks.map((m) => m.percent))}%` : '–';
+    $('pg-mock').textContent = mocks.length ? `${Math.max(...mocks.map((m) => m.percent))}%` : '–';
     {
-      const cert = loadCert();
-      const best = bestFullMock(s.mocks);
-      $('pg-cert-badge').innerHTML = badgeSvg(64);
+      const cert = loadCert(ex.slug);
+      const best = bestFullMock(mocks, ex.slug);
+      $('pg-cert-badge').innerHTML = badgeSvg(64, ex.slug);
       $('pg-cert-badge').style.filter = cert || best ? '' : 'grayscale(1) opacity(.5)';
-      if (cert) { $('pg-cert-t').textContent = `🏆 ${cert.name} is AZ-900 Ready`; $('pg-cert-s').textContent = `${cert.percent}% · ${cert.id}. View, download or share it.`; $('pg-cert-cta').textContent = 'View »'; }
-      else if (best) { $('pg-cert-t').textContent = '🎉 You earned the AZ-900 Ready certificate'; $('pg-cert-s').textContent = 'Add your name and claim it.'; $('pg-cert-cta').textContent = 'Claim »'; }
+      ($('pg-cert') as HTMLAnchorElement).href = certPage(ex.slug);
+      if (cert) { $('pg-cert-t').textContent = `🏆 ${cert.name} is ${ex.code} Ready`; $('pg-cert-s').textContent = `${cert.percent}% · ${cert.id}. View, download or share it.`; $('pg-cert-cta').textContent = 'View »'; }
+      else if (best) { $('pg-cert-t').textContent = `🎉 You earned the ${ex.code} Ready certificate`; $('pg-cert-s').textContent = 'Add your name and claim it.'; $('pg-cert-cta').textContent = 'Claim »'; }
+      else { $('pg-cert-t').textContent = `${ex.code} Ready certificate`; $('pg-cert-s').textContent = 'Pass the full mock exam (≈ 700/1000) to earn a free, shareable certificate.'; $('pg-cert-cta').textContent = 'Get it »'; }
     }
-    $('pg-badges').innerHTML = badges(s, data.moduleKeys).map((b) =>
+    $('pg-badges').innerHTML = badges(s, badgeKeys).map((b) =>
       `<div class="badge-tile card p-4 text-center" data-earned="${b.earned}"><p class="text-3xl" aria-hidden="true">${b.icon}</p><p class="mt-2 font-semibold">${b.title}</p><p class="text-xs text-muted">${b.text}</p><p class="mt-1 text-xs font-semibold ${b.earned ? 'verdict-ok' : 'text-muted'}">${b.earned ? 'Earned' : 'Locked'}</p></div>`).join('');
-    $('pg-topics').innerHTML = data.modules.map((m) => {
-      const ts = data.topics.filter((t) => t.module === m.slug);
+    $('pg-topics').innerHTML = ex.modules.map((m) => {
+      const ts = ex.lessons.filter((t) => t.module === m.slug);
       if (!ts.length) return `<div><p class="font-semibold">Domain ${m.domain}: ${m.title}</p><p class="text-sm text-muted">Tutorials coming soon.</p></div>`;
       return `<div><p class="font-semibold">Domain ${m.domain}: ${m.title}</p><ul class="mt-2 grid gap-2 sm:grid-cols-2">${ts.map((t) => {
         const q = s.quizzes[t.key];
         return `<li><a href="${t.url}" class="flex items-center gap-3 rounded-xl border border-default bg-[var(--card)] px-3 py-2 text-sm hover:border-[var(--accent)]"><span>${s.done[t.key] ? '✅' : '⬜'}</span><span class="flex-1">${t.title}</span>${q ? `<span class="chip">${q.score}/${q.total}</span>` : ''}</a></li>`;
       }).join('')}</ul></div>`;
     }).join('');
-    $('pg-mocks').innerHTML = s.mocks.length
-      ? s.mocks.map((m) => `<div class="flex flex-wrap items-center gap-3 rounded-xl border border-default bg-[var(--card)] px-3 py-2"><span class="font-semibold">${m.percent}%</span><span class="text-muted">${m.score}/${m.total} · ${m.mode} · ${new Date(m.at).toLocaleString()}</span></div>`).join('')
-      : '<p class="text-muted">No mock exams yet. <a class="text-accent underline" href="/az-900/mock-exam/">Take one now</a>.</p>';
+    $('pg-mocks').innerHTML = mocks.length
+      ? mocks.map((m) => `<div class="flex flex-wrap items-center gap-3 rounded-xl border border-default bg-[var(--card)] px-3 py-2"><span class="font-semibold">${m.percent}%</span><span class="text-muted">${m.score}/${m.total} · ${m.mode} · ${new Date(m.at).toLocaleString()}</span></div>`).join('')
+      : `<p class="text-muted">No ${ex.code} mock exams yet. <a class="text-accent underline" href="/${ex.slug}/mock-exam/">Take one now</a>.</p>`;
   };
   paint();
   window.addEventListener('progress-change', paint);
+  window.addEventListener(EXAM_EVENT, paint);
+  document.querySelectorAll<HTMLElement>('[data-pg-exam]').forEach((b) => b.addEventListener('click', () => chooseExam(b.dataset.pgExam!)));
   $('pg-reset').addEventListener('click', () => { if (confirm('Reset all progress, scores and badges in this browser?')) reset(); });
 </script>
 
@@ -294,4 +314,11 @@ const payload = JSON.stringify({ moduleKeys, topics, modules: exam.modules.map((
   .sync-del { color: #a4262c; }
   :global(html[data-theme='dark']) .sync-del { color: #ff9a9e; }
   [data-sync-name] { overflow-wrap: anywhere; }
+</style>
+
+<style>
+  .pg-pick-row { margin-top: .6rem; display: flex; flex-wrap: wrap; gap: .45rem; }
+  .pg-pick-b { min-height: 40px; padding: 0 1rem; border-radius: 999px; border: 1px solid var(--border); background: var(--card); font-size: .9rem; font-weight: 700; }
+  .pg-pick-b:hover { border-color: var(--accent); }
+  .pg-pick-b[aria-pressed='true'] { background: var(--text); color: var(--bg); border-color: var(--text); }
 </style>
