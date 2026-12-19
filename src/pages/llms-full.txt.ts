@@ -16,7 +16,7 @@ const plain = (s: string) => s.replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim(
 export const GET: APIRoute = async () => {
   const nav = (await getNav()).filter((t) => t.published);
   const entries = await getCollection('tutorials');
-  const terms = await getGlossary();
+  const terms = await getGlossary(exam.slug);
   const u = (p: string) => `${SITE.url}${p}`;
   const out: string[] = [
     `# ${SITE.name}: ${liveExams().map((e) => e.code).join(', ')} answers (full text)`,
@@ -55,7 +55,7 @@ export const GET: APIRoute = async () => {
   }
   out.push('# What happens if…? (Azure Simulator)', '');
   for (const w of exam.whatIfs) out.push(`## ${w.q}`, `URL: ${u(`/simulator/${w.slug}/`)}`, '', plain(w.answer), '');
-  out.push('# Glossary', '', ...terms.map((t) => `- ${t.term}: ${plain(t.def)} (${u(t.url)})`), '');
+  out.push(`# ${exam.code} glossary`, '', ...terms.map((t) => `- ${t.term}: ${plain(t.def)} (${u(t.url)})`), '');
   // Other live exams (AI-901 and later): same structure, one block per exam.
   for (const ex of liveExams().filter((e) => e.slug !== exam.slug)) {
     const exNav = (await getNav(ex.slug)).filter((t) => t.published);
@@ -69,6 +69,7 @@ export const GET: APIRoute = async () => {
     }
     for (const c of ex.comparisons) out.push(`## ${c.title}`, `URL: ${u(`/${ex.slug}/compare/${c.slug}/`)}`, '', plain(c.answer), `- Exam tip: ${plain(c.examTip)}`, '');
     for (const sv of ex.services) out.push(`## ${sv.name}`, `URL: ${u(`/${ex.slug}/services/${sv.slug}/`)}`, '', plain(sv.what), '');
+    out.push(`# ${ex.code} glossary`, '', ...(await getGlossary(ex.slug)).map((t) => `- ${t.term}: ${plain(t.def)} (${u(t.url)})`), '');
   }
   return new Response(out.join('\n'), { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 };

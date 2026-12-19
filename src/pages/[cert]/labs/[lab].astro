@@ -4,6 +4,9 @@ import Simulator from '../../../components/Simulator.astro';
 import { sandboxFor, labsForExam, type Lab } from '../../../lib/sim/labs';
 import { getNav } from '../../../lib/learn';
 import { getExam, liveExams } from '../../../data/exams';
+import { SITE } from '../../../config';
+import { ENTITY } from '@msdevbuild/config';
+import { fitDescription, pickTitle } from '../../../lib/meta';
 
 export function getStaticPaths() {
   return liveExams().flatMap((exam) => [...labsForExam(exam.slug), sandboxFor(exam.slug)].map((lab) => ({ params: { cert: exam.slug, lab: lab.id }, props: { lab } })));
@@ -15,10 +18,25 @@ const related = lab.topics.map((t) => nav.find((n) => n.slug === t && n.publishe
 const examLabs = [...labsForExam(exam.slug), sandboxFor(exam.slug)];
 const idx = examLabs.findIndex((l) => l.id === lab.id);
 const next = examLabs[idx + 1];
-const title = lab.id === 'sandbox' ? (exam.course.hubs?.sandboxTitle ?? 'Azure Sandbox Simulator: Practise Free | MSDEVBUILD') : `${lab.title} · ${lab.kind === 'challenge' ? 'Azure Troubleshooting Lab' : 'Free Azure Lab'}`.slice(0, 65);
-const description = (lab.id === 'sandbox' && exam.course.labs ? `Free ${exam.code} sandbox: explore a simulated Azure portal, Microsoft Foundry and Cloud Shell with no tasks and no rules. Nothing here costs real money.` : lab.id === 'gh-sandbox' ? `Free ${exam.code} sandbox: a simulated terminal with GitHub Copilot CLI, git and gh. No tasks, no account, nothing leaves your browser.` : `${lab.intro}`).slice(0, 155);
+const kindName = lab.kind === 'challenge' ? 'Troubleshooting Lab' : 'Lab';
+const isSandbox = lab.id === sandboxFor(exam.slug).id;
+const title = lab.id === 'sandbox'
+  ? (exam.course.hubs?.sandboxTitle ?? 'Azure Sandbox Simulator: Practise Free | MSDEVBUILD')
+  : pickTitle([`${lab.title} | Free ${exam.code} ${kindName}`, `${lab.title} | ${exam.code} ${kindName}`, `${lab.title} | ${exam.code} Lab`, `${exam.code} Lab: ${lab.title}`], 65);
+const description = lab.id === 'sandbox' && exam.course.labs
+  ? `Free ${exam.code} sandbox: explore a simulated Azure portal, Microsoft Foundry and Cloud Shell with no tasks and no rules. Nothing here costs real money.`
+  : lab.id === 'gh-sandbox'
+    ? `Free ${exam.code} sandbox: a simulated terminal with GitHub Copilot CLI, git and gh. No tasks, no account, nothing leaves your browser.`
+    : fitDescription(lab.intro);
+const url = new URL(Astro.url.pathname, SITE.url).href;
+const schema = [{
+  '@type': 'LearningResource', '@id': `${url}#lab`, name: lab.title, description: lab.intro, url, inLanguage: 'en',
+  learningResourceType: isSandbox ? 'Simulator' : 'Hands-on lab (simulation)', interactivityType: 'active', isAccessibleForFree: true,
+  ...(lab.learn.length ? { teaches: lab.learn } : {}),
+  author: { '@id': ENTITY.personId }, publisher: { '@id': ENTITY.orgId }, isPartOf: { '@id': `${SITE.url}/${exam.slug}/#course` },
+}];
 ---
-<Base title={title} description={description} breadcrumbs={[{ name: 'Home', url: '/' }, { name: `${exam.code}`, url: `/${exam.slug}/` }, { name: 'Practice labs', url: `/${exam.slug}/labs/` }, { name: lab.title, url: Astro.url.pathname }]}>
+<Base title={title} description={description} schema={schema} breadcrumbs={[{ name: 'Home', url: '/' }, { name: `${exam.code}`, url: `/${exam.slug}/` }, { name: 'Practice labs', url: `/${exam.slug}/labs/` }, { name: lab.title, url: Astro.url.pathname }]}>
   <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6">
     <nav aria-label="Breadcrumb" class="text-sm text-muted"><a class="hover:underline" href={`/${exam.slug}/labs/`}>❮ Practice labs</a></nav>
     <div class="mt-2 flex flex-wrap items-end justify-between gap-3">

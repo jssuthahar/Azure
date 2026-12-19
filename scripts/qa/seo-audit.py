@@ -127,6 +127,20 @@ for url,p in pages.items():
     if not noindex and url not in in_sm: issues['indexable page missing from sitemap'].append(url)
     if noindex and url in in_sm: issues['noindex page listed in sitemap'].append(url)
 
+# Descriptions must not stop mid-sentence (templates that slice text do this), and every exam's pages must be about that exam
+glossaries=collections.defaultdict(list)
+for url,p in pages.items():
+    if url.startswith('/embed/') or (p.robots and 'noindex' in p.robots): continue
+    d=(p.meta.get('description') or '').strip()
+    if d and not re.search(r'[.!?…)"”]$', d): issues['description stops mid-sentence'].append(f'{url}: …{d[-40:]}')
+    m=re.match(r'^/([a-z]+-\d+)/(labs/[^/]+|mock-exam|cheat-sheet|interview|glossary)/$', url)
+    if not m: continue
+    want='DefinedTermSet' if m[2]=='glossary' else 'LearningResource'
+    if want not in p.types: issues[f'study page without {want} schema (AEO)'].append(url)
+    if m[2]=='glossary':
+        hrefs=[h for h,_,_ in p.anchors if re.match(r'^/[a-z]+-\d+/[^/]+/[^/]+/$', h)]
+        wrong=[h for h in hrefs if '/labs/' not in h and not h.startswith(f'/{m[1]}/')]
+        if wrong: issues['glossary lists another exam\'s terms'].append(f'{url} → {wrong[0]} ({len(wrong)})')
 # AEO: question-style pages should carry FAQ/answer schema
 TUT=os.path.join(os.getcwd(),'src/content/tutorials')
 lessons=[f'/{e}/{m}/{f[:-4]}/' for e in os.listdir(TUT) for m in os.listdir(os.path.join(TUT,e)) if os.path.isdir(os.path.join(TUT,e,m)) for f in os.listdir(os.path.join(TUT,e,m)) if f.endswith('.mdx')]

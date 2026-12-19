@@ -22,6 +22,8 @@
 
 `Base.astro` props: `title, description, type ('website' | 'article'), schema[], breadcrumbs[], noindex, wide, modified`.
 
+Text built from data goes through `src/lib/meta.ts`: `pickTitle([...best first])` and `fitDescription(text)`. Never `.slice()` a title or description; it stops mid-word and the audit now fails it. Lab titles name the exam (`<lab> | Free AI-300 Lab`), and labs, mock exam, cheat sheet and interview pages carry `LearningResource` schema.
+
 ## AEO: answers first
 
 - Each lesson opens with the `answer` (30-second answer) in `.answer-box`, marked `data-speakable`: direct, ≤ 3 sentences, defines the term in sentence one.

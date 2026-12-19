@@ -10,20 +10,26 @@ export function getStaticPaths() {
   return examStaticPaths();
 }
 const exam = getExam(Astro.params.cert);
-const terms = await getGlossary();
+const terms = await getGlossary(exam.slug);
+/** Short terms spread over the modules, so the description names what this exam is really about. */
+const shortTerms = exam.modules.map((m) => terms.find((t) => t.url.includes(`/${m.slug}/`) && t.term.length <= 22)?.term).filter((t): t is string => !!t);
+const title = `${exam.code} Glossary: ${terms.length} Terms Explained Simply`;
+const lead = `${terms.length} ${exam.code} terms explained in one line each`;
+const tail = 'Every term links to a free lesson with a simulation.';
+const description = [4, 3, 2, 1].map((n) => `${lead}: ${shortTerms.slice(0, n).join(', ')} and more. ${tail}`).find((d) => d.length <= 160) ?? `${lead}. ${tail}`;
 const letters = [...new Set(terms.map((t) => t.term[0].toUpperCase()))];
 const crumbs = [{ name: 'Home', url: '/' }, { name: `${exam.code}`, url: `/${exam.slug}/` }, { name: 'Glossary', url: `/${exam.slug}/glossary/` }];
 const url = new URL(`/${exam.slug}/glossary/`, SITE.url).href;
-const schema = [{ '@type': 'DefinedTermSet', '@id': `${url}#set`, name: `Azure ${exam.code} glossary`, url, hasDefinedTerm: terms.map((t) => ({ '@type': 'DefinedTerm', name: t.term, description: t.def, url: `${url}#${t.slug}` })) }];
+const schema = [{ '@type': 'DefinedTermSet', '@id': `${url}#set`, name: `${exam.code} glossary`, url, hasDefinedTerm: terms.map((t) => ({ '@type': 'DefinedTerm', name: t.term, description: t.def, url: `${url}#${t.slug}` })) }];
 ---
-<Base title={`Azure Glossary: ${terms.length} ${exam.code} Terms Explained Simply`} description={`Every Azure term you meet in ${exam.code}, explained in one line: availability zone, RBAC, LRS, VNet, serverless and more, each linked to a full lesson and simulation.`} schema={schema} breadcrumbs={crumbs}>
+<Base title={title} description={description} schema={schema} breadcrumbs={crumbs}>
   <div class="mx-auto max-w-4xl px-4 py-10 sm:px-6">
     <p class="text-sm font-bold tracking-[0.14em] text-accent uppercase">Reference</p>
-    <h1 class="mt-1 text-4xl font-semibold tracking-tight">Azure glossary</h1>
+    <h1 class="mt-1 text-4xl font-semibold tracking-tight">{exam.code} glossary</h1>
     <p class="mt-3 text-lg text-muted">{terms.length} terms from the {exam.code} lessons, explained in one line each.</p>
     <AdSlot unit="leaderboard" guard="below" />
     <label class="mt-6 block max-w-md"><span class="sr-only">Find a term</span>
-      <input id="g-q" type="search" placeholder="Find a term… e.g. zone" class="w-full rounded-full border border-default bg-[var(--pastel-grey)] px-5 py-2.5 outline-none focus:border-[var(--accent)]" /></label>
+      <input id="g-q" type="search" placeholder={`Find a term… e.g. ${shortTerms[0] ?? terms[0].term}`} class="w-full rounded-full border border-default bg-[var(--pastel-grey)] px-5 py-2.5 outline-none focus:border-[var(--accent)]" /></label>
     <nav class="mt-4 flex flex-wrap gap-1 text-sm" aria-label="Letters">{letters.map((l) => <a class="rounded px-2 py-1 font-semibold text-accent hover:bg-[var(--pastel-blue)]" href={`#letter-${l}`}>{l}</a>)}</nav>
     {letters.map((l, i) => (
       <>
