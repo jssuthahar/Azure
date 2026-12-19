@@ -41,7 +41,7 @@ export async function ogPages(): Promise<Map<string, Card>> {
   });
   hub(`/${exam.slug}/`, { eyebrow: exam.name, title: `${exam.code} course and syllabus`, text: exam.modules.map((x) => x.title).join(' · ') });
   hub(`/${exam.slug}/mock-exam/`, { eyebrow: 'Real exam experience', title: `${exam.code} mock exam`, text: 'Timer, review screen, drag and drop, build list, drop-down and Yes/No items. Scored 1–1000, 700 to pass, with a certificate.', accent: '#9fe870' });
-  hub('/certificate/', { eyebrow: 'Free certificate', title: `${exam.code} Ready certificate`, text: 'Pass the full mock exam and share your certificate on LinkedIn, X and WhatsApp.', accent: '#ffd75e' });
+  hub('/certificate/', { eyebrow: 'Free certificate', title: 'Free practice certificates', text: 'Pass the full mock exam for any course and share your certificate on LinkedIn, X and WhatsApp.', accent: '#ffd75e' });
   hub('/simulator/', { eyebrow: 'Azure Simulator', title: 'Break Azure on purpose, safely', text: 'Pull the plug on a datacenter, survive a Black Friday spike, see a forgotten-VM bill, measure latency.', accent: '#ff9f7a' });
   hub(`/${exam.slug}/compare/`, { eyebrow: 'Compare', title: 'Which Azure service should I use?', text: 'Blob vs Files vs Disk, VM vs App Service vs Functions, LRS vs GRS, Azure vs AWS and more.', accent: '#9fe870' });
   hub(`/${exam.slug}/services/`, { eyebrow: 'Reference', title: 'Every Azure service in 60 seconds', text: 'What it is, when to use it, price feel in your currency and a simulation.', accent: '#8fcbf7' });

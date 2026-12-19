@@ -21,7 +21,7 @@
 - [ ] Sponsor details per track (`sponsors[track]`: name, logo, url, `enabled: true`).
 - [ ] Affiliate links (`affiliates`): real titles and URLs. Placeholders stay hidden.
 - [ ] `/sponsor` audience stats (`audience.monthlyLearners`, `countries`). Hidden until set. Confirm `sponsor@msdevbuild.com` receives mail.
-- [ ] Review every `[EDIT]` paragraph on the Privacy Policy page and remove the markers.
+- [x] Privacy Policy `[EDIT]` markers removed (owner approved 19 Dec 2026). It promises a consent message in the EEA/UK/CH, so that AdSense setting must stay on.
 - [ ] Mock exam: the spec lists `/mock-exam` as ad-free and also asks for a multiplex on the score page. Ad-free won, so there are no ads there (only Recommended resources). Remove `/mock-exam` from `adFreePaths` and add `<AdSlot unit="multiplex" reveal="#results" />` if you want the ad.
 
 ---

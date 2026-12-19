@@ -215,6 +215,51 @@ if (!/BEGIN:VCALENDAR[\s\S]*RRULE:FREQ=DAILY[\s\S]*END:VCALENDAR/.test(ics)) fai
 await p.goto(`${BASE}/progress/?exam=az-900`, { waitUntil: 'networkidle' });
 if (/No .*study plan yet/.test(await p.textContent('#pg-today'))) fail.push('progress: today\'s plan card did not pick up the plan');
 
+// 4c. Certificate page: all exams stay listed whatever was earned, and each opens its own certificate.
+{
+  const c2 = await b.newContext({ viewport: { width: 360, height: 800 } });
+  const q = await c2.newPage();
+  const at = new Date().toISOString();
+  const mock = (exam) => ({ score: 36, total: 40, percent: 90, scaled: 900, mode: 'full', domains: {}, at, ...(exam ? { exam } : {}) });
+  const state = () => q.evaluate(() => ({
+    codes: [...document.querySelectorAll('[data-c-exam]')].filter((e) => e.getClientRects().length).map((e) => e.dataset.cExam),
+    on: document.querySelector('[data-c-exam][aria-current]')?.dataset.cExam,
+    go: document.querySelector('#c-take').textContent.trim(),
+    claim: !document.querySelector('#c-claim').hidden, show: !document.querySelector('#c-show').hidden,
+    art: document.querySelector('#c-preview svg')?.getAttribute('aria-label') ?? '',
+    over: document.documentElement.scrollWidth - innerWidth,
+  }));
+  const expect = (label, s, want) => { for (const [k, v] of Object.entries(want)) if (s[k] !== v) fail.push(`certificate (${label}): ${k} is "${s[k]}", expected "${v}"`); if (s.codes.length < 2) fail.push(`certificate (${label}): other exams are not listed`); if (s.over > 0) fail.push(`certificate (${label}): page scrolls sideways by ${s.over}px`); };
+  await q.goto(`${BASE}/certificate/`, { waitUntil: 'load' });
+  const all = (await state()).codes;
+  for (const slug of all) {
+    await q.goto(`${BASE}/certificate/?exam=${slug}`, { waitUntil: 'load' });
+    const code = slug.toUpperCase();
+    const s = await state();
+    expect(slug, s, { on: slug, go: `Take the ${code} mock exam`, claim: false, show: false });
+    // Text must stay inside the certificate's inner border (x 56 to 1544) and the badge (x 85 to 515).
+    const spill = await q.evaluate(() => [...document.querySelectorAll('#c-preview svg text')].filter((t) => { const r = t.getBBox(); const badge = !!t.closest('g[transform]'); return r.x < (badge ? 85 : 56) || r.x + r.width > (badge ? 515 : 1540); }).map((t) => t.textContent.slice(0, 50)));
+    if (spill.length) fail.push(`certificate ${code}: text runs past the border: "${spill[0]}"`);
+    if (!s.art.startsWith(`${code} Ready`)) fail.push(`certificate ${code}: preview shows "${s.art}"`);
+  }
+  // AZ-900 earned and AI-300 passed: both states must keep the full list.
+  await q.evaluate((m) => localStorage.setItem('msdb-azure-progress-v1', JSON.stringify({ mocks: m })), [mock(), mock('ai-300')]);
+  await q.goto(`${BASE}/certificate/?exam=az-900`, { waitUntil: 'load' });
+  expect('AZ-900 to claim', await state(), { on: 'az-900', claim: true, show: false });
+  await q.fill('#c-name', 'QA Learner'); await q.click('#c-form button');
+  expect('AZ-900 earned', await state(), { on: 'az-900', claim: false, show: true, go: 'See my AZ-900 certificate' });
+  const shared = q.url();
+  await q.goto(`${BASE}/certificate/`, { waitUntil: 'load' });
+  expect('opens on what was earned', await state(), { on: 'az-900', show: true });
+  await q.click('[data-c-exam="ai-300"]'); await q.waitForURL(/exam=ai-300/);
+  expect('AI-300 to claim', await state(), { on: 'ai-300', claim: true, go: 'Claim my AI-300 certificate' });
+  await q.evaluate(() => localStorage.clear()); // someone else opens the shared link
+  await q.goto(shared, { waitUntil: 'load' });
+  expect('shared link', await state(), { show: true, claim: false });
+  if (!(await q.evaluate(() => document.querySelector('#c-show').compareDocumentPosition(document.querySelector('#c-top')) & 4))) fail.push('certificate: a shared certificate should come before the exam list');
+  await c2.close();
+}
+
 // 4b. My Progress follows the chosen exam: every live exam has a button, and each one drives the whole page.
 const pgExams = await p.$$eval('[data-pg-exam]', (els) => els.map((e) => ({ slug: e.dataset.pgExam, code: e.textContent.trim() })));
 if (pgExams.length < 2) fail.push(`progress: expected a button per live exam, got ${pgExams.length}`);
