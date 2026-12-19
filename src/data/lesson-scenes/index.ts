@@ -6,10 +6,11 @@ import { AI901_SCENES } from './ai-901';
 import { GH300_SCENES } from './gh-300';
 import { AI200_SCENES } from './ai-200';
 import { AI500_SCENES } from './ai-500';
+import { AI300_SCENES } from './ai-300';
 
 /** Every lesson's stick-figure scene, keyed <cert>/<module>/<lesson slug>. */
 export const LESSON_SCENES: Record<string, SceneSpec> = {
-  ...AZ900_SCENES, ...AZ104_SCENES, ...AI103_SCENES, ...AI901_SCENES, ...GH300_SCENES, ...AI200_SCENES, ...AI500_SCENES,
+  ...AZ900_SCENES, ...AZ104_SCENES, ...AI103_SCENES, ...AI901_SCENES, ...GH300_SCENES, ...AI200_SCENES, ...AI500_SCENES, ...AI300_SCENES,
 };
 
 /** The scene for a lesson URL such as /az-900/cloud-concepts/elasticity/. */

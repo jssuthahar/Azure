@@ -1,0 +1,186 @@
+---
+title: 'Choose and Deploy Foundation Models: Serverless API or Managed Compute'
+seoTitle: 'Foundry Models: Serverless vs Managed Compute | AI-300'
+description: 'Pick a foundation model for the job, then choose how to host it in Microsoft Foundry: pay per token with standard or serverless, or managed compute by uptime.'
+answer: >-
+  Choose the model from the **use case**, then choose how to host it. A **standard deployment** in a Foundry resource (and a **serverless API** endpoint) bills **per token** with no machines to size. **Managed compute** hosts open or custom models on virtual machines you pay for by uptime and need quota for. Use pay-per-token unless you must host the model yourself, and match the model family to the job: small, reasoning, chat or embedding.
+updated: 2026-12-18
+readingMinutes: 10
+keyTerms:
+  - term: Standard deployment
+    definition: >-
+      A deployment of a Foundry model in a Foundry resource, billed per token, with regional, data zone or global processing.
+  - term: Serverless API endpoint
+    definition: >-
+      A hosted endpoint for a partner or community model with pay-as-you-go billing and no virtual machines to manage.
+  - term: Managed compute
+    definition: >-
+      A deployment that hosts a model on virtual machines you size, using your quota and billed by compute uptime.
+  - term: Small language model
+    definition: >-
+      A compact model that is cheap and fast, suited to narrow, high-volume tasks.
+  - term: Reasoning model
+    definition: >-
+      A model that works through several steps before answering, suited to multistep decisions.
+interview:
+  - level: beginner
+    q: 'What is the difference between serverless and managed compute for a model?'
+    a: >-
+      Serverless bills per token and there are no machines to manage. Managed compute puts the model on virtual machines you size, using your quota, and bills for the hours they run even when nobody calls them.
+    followUps: []
+  - level: intermediate
+    q: 'How do you choose a model for a support assistant?'
+    a: >-
+      Start from the use case, shortlist two or three models, and score them on our own test questions. Then compare cost per call and latency at our volume. I use a small model for labelling and routing and keep a reasoning model for the hard cases.
+    followUps: []
+  - level: experienced
+    q: 'When would you pick managed compute?'
+    a: >-
+      When the model isn't offered as a pay-per-token deployment, such as an open-weight or custom model, or when we must host it on our own quota. I'd also check that steady usage justifies paying for the machines all day.
+    followUps: []
+  - level: scenario
+    q: 'A weekend demo ran on managed compute and the bill was large. What do you change?'
+    a: >-
+      Move the demo to a pay-per-token deployment, and put a budget alert on the resource group. If managed compute is truly needed, delete the deployment when the demo ends so the VMs stop billing.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Standard deployments in a Foundry resource are the preferred option and bill per token.'
+    - 'Serverless API endpoints are pay-as-you-go for partner and community models.'
+    - 'Managed compute hosts open or custom models and bills by compute uptime.'
+    - 'Match the model family to the task, then test on your data.'
+    - 'Check quota, cost and latency at your expected volume.'
+  mistakes:
+    - 'Using managed compute for a short demo.'
+    - 'Using a large reasoning model for simple labelling.'
+    - 'Choosing from a leaderboard without testing on your own questions.'
+  examTips:
+    - '"Pay per token, nothing to manage" points to **standard or serverless**.'
+    - '"Host an open-weight or custom model on your quota" points to **managed compute**.'
+    - '"Cheap, fast, narrow, high volume" points to a **small model**.'
+  quick:
+    - q: 'How does managed compute bill?'
+      a: 'By compute uptime.'
+    - q: 'How does a standard deployment bill?'
+      a: 'Per token.'
+    - q: 'What does managed compute need in your subscription?'
+      a: 'Virtual machine quota.'
+    - q: 'Which model type makes vectors?'
+      a: 'An embedding model.'
+    - q: 'Which model suits multistep decisions?'
+      a: 'A reasoning model.'
+references:
+  - title: 'Deployment types for Microsoft Foundry Models'
+    url: https://learn.microsoft.com/azure/ai-foundry/foundry-models/concepts/deployment-types
+  - title: 'Deploy Microsoft Foundry Models in the Foundry portal'
+    url: https://learn.microsoft.com/azure/ai-foundry/foundry-models/how-to/create-model-deployments
+  - title: 'Model catalog and collections in Microsoft Foundry'
+    url: https://learn.microsoft.com/azure/ai-foundry/concepts/foundry-models-overview
+related:
+  - foundation-model-versioning-and-ptu
+  - foundry-resources-and-project-environments
+  - deploy-foundry-with-bicep-and-cli
+---
+
+## Start with a question
+
+<Story question="Should you hire a taxi or buy a car?">
+
+For a trip you'll make twice a month, you take a taxi. The meter runs only while you ride, and the garage is somebody else's problem. If you drive every day, all day, owning a car can make sense. But a car you own costs money sitting in the garage, too.
+
+Hosting a model works the same way. **Pay per token** is the taxi. **Managed compute** is the car: it's yours, you choose it, and you pay for every hour it exists.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine you want pizza. You can **order a slice** and pay only for what you eat. Or you can **rent a whole pizza oven** and cook yourself. The oven lets you make any pizza you like, even weird ones nobody sells. But you pay for the oven every hour, even while you're asleep.
+
+Ordering a slice is a **serverless** deployment. Renting the oven is **managed compute**.
+
+</Eli10>
+
+## The technical explanation
+
+### Three ways to host a model
+
+| Option | Where it lives | Billing | Typical models |
+| --- | --- | --- | --- |
+| **Standard deployment** in a Foundry resource | The Foundry resource | Per token (or reserved PTUs) | Flagship models sold directly by Azure, many partner models |
+| **Serverless API endpoint** | A project on an AI hub | Per token, pay as you go | Partner and community models, regional only |
+| **Managed compute** | A project on an AI hub | Compute core hours | Open-weight and custom models, such as Hugging Face models |
+
+Foundry recommends the first option whenever the model supports it. It offers the widest set of features: regional, data zone and global processing, provisioned throughput, content filtering and keyless Microsoft Entra ID authentication. For the exam, "serverless" is the **pay-per-token** idea, and "managed compute" is the **host it yourself on virtual machines** idea.
+
+### What managed compute asks of you
+
+- **Quota.** You need virtual machine quota for the VM family in your subscription and region.
+- **Sizing.** You choose the VM size and the instance count. Too small is slow, too large is waste.
+- **Cost while idle.** The VMs bill for every hour the deployment exists. Delete it when you finish.
+- **Fewer built-in features.** Managed compute endpoints don't give you the content filtering or keyless sign-in that standard deployments do.
+
+### Pick the model from the use case
+
+Don't start from the biggest model. Start from the job.
+
+| Use case | Model family | Why |
+| --- | --- | --- |
+| Label 10,000 tickets a day | **Small language model** | Cheap and fast for narrow work |
+| Decide a refund by several policy rules | **Reasoning model** | Works through steps before it answers |
+| Friendly customer chat | **General chat model** | Good instruction following at a fair price |
+| Search over policy documents | **Embedding model** | Makes vectors. It doesn't chat. |
+
+Then **test on your own data**. Score two or three candidates on the same questions and compare quality, cost per call and latency at your expected volume. A leaderboard tells you how a model did on someone else's questions.
+
+```bash
+az cognitiveservices account deployment create -n contoso-foundry -g rg-genaiops-prod \
+  --deployment-name support-chat --model-name gpt-4.1-mini \
+  --sku-name GlobalStandard --sku-capacity 50
+```
+
+`GlobalStandard` is a **deployment type**: pay per token, with processing allowed in any Azure region. `DataZoneStandard` keeps processing in a data zone, and `Standard` keeps it in one region.
+
+<TryIt labs="mlo-genaiops-models-ptu" text="Match use cases to models, see why a chat model doesn't fit search, then deploy gpt-4.1-mini as a standard deployment." />
+
+<Callout type="exam">
+Read for **who hosts the model and how it bills**. "Pay per token, no infrastructure" is **standard or serverless**. "Open-weight or custom model on our own quota" is **managed compute**. Then read for **fit**: narrow and high volume is a **small model**, multistep judgement is a **reasoning model**, vectors for search is an **embedding model**.
+</Callout>
+
+<DeepDive title="Why the portal shows fewer options than you expect">
+
+Microsoft Foundry has moved most deployments to the **Foundry resource**, so the portal tends to pick that for you. Serverless API endpoints and managed compute belong to **hub-based projects**, which many teams still use for partner models and open-weight models. If a deployment option you expect is missing, check whether you're in a Foundry resource project or a hub project, and which models support which option on the model's catalog page.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="A marketing demo of an open-weight model ran on two GPU virtual machines over a long weekend. Nobody called it after Friday, and the compute bill was the largest line in the month."
+  service="A pay-per-token standard deployment of gpt-4.1-mini for the chat demo and a small model for ticket labelling. Managed compute stays only for the one open-weight model that has no serverless option."
+  why="Billing now follows tokens used, so an idle demo costs nothing, and the one managed compute deployment has an owner and a delete date."
+  outcome="Demo costs dropped to a few rupees per day, and every managed compute deployment carries an expiry tag."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Pay per token for demos, spiky traffic and most production chat.',
+    'Managed compute for open-weight or custom models you must host.',
+    'A small model for narrow, high-volume tasks.',
+  ]}
+  avoid={[
+    'Managed compute for short demos or low traffic.',
+    'A reasoning model for simple labelling.',
+    'Choosing a model from a leaderboard without testing on your data.',
+  ]}
+  alternatives={[
+    '<strong>Provisioned throughput</strong> for steady, high volume with predictable latency (next lesson).',
+    '<strong>Global Batch</strong> for large offline jobs that can wait.',
+    '<strong>Fine-tuning</strong> when prompts alone can\'t reach the quality you need.',
+  ]}
+/>

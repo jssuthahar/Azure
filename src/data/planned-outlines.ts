@@ -49,16 +49,6 @@ export const PLANNED_OUTLINES: Record<string, PlannedOutline> = {
     ],
     note: 'SC-500 replaced AZ-500, which Microsoft retired on 31 August 2026. Existing AZ-500 certifications cannot be renewed.',
   },
-  'ai-300': {
-    asOf: '', verifiedOn: '2026-11-20', passingScore: 700, owner: 'Microsoft',
-    domains: [
-      { title: 'Design and implement an MLOps infrastructure', weight: '15–20%' },
-      { title: 'Implement machine learning model lifecycle and operations', weight: '25–30%' },
-      { title: 'Design and implement a GenAIOps infrastructure', weight: '20–25%' },
-      { title: 'Implement generative AI quality assurance and observability', weight: '10–15%' },
-      { title: 'Optimize generative AI systems and model performance', weight: '10–15%' },
-    ],
-  },
   'ab-620': {
     asOf: 'December 18, 2026', verifiedOn: '2026-11-20', passingScore: 700, owner: 'Microsoft',
     domains: [

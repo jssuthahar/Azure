@@ -1,0 +1,206 @@
+---
+title: 'Retraining Triggers and Alerts When Thresholds Are Crossed'
+seoTitle: 'Retraining Triggers and Alerts in Azure ML | AI-300'
+description: 'Turn a monitor breach into the right action: email alerts, Azure Monitor action groups, Event Grid events that start a pipeline, and scheduled retraining jobs.'
+answer: >-
+  A monitor breach should lead to a **planned response**. Set `alert_enabled` and **emails** on each signal, use **Azure Monitor** alerts with an **action group** for endpoint metrics, and subscribe to **Event Grid** (event type **Run status changed**, filtered to breached thresholds) to start a **retraining pipeline** through a Function, Logic App or GitHub Actions workflow. A **cron schedule** on a pipeline job is the simple safety net. Ask for the breach to persist, and send data quality problems to a person.
+updated: 2026-12-18
+readingMinutes: 11
+keyTerms:
+  - term: Alert notification
+    definition: >-
+      The emails a model monitor sends when a metric exceeds its threshold.
+  - term: Action group
+    definition: >-
+      An Azure Monitor set of notification and action targets, such as email, SMS, a webhook, an Azure Function or a Logic App.
+  - term: Event Grid subscription
+    definition: >-
+      A rule that routes events from the workspace, such as a monitoring run that breached a threshold, to a handler.
+  - term: Job schedule
+    definition: >-
+      A schedule with a recurrence or cron trigger that submits a job, such as a retraining pipeline, on a fixed timetable.
+  - term: Retraining gate
+    definition: >-
+      A pipeline step that registers or promotes a new model version only if it beats the current one.
+interview:
+  - level: beginner
+    q: 'What is the simplest way to retrain regularly?'
+    a: >-
+      Put the training pipeline on a schedule. A cron or recurrence trigger submits the pipeline job on a timetable, for example every Sunday at 2 a.m., whether or not anything drifted.
+    followUps: []
+  - level: intermediate
+    q: 'How do you start retraining only when drift is found?'
+    a: >-
+      Subscribe to Event Grid events from the workspace. Choose the Run status changed event and filter to the monitor's threshold-breached tag. The handler, such as an Azure Function or a GitHub Actions workflow, decides and submits the pipeline job.
+    followUps: []
+  - level: experienced
+    q: 'Which signals should not retrain automatically?'
+    a: >-
+      Data quality breaches. Nulls or type errors usually come from a broken upstream feed, so I alert the data owner. Retraining on bad data makes the model worse. I also ask for drift to persist across more than one run, and I add a cooldown so one noisy week can't start a costly loop.
+    followUps: []
+  - level: scenario
+    q: 'What stops a retrained model from making things worse?'
+    a: >-
+      A gate in the pipeline. It evaluates the new model against the current one on a holdout set and registers a new version only if it's better. Then the release still goes through mirroring and a canary before it takes all traffic.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Monitor thresholds can email people and raise Event Grid events.'
+    - 'Use the Run status changed event type, not the old dataset drift event.'
+    - 'A cron or recurrence schedule on a pipeline job gives regular retraining.'
+    - 'Persistence rules and cooldowns prevent noisy triggers.'
+    - 'Data quality problems go to a person, not to retraining.'
+  mistakes:
+    - 'Subscribing to the legacy dataset drift event, which belongs to data drift v1.'
+    - 'Retraining on every single breach.'
+    - 'Auto-promoting a retrained model with no evaluation gate.'
+  examTips:
+    - '"Start a pipeline when a monitor breaches" points to **Event Grid**.'
+    - '"Retrain every week" points to a **job schedule**.'
+    - '"Notify the on-call team about high latency" points to **Azure Monitor alerts and an action group**.'
+  quick:
+    - q: 'Which Event Grid event type reports monitor breaches?'
+      a: 'Run status changed.'
+    - q: 'Which command creates a retraining schedule?'
+      a: 'az ml schedule create.'
+    - q: 'What do alert_enabled and emails do?'
+      a: 'They send email when a signal breaches.'
+    - q: 'Where do data quality alerts go?'
+      a: 'To the data owner first.'
+    - q: 'What gates a retrained model?'
+      a: 'An evaluation step that registers it only if it is better.'
+references:
+  - title: 'Monitor model performance in production'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-monitor-model-performance
+  - title: 'Model monitoring in production'
+    url: https://learn.microsoft.com/azure/machine-learning/concept-model-monitoring
+  - title: 'Schedule machine learning pipeline jobs'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-schedule-pipeline-job
+related:
+  - ml-data-drift-and-model-monitoring
+  - safe-rollout-and-rollback-for-ml-endpoints
+  - azure-ml-training-pipelines
+---
+
+## Start with a question
+
+<Story question="A smoke alarm rings at 3 a.m. What should happen next?">
+
+It depends on the alarm. A toast burning gets a person to open a window. A real fire calls the fire brigade. The alarm itself doesn't decide. A **plan** does: who gets woken, what runs automatically and what waits for a human.
+
+A model monitor is the smoke alarm. The **trigger** is the plan: email someone, start the retraining pipeline, or both, with rules so a burnt toast doesn't call out the fire brigade.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Your robot's spelling is getting worse. You need a plan for what happens next.
+
+Plan A: every Sunday, the robot goes back to school for a refresher, no matter what. That's a **schedule**.
+
+Plan B: a bell rings when the spelling test score drops. Someone hears the bell and sends the robot back to school. That's an **event trigger**.
+
+Plan C: if the test sheets themselves are torn and blank, don't send the robot to school at all. Tell the teacher to fix the sheets. That's an **alert to a person**.
+
+</Eli10>
+
+## The technical explanation
+
+### Three ways to hear about a problem
+
+| Path | Where it comes from | What it can do |
+| --- | --- | --- |
+| **Monitor alert emails** | `alert_notification.emails` on the monitor, with `alert_enabled: true` on each signal | Emails the listed people when a metric exceeds its threshold. The out-of-box monitor emails its creator |
+| **Azure Monitor alerts** | Metrics and logs of the endpoint (latency, errors, CPU, capacity) | Fires an **action group**: email, SMS, push, webhook, Azure Function, Logic App or an ITSM tool |
+| **Event Grid events** | The workspace raises an event when a monitoring run changes status | Routes to Event Hubs, Azure Functions, Logic Apps or a webhook, which can start a pipeline |
+
+### Event-driven retraining
+
+Set it up once per workspace:
+
+1. Create an Event Grid **system topic** for the Azure Machine Learning workspace (the portal does this when you add a subscription under the workspace's **Events** page).
+2. Create an **event subscription**, for example `MonitoringEvent`. For event types select **Run status changed**. Do **not** select *Dataset drift detected*: that belongs to the retired data drift v1, not model monitoring.
+3. Add an **advanced filter**: key `data.RunTags.azureml_modelmonitor_threshold_breached`, operator **String contains**, value `has failed due to one or more features violating metric thresholds`. To react to one signal only, filter on that signal's name, which has the form `<monitor-name>_<signal-description>`.
+4. Point it at a **handler**: an Azure Function, a Logic App, Event Hubs or a webhook.
+
+The handler is where the **decision** lives. It can submit the retraining pipeline job (`az ml job create`, the SDK or REST), call a GitHub Actions `workflow_dispatch`, or only post to Teams.
+
+### Scheduled retraining
+
+A **job schedule** runs a pipeline on a timetable, with either a **recurrence** or a **cron** trigger:
+
+```yaml
+$schema: https://azuremlschemas.azureedge.net/latest/schedule.schema.json
+name: churn_retrain_weekly
+trigger:
+  type: cron
+  expression: "0 2 * * 0"
+  time_zone: UTC
+create_job: ./deploy-retrain-pipeline.yml
+```
+
+```bash
+az ml schedule create -f deploy-retrain-schedule.yml
+az ml schedule list -o table
+az ml schedule disable --name churn_retrain_weekly
+```
+
+Monitors use the same `az ml schedule` commands, so one list shows both. Use `disable` to pause retraining and `enable` to bring it back without deleting anything.
+
+### Rules that make triggers behave
+
+| Rule | Why |
+| --- | --- |
+| **Persistence**: drift in 2 runs in a row | One noisy day shouldn't start a costly job |
+| **Cooldown**: no new retrain for N days | Stops a retrain loop |
+| **Data quality goes to a person** | Retraining on a broken feed bakes the fault in |
+| **Evaluation gate in the pipeline** | Register a new version only if it beats the current one on a holdout set |
+| **Release safely** | A new version still goes through mirroring, a canary and a rollback plan |
+| **Cost guardrail** | Limit the compute cluster and the number of runs per week |
+
+The same decision rules can sit in the handler or in a small script. The practice lab has one that returns *alert*, *retrain* or *ignore* for a signal and a number of consecutive runs.
+
+<TryIt labs="mlo-deploy-retrain" text="Schedule the weekly retraining pipeline, then test the rule on drift, persistent drift and a data quality breach." />
+
+<Callout type="exam">
+Pick the trigger by the wording. "Start the pipeline when the monitor finds drift" is an **Event Grid** subscription on **Run status changed**. "Retrain every Sunday night" is a **job schedule with a cron trigger**. "Notify the on-call team when latency is high" is an **Azure Monitor alert with an action group**. And if the event type offered is *Dataset drift detected*, it's the wrong one for model monitoring.
+</Callout>
+
+<DeepDive title="Closing the loop without losing control">
+
+A fully automatic loop (breach, retrain, register, deploy) is attractive and risky. A retrained model can pass its metrics and still behave differently for a group of customers. A common middle path automates the retrain and the registration, then stops at a **human approval** before the rollout starts. The rollout itself is the safe rollout from the previous lesson: mirror, canary, watch, promote. Approvals can be a manual step in a GitHub Actions environment or an Azure Pipelines gate. You get most of the speed and keep a person at the moment of risk.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Telecom (fictional)"
+  industry="Telecommunications"
+  problem="Drift alerts arrived by email on Friday nights. Nobody retrained until Monday, and a data feed fault once triggered a retrain that made the model worse."
+  service="A weekly retraining schedule as a safety net, an Event Grid subscription on monitor breaches that starts the pipeline after drift persists for two runs, and an alert-only path for data quality."
+  why="The schedule guarantees regular refreshes, the event path reacts to real drift, and the pipeline registers a new version only if it beats the current model."
+  outcome="Drift gaps shrank from days to hours, the feed fault produced an email to the data owner instead of a retrain, and every new version went through a canary."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Your monitor already works and you want a defined response to a breach.',
+    'The data changes regularly and a scheduled refresh is cheap.',
+    'You can evaluate a new model automatically against the current one.',
+  ]}
+  avoid={[
+    'Retraining on every single threshold breach.',
+    'Retraining automatically on a data quality alert.',
+    'Promoting a retrained model with no evaluation gate or rollout.',
+  ]}
+  alternatives={[
+    '<strong>A schedule only</strong> for stable data where drift is rare.',
+    '<strong>Alerts only</strong> for high-risk models where a person approves every retrain.',
+    '<strong>Retraining on new labelled data arriving</strong> with a storage event trigger.',
+  ]}
+/>

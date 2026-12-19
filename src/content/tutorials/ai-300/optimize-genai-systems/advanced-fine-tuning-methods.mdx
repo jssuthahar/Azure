@@ -1,0 +1,197 @@
+---
+title: 'Advanced Fine-Tuning: Supervised, Preference and Reinforcement Methods'
+seoTitle: 'Fine-Tuning Methods: SFT, DPO and RFT | AI-300'
+description: 'Choose between supervised, preference and reinforcement fine-tuning in Microsoft Foundry, prepare the data and set hyperparameters with validation.'
+answer: >-
+  **Fine-tune only after prompts and retrieval fall short.** Use **supervised fine-tuning (SFT)** when you have prompt and ideal-answer pairs and want a consistent format, tone or task pattern. Use **direct preference optimization (DPO)** when you have a **preferred** and a **non-preferred** answer for each prompt. Use **reinforcement fine-tuning (RFT)** on a reasoning model when a **grader** can score answers automatically. Always keep a **validation file**, because it shows overfitting.
+updated: 2026-12-18
+readingMinutes: 11
+keyTerms:
+  - term: Supervised fine-tuning (SFT)
+    definition: >-
+      Training on prompt and ideal-answer pairs so the model learns to produce similar outputs.
+  - term: Direct preference optimization (DPO)
+    definition: >-
+      Training on pairs of a preferred and a non-preferred answer so the model learns which one to favour.
+  - term: Reinforcement fine-tuning (RFT)
+    definition: >-
+      Training a reasoning model by scoring its answers with a grader and rewarding the ones that score well.
+  - term: Parameter-efficient tuning (LoRA-style)
+    definition: >-
+      Training a small set of added weights instead of every weight, which lowers cost and memory.
+  - term: Validation loss
+    definition: >-
+      The error on held-out examples. If it rises while training loss falls, the model is overfitting.
+interview:
+  - level: beginner
+    q: 'When should you fine-tune instead of improving the prompt?'
+    a: >-
+      When a good prompt and good retrieval still can't give the format, tone or behaviour you need, and you have many examples that show it. Fine-tuning changes how the model behaves. It's a poor way to add facts that change.
+    followUps: []
+  - level: intermediate
+    q: 'How do SFT and DPO data differ?'
+    a: >-
+      SFT data has one ideal answer per prompt. DPO data has two answers per prompt, a preferred one and a non-preferred one, so the model learns a direction, not a target text.
+    followUps: []
+  - level: experienced
+    q: 'What does reinforcement fine-tuning need that SFT does not?'
+    a: >-
+      A reasoning model and a grader that returns a score for each answer, plus problems with a checkable result. The model explores answers and the grader rewards the good ones, so the signal is correctness rather than copying.
+    followUps: []
+  - level: scenario
+    q: 'Validation loss starts rising at epoch 4 of 8. What do you do?'
+    a: >-
+      The model is memorising. I'd use the checkpoint from before the rise, or retrain with fewer epochs, more varied data or a lower learning rate multiplier.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Try prompts and RAG first. Fine-tune for the gap that remains.'
+    - 'SFT copies ideal answers, DPO learns preferences, RFT rewards graded reasoning.'
+    - 'DPO data needs preferred and non-preferred outputs.'
+    - 'RFT needs a reasoning model and a grader.'
+    - 'Keep a validation set and watch validation loss.'
+  mistakes:
+    - 'Fine-tuning to add facts that change weekly.'
+    - 'Training with no validation file.'
+    - 'Too many epochs on a small dataset.'
+  examTips:
+    - '"Pairs of better and worse answers" points to **DPO**.'
+    - '"Automatic grader, reasoning model" points to **reinforcement fine-tuning**.'
+    - '"Needs the latest facts" points to **RAG**, not fine-tuning.'
+  quick:
+    - q: 'Which method uses a grader?'
+      a: 'Reinforcement fine-tuning.'
+    - q: 'Which method uses preferred and non-preferred answers?'
+      a: 'DPO.'
+    - q: 'What file shows overfitting?'
+      a: 'The validation file.'
+    - q: 'What do you deploy after training?'
+      a: 'The fine-tuned model.'
+    - q: 'Which approach handles facts that change often?'
+      a: 'Retrieval (RAG).'
+references:
+  - title: 'Customize a model with fine-tuning in Microsoft Foundry'
+    url: https://learn.microsoft.com/azure/ai-foundry/openai/how-to/fine-tuning
+  - title: 'Direct preference optimization'
+    url: https://learn.microsoft.com/azure/ai-foundry/openai/how-to/fine-tuning-direct-preference-optimization
+  - title: 'Reinforcement fine-tuning'
+    url: https://learn.microsoft.com/azure/ai-foundry/openai/how-to/reinforcement-fine-tuning
+related:
+  - synthetic-data-for-fine-tuning
+  - fine-tuned-model-monitoring-and-promotion
+  - rag-relevance-metrics-and-ab-testing
+---
+
+## Start with a question
+
+<Story question="When is it worth teaching the model itself, not just handing it better notes?">
+
+A new Contoso support agent can read the policy binder (that's RAG). But after weeks of reading, she still writes long, vague replies, and the manager wants two sentences with the policy id every time. Handing her better notes doesn't change her **habits**.
+
+Fine-tuning changes the model's habits. You show it many examples of the behaviour you want, and it adjusts. The choice of method depends on what kind of examples you have.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+You're training a puppy, three different ways.
+
+**Copy me:** you show the puppy exactly what to do, again and again, and it copies you. That's **SFT**.
+
+**Which is better?** you show two tricks and say "this one, not that one". Over time it prefers the better trick. That's **DPO**.
+
+**Earn points:** the puppy tries things and gets a treat when a referee says it's right. That's **reinforcement fine-tuning**, and the referee is the **grader**.
+
+</Eli10>
+
+## The technical explanation
+
+### Try the cheaper fixes first
+
+1. A clearer **prompt** and a few examples in the prompt.
+2. Better **retrieval** for facts that change (RAG).
+3. **Fine-tuning** for behaviour that remains wrong: format, tone, a task pattern, shorter prompts.
+
+Fine-tuning isn't a good way to add knowledge that changes often. The facts go stale inside the weights, and retraining for every policy update is slow.
+
+### The three methods
+
+| | **SFT** | **DPO** | **RFT** |
+| --- | --- | --- | --- |
+| Data | Prompt + ideal answer | Prompt + preferred + non-preferred answer | Prompt + reference answer + a grader |
+| Model type | Chat model | Chat model | Reasoning model |
+| Teaches | Copy the target output | Prefer one kind of answer | Reason towards correct answers |
+| Use for | Format, tone, task patterns | Style, concision, safety preferences | Checkable reasoning (maths, rules, code) |
+| Data effort | Medium | Medium | High, a grader must exist |
+
+Which base models support which method changes over time, so check the current list in Foundry before you plan.
+
+```jsonl
+{"messages":[{"role":"system","content":"Answer in two sentences and cite the policy id."},
+             {"role":"user","content":"Is a locum covered?"},
+             {"role":"assistant","content":"Yes, while the locum is registered. See policy P-4471, section 3."}]}
+```
+
+A DPO line holds `input`, a `preferred_output` and a `non_preferred_output`. An RFT line holds the problem and a reference answer, and a **grader** (for example an exact-match check or a model-based score) turns each attempt into a number.
+
+### Parameter-efficient tuning
+
+Updating every weight is expensive. Methods in the **LoRA** family add small trainable layers and leave the base weights alone, which lowers memory and cost and keeps the base model reusable. When you tune open models in Foundry or Azure Machine Learning, this is the usual starting point. Hosted tuning for supported models handles the technique for you.
+
+### Hyperparameters and validation
+
+- **Epochs:** passes over the data. Too many on a small set means memorising.
+- **Batch size:** examples per step.
+- **Learning rate multiplier:** how big each update is. Too high can wreck what the model already knows.
+- **Validation file:** held-out examples. Training loss should fall. **Validation loss** should fall and then flatten. If it rises, stop or use an earlier **checkpoint**.
+
+Start with the defaults, read the loss curves, and change one value at a time.
+
+### Data quality beats data volume
+
+A few hundred clean, varied examples usually beat thousands of noisy ones. Remove duplicates, fix wrong answers, keep the system prompt the same as in production, and keep personal data out.
+
+<TryIt labs="mlo-optimize-finetune-methods" text="Submit an SFT, a DPO and a reinforcement fine-tuning job and read what each one needs." />
+
+<Callout type="exam">
+Match the data to the method. "Prompt and ideal response" is **SFT**. "Preferred and non-preferred response" is **DPO**. "Grader and reasoning model" is **reinforcement fine-tuning**. "Latest facts" is **retrieval**, and "validation loss rising" means **overfitting**.
+</Callout>
+
+<DeepDive title="Why 'more epochs' is not 'more learning'">
+
+Each epoch shows the model the same examples again. After a few passes it has learned the pattern, and more passes start teaching it the exact wording of your examples. Training loss keeps dropping, which looks like progress, but on new questions it gets worse. That's why the **validation** curve matters. The best model is usually saved at the point where validation loss stops improving.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Insurance (fictional)"
+  industry="Insurance"
+  problem="The policy assistant answered correctly but rambled, forgot to cite the policy id and mixed up the late-notice rule in payout calculations."
+  service="SFT on 340 two-sentence answers for format, DPO on 280 preference pairs for concise cited answers, and a reinforcement fine-tuning trial on a reasoning model with a payout grader."
+  why="Each method matched the data the team had and the problem it solved, and the validation file stopped them overfitting."
+  outcome="Format compliance rose from about 71 to 94 percent in testing, and prompts shrank because the rules no longer had to be repeated."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'The problem is behaviour: format, tone, task pattern or concision.',
+    'You have clean examples and a validation set.',
+    'You want shorter prompts and lower latency at high volume.',
+  ]}
+  avoid={[
+    'The model needs facts that change often. Use RAG.',
+    'You have fewer than a few dozen good examples.',
+    'A prompt change hasn\'t been tried yet.',
+  ]}
+  alternatives={[
+    '<strong>Prompt engineering</strong> and few-shot examples.',
+    '<strong>RAG</strong> for current knowledge.',
+    '<strong>A different base model</strong> when capability, not behaviour, is the gap.',
+  ]}
+/>

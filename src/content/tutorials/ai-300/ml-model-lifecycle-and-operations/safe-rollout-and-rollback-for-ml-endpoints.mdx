@@ -1,0 +1,209 @@
+---
+title: 'Safe Rollout: Blue/Green Traffic, Mirroring and Rollback'
+seoTitle: 'Safe Rollout and Rollback for ML Endpoints | AI-300'
+description: 'Roll out a new model on a managed online endpoint with a blue/green deployment, mirrored traffic, a canary traffic split and a one-command rollback.'
+answer: >-
+  Deploy the new model as a second deployment (green) beside the live one (blue), then change **traffic** in small steps. First **mirror** a percentage of live requests to green (up to 50%) so you see its latency and errors with no customer risk. Then give green a small **live** share, such as `blue=90 green=10`, and widen it. **Rollback** is a traffic change back to blue, because both deployments stay in place. Live traffic must total 100.
+updated: 2026-12-18
+readingMinutes: 11
+keyTerms:
+  - term: Blue/green deployment
+    definition: >-
+      Running the current version (blue) and the new version (green) side by side behind one endpoint, and moving traffic between them.
+  - term: Mirrored traffic
+    definition: >-
+      A copy of a share of live requests sent to a shadow deployment. Its responses are discarded, so clients never see them.
+  - term: Canary
+    definition: >-
+      Sending a small share of live traffic to the new deployment to check it with real users before widening.
+  - term: Traffic split
+    definition: >-
+      The percentages of live requests that each deployment of an endpoint receives. They total 100.
+  - term: Rollback
+    definition: >-
+      Returning traffic to the previous deployment after a problem with the new one.
+interview:
+  - level: beginner
+    q: 'What is blue/green?'
+    a: >-
+      Two versions running at the same time behind one endpoint. Blue is the current one, green is the new one. You move traffic from blue to green gradually, and if green has a problem you move it back.
+    followUps: []
+  - level: intermediate
+    q: 'What is the point of mirroring if the answers are thrown away?'
+    a: >-
+      You get green's latency, error rate and logs under real load, without any customer seeing a result. It's the safest first step. It tells you whether the new deployment can handle real requests before it answers any.
+    followUps: []
+  - level: experienced
+    q: 'What limits apply to mirroring and the traffic split?'
+    a: >-
+      Mirroring is capped at 50 percent, applies to one deployment at a time and isn't supported on Kubernetes online endpoints. A deployment gets live or mirrored traffic, not both. Live traffic across deployments must total 100. And if a client names a deployment in the call, that call isn't mirrored.
+    followUps: []
+  - level: scenario
+    q: 'Green had a higher error rate at 10 percent. What do you do?'
+    a: >-
+      Set blue to 100 and green to 0. It's one command and customers are back on the known good model right away. Then I read green's logs and metrics, fix it, and start again from mirroring.
+    followUps: []
+revision:
+  keyPoints:
+    - 'A new deployment starts with 0% live traffic.'
+    - 'Mirror up to 50% of requests; the shadow answers are discarded.'
+    - 'Live traffic must add up to 100 (or 0).'
+    - 'A deployment takes live traffic or mirrored traffic, not both.'
+    - 'Rollback is a traffic change while the old deployment still exists.'
+  mistakes:
+    - 'Updating the live deployment in place instead of adding a second one.'
+    - 'Deleting blue before green has proved itself.'
+    - 'Setting a traffic split that totals 95 or 110.'
+  examTips:
+    - '"Test with real requests, no customer impact" points to **mirrored traffic**.'
+    - '"Release to 10 percent of users first" points to a **traffic split**.'
+    - '"Return to the previous model quickly" points to **traffic back to blue**.'
+  quick:
+    - q: 'What is the maximum mirror percentage?'
+      a: '50 percent.'
+    - q: 'What must live traffic add up to?'
+      a: '100 percent.'
+    - q: 'Which flag sets live traffic?'
+      a: '--traffic "blue=90 green=10".'
+    - q: 'Which flag sets mirroring?'
+      a: '--mirror-traffic "green=10".'
+    - q: 'How do you roll back?'
+      a: 'Set blue to 100 and green to 0.'
+references:
+  - title: 'Perform safe rollout of new deployments for real-time inference'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-safely-rollout-online-endpoints
+  - title: 'Online endpoints for real-time inference'
+    url: https://learn.microsoft.com/azure/machine-learning/concept-endpoints-online
+  - title: 'Autoscale an online endpoint'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-autoscale-endpoints
+related:
+  - managed-online-and-batch-endpoints
+  - test-and-troubleshoot-ml-endpoints
+  - ml-data-drift-and-model-monitoring
+---
+
+## Start with a question
+
+<Story question="A restaurant wants to change its most popular recipe. Does it replace the dish for every table at once?">
+
+A careful chef doesn't. First the chef cooks the new dish in the back and the kitchen team tastes it, while the old dish still goes out. Then a few tables get the new dish and the staff watch their faces. If the tables complain, the old recipe comes straight back. If they love it, the new dish takes over.
+
+That's a **safe rollout**: try it quietly, expose a few people, widen slowly, and keep a way back.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+You made a better robot referee for your football game, but you're not sure it's ready.
+
+Step 1: both robots watch the game. The old robot makes the real calls. The new robot only whispers its opinion to you. That's **mirroring**.
+
+Step 2: the new robot makes a few calls, and the old one makes the rest. That's a **canary**.
+
+Step 3: if the new one messes up, the old one takes over again straight away. That's a **rollback**. If it's great, it takes over for good.
+
+</Eli10>
+
+## The technical explanation
+
+### The pieces
+
+One **endpoint**, two **deployments**:
+
+| Deployment | Model | Live traffic | Notes |
+| --- | --- | --- | --- |
+| **blue** | churn-model:1 | 100% | Serving customers today |
+| **green** | churn-model:2 | 0% | Created beside blue, no traffic yet |
+
+Two separate settings on the endpoint control what happens:
+
+- **`traffic`**: the share of **live** requests each deployment answers. Totals **100** (or 0 for none).
+- **`mirror_traffic`**: the share of live requests **copied** to a shadow deployment. Maximum **50%**, to **one** deployment, and the copies' answers are discarded.
+
+### The rollout, step by step
+
+```bash
+# 1. add green beside blue: no --all-traffic, so it gets 0%
+az ml online-deployment create -f deploy-green.yml
+
+# 2. test green by name
+az ml online-endpoint invoke --name churn-ep --deployment-name green --request-file deploy-sample.json
+
+# 3. shadow test: copy 10% of live requests to green
+az ml online-endpoint update --name churn-ep --mirror-traffic "green=10"
+
+# 4. canary: stop mirroring, give green 10% of live traffic
+az ml online-endpoint update --name churn-ep --mirror-traffic "green=0"
+az ml online-endpoint update --name churn-ep --traffic "blue=90 green=10"
+
+# 5a. rollback if needed
+az ml online-endpoint update --name churn-ep --traffic "blue=100 green=0"
+
+# 5b. or promote, then retire blue
+az ml online-endpoint update --name churn-ep --traffic "blue=0 green=100"
+az ml online-deployment delete --name blue --endpoint-name churn-ep --yes
+```
+
+What to watch at each stage (Azure Monitor metrics are broken out per deployment):
+
+| Stage | Look at | Move on when |
+| --- | --- | --- |
+| Test by name | Does the response look right? | The sample answers correctly |
+| Mirror | Latency percentiles, 4xx and 5xx counts, CPU, memory, logs | No errors and latency close to blue |
+| Canary | The same, plus business measures such as prediction mix | No regression at 10%, then 25%, 50% |
+| Promote | Everything, for a few days | Stable. Only then delete blue |
+
+### Rules and limits worth memorising
+
+- A **new deployment gets 0%** of the traffic unless you pass `--all-traffic`.
+- **Live traffic totals 100.** `blue=90 green=5` is rejected.
+- Mirroring is **not** available on Kubernetes online endpoints, and the cap exists because mirrored requests use the endpoint's **bandwidth quota** (the default is 5 MBps).
+- A deployment can take **live or mirrored** traffic, not both. Clear the mirror before the canary.
+- A call that **names a deployment** (`--deployment-name`) is **not** mirrored.
+- **Don't edit blue in place** to release a change. With no old deployment left to point traffic at, you've lost your quick rollback. A second deployment keeps both.
+- Batch endpoints roll out differently: create a new batch deployment and switch the endpoint **default**. Switching back is the rollback.
+
+<TryIt labs="mlo-deploy-rollout" text="Mirror 10% to green, canary it, roll back, then promote green and delete blue." />
+
+<Callout type="exam">
+Match the wording. "Validate with production traffic, **no impact on customers**" is **mirroring**. "Expose to a **small percentage** of users" is a **traffic split** or canary. "**Quickly** return to the previous version" is a **traffic update to the old deployment**. And if a split adds up to something other than 100, it's invalid.
+</Callout>
+
+<DeepDive title="Automating the staged rollout">
+
+Typing traffic commands by hand is fine for learning. In production, teams put the stages in a **GitHub Actions** (or Azure Pipelines) workflow: deploy green, run a smoke test by name, mirror, wait while a script reads the Azure Monitor metrics, then step the split from 10 to 25 to 50 to 100. The workflow's gate is a threshold ("p99 under 200 ms and 5xx at zero"), and failing it runs the rollback command. The same traffic settings are the control surface whether a person or a pipeline moves them.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Telecom (fictional)"
+  industry="Telecommunications"
+  problem="A new churn model went to every customer overnight. A bad feature mapping sent wrong scores to the retention team for two days before anyone noticed."
+  service="A managed online endpoint with blue (model v1) and green (model v2) deployments: mirror 10%, canary 10%, then promote, with a rollback command in the runbook."
+  why="Mirroring showed a 5xx spike on green with real payloads before any customer saw its answers, and the canary kept the blast radius small."
+  outcome="The same defect was caught during mirroring. Blue never stopped serving, and the fix shipped three days later through the same steps."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'A model change could affect customers and you need a fast way back.',
+    'You want latency and error evidence from real requests before exposing users.',
+    'The endpoint is managed online and can hold two deployments for a while.',
+  ]}
+  avoid={[
+    'Updating the only deployment in place for a risky change.',
+    'Keeping green and blue running for weeks without a decision. You pay for both.',
+    'Trying to mirror on a Kubernetes online endpoint, which doesn\'t support it.',
+  ]}
+  alternatives={[
+    '<strong>A batch default switch</strong> to release a new model for scheduled scoring.',
+    '<strong>Shadow testing offline</strong> by replaying collected production data against the new model.',
+    '<strong>An all-at-once release</strong> only for low-risk models with a rollback plan.',
+  ]}
+/>

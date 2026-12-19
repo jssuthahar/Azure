@@ -1,0 +1,186 @@
+---
+title: 'Foundry Network Security and Private Networking'
+seoTitle: 'Foundry Private Endpoints and Network Security | AI-300'
+description: 'Close the public endpoint of a Foundry resource, reach it through a private endpoint and linked private DNS zones, and test access from inside and outside.'
+answer: >-
+  By default a Foundry resource answers on the public internet. To lock it down, set **public network access** to **Disabled** (or **Selected networks** for named IPs and virtual networks), add a **private endpoint** in your virtual network, and link the **private DNS zones** so the resource name resolves to the private IP. Without the DNS zones the name still points at the public address. Connected resources such as storage need their own network settings.
+updated: 2026-12-18
+readingMinutes: 10
+keyTerms:
+  - term: Public network access
+    definition: >-
+      The setting that decides whether a resource accepts connections from the internet: all networks, selected networks, or disabled.
+  - term: Private endpoint
+    definition: >-
+      A network interface with a private IP in your virtual network that connects privately to an Azure resource.
+  - term: Private DNS zone
+    definition: >-
+      A DNS zone linked to a virtual network so a service name resolves to the private endpoint IP.
+  - term: Selected networks
+    definition: >-
+      A firewall mode that allows only listed IP ranges and virtual network subnets.
+  - term: Network isolation
+    definition: >-
+      Dividing a network into segments so resources only talk to the ones they must.
+interview:
+  - level: beginner
+    q: 'What does a private endpoint do?'
+    a: >-
+      It puts a network interface with a private IP address inside your virtual network and connects it to the Foundry resource. Apps in the network reach the resource over that private IP instead of the internet.
+    followUps: []
+  - level: intermediate
+    q: 'Why do you need private DNS zones with a private endpoint?'
+    a: >-
+      The app calls the resource by name. The private DNS zones, linked to the virtual network, make that name resolve to the private IP. Without them it resolves to the public address and the traffic goes the wrong way.
+    followUps: []
+  - level: experienced
+    q: 'What is the difference between selected networks and a private endpoint?'
+    a: >-
+      Selected networks keeps the public endpoint but only lets listed IP ranges and subnets in. A private endpoint gives the resource a private IP in your network, and with public access disabled the resource has no public path at all. I use a private endpoint for production.
+    followUps: []
+  - level: scenario
+    q: 'The app is in the virtual network but still gets a public IP for the name. What do you check?'
+    a: >-
+      Whether the three private DNS zones exist and are linked to the virtual network, and that the endpoint connection is approved. I test with a name lookup from a VM in that network.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Public network access can be all networks, selected networks or disabled.'
+    - 'A private endpoint gives the resource a private IP in your virtual network.'
+    - 'Private DNS zones must be linked so the name resolves to that IP.'
+    - 'A Foundry resource uses three zones: cognitiveservices, openai and services.ai.'
+    - 'Connected resources need their own network settings.'
+  mistakes:
+    - 'Creating a private endpoint but forgetting the private DNS zone link.'
+    - 'Leaving public access enabled and calling the resource private.'
+    - 'Assuming a Foundry network setting also covers a connected storage account.'
+  examTips:
+    - '"Block the internet entirely" points to **public access disabled plus a private endpoint**.'
+    - '"Allow a partner IP range only" points to **selected networks**.'
+    - '"Name resolves to a public IP" points to **missing private DNS zone links**.'
+  quick:
+    - q: 'What gives a resource a private IP in your network?'
+      a: 'A private endpoint.'
+    - q: 'What makes the name resolve to that IP?'
+      a: 'Linked private DNS zones.'
+    - q: 'Which setting blocks all public callers?'
+      a: 'Public network access disabled.'
+    - q: 'Which setting allows named IP ranges only?'
+      a: 'Selected networks.'
+    - q: 'What can hold up a new private endpoint?'
+      a: 'A pending approval.'
+references:
+  - title: 'How to configure network isolation for Microsoft Foundry'
+    url: https://learn.microsoft.com/azure/ai-foundry/how-to/configure-private-link
+  - title: 'What is a private endpoint?'
+    url: https://learn.microsoft.com/azure/private-link/private-endpoint-overview
+  - title: 'Azure Private Endpoint private DNS zone values'
+    url: https://learn.microsoft.com/azure/private-link/private-endpoint-dns
+related:
+  - foundry-managed-identity-and-rbac
+  - deploy-foundry-with-bicep-and-cli
+  - foundation-model-deployment-options
+---
+
+## Start with a question
+
+<Story question="How do you stop strangers on the internet from even knocking on your model's door?">
+
+A company office has a street entrance and a staff entrance. If the street door is open, anyone can walk to reception and try to talk their way in. Locks on the inner doors help, but it's better if strangers never reach the building.
+
+A Foundry resource starts with an open street door, its **public endpoint**. Network security means closing that door and adding a **private entrance** that only your own network can use. A valid token still decides who is let in, but the knock never arrives from outside.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine your school has a front gate on a busy road. Anyone can walk up to the gate and look in.
+
+Now the school builds a secret tunnel from your classroom straight to the library and locks the front gate. Only kids in your classroom can use the tunnel.
+
+The **tunnel** is the private endpoint. The **sign in the tunnel** that says "library, this way" is the private DNS zone. Without the sign, you'd still walk out to the road and find the locked gate.
+
+</Eli10>
+
+## The technical explanation
+
+### Three levels of network access
+
+| Setting | Who can connect | Use it for |
+| --- | --- | --- |
+| **All networks** | Anyone with a valid token, over the internet | Learning and quick tests |
+| **Selected networks** | Listed IP ranges and virtual network subnets | A partner office with fixed IPs, or a first step |
+| **Disabled** + private endpoint | Only your virtual network, over a private IP | Production |
+
+Use the `az` command for IP rules when you stay on selected networks:
+
+```bash
+az cognitiveservices account network-rule add -n contoso-foundry -g rg-genaiops-prod --ip-address 203.0.113.0/24
+```
+
+### Private endpoint and DNS, step by step
+
+1. **Disable public network access** on the Foundry resource.
+2. **Create a private endpoint** in a subnet of your virtual network. Its target sub-resource is `account`.
+3. **Link private DNS zones** to the virtual network. A Foundry resource answers on three names, so three zones are used: `privatelink.cognitiveservices.azure.com`, `privatelink.openai.azure.com` and `privatelink.services.ai.azure.com`.
+4. **Approve** the connection if it is pending. You need rights on the resource to approve.
+5. **Test from inside** the network: the name should resolve to a private IP such as `10.20.4.5`.
+
+When you create a private endpoint, Azure adds a `privatelink` alias to the resource's DNS record. From outside your network, the name still resolves to the public endpoint, which is now closed. From inside, the linked zone returns the private IP.
+
+```text
+# From a VM in vnet-contoso-prod
+contoso-foundry.services.ai.azure.com  ->  10.20.4.5   (private endpoint)
+
+# From the internet, public access disabled
+contoso-foundry.services.ai.azure.com  ->  403 Forbidden
+```
+
+### Inbound is only half the picture
+
+Public network access on the Foundry resource controls **inbound** access only. If the project uses a storage account or a search service that has its own network limits, those need their own private endpoints or rules. Agents that call out to private resources need **outbound** network configuration (virtual network injection) chosen when the resource is deployed, so plan it early.
+
+<TryIt labs="mlo-genaiops-identity-network" text="Test the endpoint from the internet and from inside the network, add a network rule, then deploy a private endpoint with Bicep and test both again." />
+
+<Callout type="exam">
+Match the wording to the control. "No internet access at all" is **public access disabled with a private endpoint**. "Only these partner IPs" is **selected networks**. "The private endpoint exists but the name resolves publicly" is **private DNS zones not linked**. "Connected storage still blocks the project" means the **connected resource has its own network settings**.
+</Callout>
+
+<DeepDive title="Why the DNS part trips people up">
+
+An app doesn't connect to an IP address. It connects to a name, and DNS decides which IP that name becomes. A private endpoint adds a new, private IP, but it doesn't change what your DNS says unless the private DNS zone is linked to the virtual network the app uses. The lookup then returns the private IP from inside the network and the public one from everywhere else. When a private endpoint "doesn't work", run a name lookup from the app's network before you change anything else.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="A penetration test showed the support assistant's model endpoint answering from the public internet. Customer order data passed through the prompts."
+  service="Public network access disabled on contoso-foundry, a private endpoint in snet-private-endpoints, and the three private DNS zones linked to vnet-contoso-prod."
+  why="The app resolves the name to 10.20.4.5 inside the network, and callers from the internet are refused before any token is checked."
+  outcome="The next test found no public path. A lookup from the app's network became the first thing support checks when a call fails."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'The resource handles customer or internal data in prompts.',
+    'Policy says traffic must stay on your private network.',
+    'You can run the apps inside, or peered with, a virtual network.',
+  ]}
+  avoid={[
+    'A quick learning project where private networking adds only setup time.',
+    'Skipping the DNS zones and hoping the endpoint alone is enough.',
+    'Treating the Foundry setting as protection for a connected storage account.',
+  ]}
+  alternatives={[
+    '<strong>Selected networks</strong> for fixed partner IP ranges.',
+    '<strong>All networks with Entra ID only</strong> for low-risk testing.',
+    '<strong>Network injection and private connected resources</strong> for agents that call private data.',
+  ]}
+/>

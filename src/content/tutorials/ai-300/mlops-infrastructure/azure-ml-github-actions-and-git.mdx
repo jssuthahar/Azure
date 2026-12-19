@@ -1,0 +1,210 @@
+---
+title: 'GitHub Actions and Git for Azure Machine Learning Projects'
+seoTitle: 'GitHub Actions OIDC and Git for Azure ML | AI-300'
+description: 'Deploy Azure Machine Learning from GitHub Actions with OIDC and no stored secret, protect production with environments and keep an ML repo clean in Git.'
+answer: >-
+  Sign in to Azure from **GitHub Actions** with **OpenID Connect (OIDC)** and a **federated credential**, so no client secret is stored. Give the job **id-token: write**, target an **environment with required reviewers** for production, and deploy through **pull requests** with a **what-if** check. In Git, keep **code, YAML and Bicep**, and keep **data and models** out: Azure Machine Learning tracks them as assets.
+updated: 2026-12-18
+readingMinutes: 11
+keyTerms:
+  - term: OpenID Connect (OIDC)
+    definition: >-
+      A sign-in method where GitHub gives a workflow a short-lived token that Azure trusts, so no password or secret is stored.
+  - term: Federated credential
+    definition: >-
+      A setting on a Microsoft Entra app or managed identity that says which GitHub repository and environment may request tokens.
+  - term: GitHub environment
+    definition: >-
+      A named deployment target, such as production, that can require reviewers before a job runs.
+  - term: Pull request
+    definition: >-
+      A proposed change on a branch that others review and checks run against before it merges.
+  - term: .gitignore
+    definition: >-
+      A file that tells Git which files not to track, such as data and model files.
+interview:
+  - level: beginner
+    q: 'Why is OIDC better than a stored service principal secret?'
+    a: >-
+      There's nothing to store, rotate or leak. GitHub gives the job a token that lasts minutes, and Azure accepts it only for the repository and environment I named.
+    followUps: []
+  - level: intermediate
+    q: 'What does a workflow need to log in with OIDC?'
+    a: >-
+      The job permission id-token: write, the azure/login action with the client id, tenant id and subscription id, and a federated credential in Azure that matches the repository and the environment or branch.
+    followUps: []
+  - level: experienced
+    q: 'How do you stop an unreviewed change from reaching production?'
+    a: >-
+      Branch protection so main needs a pull request and review, a what-if check on the pull request, and a production environment with required reviewers. The federated credential is scoped to that environment, and the identity has a role on one resource group only.
+    followUps: []
+  - level: scenario
+    q: 'Someone committed a 2 GB CSV. What do you do?'
+    a: >-
+      Remove it from history, add the path to .gitignore, and register the data as a data asset instead. Git stays small and the workspace tracks the data with versions.
+    followUps: []
+revision:
+  keyPoints:
+    - 'OIDC removes the stored client secret from the workflow.'
+    - 'The job needs id-token: write and azure/login.'
+    - 'A federated credential names the repository and environment Azure will trust.'
+    - 'Environments can require reviewers before production runs.'
+    - 'Git holds code, YAML and Bicep. Data and models are Azure Machine Learning assets.'
+  mistakes:
+    - 'Storing AZURE_CREDENTIALS JSON in a repository secret.'
+    - 'Triggering production deployments on every branch.'
+    - 'Committing data files and model weights to Git.'
+  examTips:
+    - '"No secret to expire" is **OIDC with a federated credential**.'
+    - '"Approval before production" is an **environment with required reviewers**.'
+    - '"Large files in the repository" points to **.gitignore and assets**, not Git.'
+  quick:
+    - q: 'Which permission lets a job request an OIDC token?'
+      a: 'id-token: write.'
+    - q: 'Which action signs in to Azure?'
+      a: 'azure/login.'
+    - q: 'What requires approval before a production job?'
+      a: 'A GitHub environment with required reviewers.'
+    - q: 'What belongs in Git for an ML project?'
+      a: 'Code, YAML definitions and Bicep.'
+    - q: 'Where do data and models belong?'
+      a: 'In Azure Machine Learning as data assets and registered models.'
+references:
+  - title: 'Use GitHub Actions to connect to Azure'
+    url: https://learn.microsoft.com/azure/developer/github/connect-from-azure-openid-connect
+  - title: 'Use GitHub Actions with Azure Machine Learning'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-github-actions-machine-learning
+  - title: 'Git integration for Azure Machine Learning'
+    url: https://learn.microsoft.com/azure/machine-learning/concept-train-model-git-integration
+related:
+  - deploy-azure-ml-with-bicep-and-cli
+  - azure-ml-workspace-identity-and-access
+  - azure-ml-components-and-registries
+---
+
+## Start with a question
+
+<Story question="How does a pipeline prove to Azure that it's allowed to deploy, without anyone saving a password?">
+
+A hotel guest doesn't leave their house key at the front desk. They show a passport, the desk checks it, and the guest gets a room card that stops working at checkout.
+
+That's **OIDC** for pipelines. GitHub is the passport office: it vouches for which repository and which environment is asking. Azure checks the passport against a rule you set, and hands over a short-lived card. No spare key sits in a drawer.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A club makes new members wear a coloured wristband when they enter. The guard doesn't ask for a password. They look at the band.
+
+The band is only valid today, and only for the room you were invited to. Tomorrow it's useless.
+
+The pipeline gets a band like that each time it runs. Nobody keeps a copy, so nobody can lose it or sell it.
+
+</Eli10>
+
+## The technical explanation
+
+### Deploy from GitHub Actions with OIDC
+
+You set this up once.
+
+1. Create a **managed identity** (or an app registration) for deployments.
+2. Add a **federated credential** to it. Its **subject** names the repository and the environment, for example `repo:contoso/churn-mlops:environment:production`.
+3. Give the identity a role on **one resource group**, such as Contributor on `rg-mlops-prod`.
+4. Store the **client ID, tenant ID and subscription ID** in the repository. They identify the target, they aren't passwords, though many teams keep them as secrets anyway.
+
+Then the workflow:
+
+```yaml
+name: Deploy ML infrastructure
+on:
+  push:
+    branches: [main]
+    paths: ['infra/**']
+  workflow_dispatch:
+permissions:
+  id-token: write      # request the OIDC token
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - run: az deployment group create -g rg-mlops-prod -f infra/main.bicep -p workspaceName=mlw-churn-prod
+```
+
+The old pattern used `creds: ${{ secrets.AZURE_CREDENTIALS }}`, a service principal secret as JSON. It works until it expires or leaks, and then the pipeline stops on a Monday morning. If the login step reports that `client-id` and `tenant-id` aren't supplied, check the three values and the federated credential, not the Bicep.
+
+### Environments, branches and pull requests
+
+| Control | What it gives you |
+| --- | --- |
+| **Trigger on `main` and the `infra/` path** | No deployments from random branches |
+| **Environment with required reviewers** | A person approves before production runs |
+| **Branch protection** | Changes reach `main` only through a reviewed pull request |
+| **what-if on the pull request** | Reviewers see what the change would do |
+| **Least-privilege role** | A leaked token can change one resource group, not the subscription |
+
+You can also use GitHub Actions to submit `az ml job create` runs or to promote a model, but this lesson is about the infrastructure path.
+
+### Git for machine learning projects
+
+Git is for **text you review**. In an ML repository:
+
+- **In Git:** training code, YAML for jobs, components and environments, Bicep, workflow files, a `README`, pinned `environment.yml`.
+- **Not in Git:** raw data, trained model files, large outputs. Register data as **data assets** and models in the **model registry**, so they have versions without bloating history.
+- **A `.gitignore`** with data folders and model extensions, and an **`.amlignore`** to keep large folders out of job code snapshots.
+- **Clear notebooks** of output before commit so results and personal data don't land in diffs.
+- **Branches and pull requests** for every change, with review.
+
+On a compute instance you can clone a repository from the terminal. Use an **SSH key** or a **fine-grained token** with the least access, and keep tokens in **Key Vault**, never in a notebook cell or a commit.
+
+<TryIt labs="mlo-infra-github-git" text="Audit a repo, lint two workflows, set the OIDC values, push a branch and merge a pull request that deploys the workspace." />
+
+<Callout type="exam">
+"No stored secret and nothing to expire" is **OIDC with a federated credential**. A job that can't get a token is missing **id-token: write**. "A person approves production" is an **environment with required reviewers**. "Training files keep landing in the repo" is **.gitignore plus data and model assets**.
+</Callout>
+
+<DeepDive title="Scoping the federated credential">
+
+The subject of a federated credential decides who can use the identity. A subject tied to `environment:production` means only jobs that target that environment, which can require approvals, get a token. A subject tied to a branch such as `ref:refs/heads/main` is weaker, because anyone who can push to that branch triggers it. Use separate identities and credentials for dev and prod, each with a role on its own resource group, so a mistake in dev can't touch production.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="The deployment pipeline used a service principal secret that expired over a weekend, and a 2 GB training file had been committed, making clones take ten minutes."
+  service="GitHub Actions with azure/login and OIDC, a production environment with required reviewers, branch protection on main, a .gitignore for data and model files, and data registered as Azure Machine Learning assets."
+  why="There's no secret to expire, production waits for a person, and Git holds only reviewable text."
+  outcome="Deployments stopped failing on expired secrets, every production change has an approver, and clones take seconds."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Infrastructure and ML definitions should change through reviewed pull requests.',
+    'A pipeline must reach Azure without a stored secret.',
+    'Production changes need an approval.',
+  ]}
+  avoid={[
+    'A stored client secret when OIDC is available.',
+    'Deploying production from every branch or from a laptop.',
+    'Committing datasets or trained model files to Git.',
+  ]}
+  alternatives={[
+    '<strong>Azure DevOps Pipelines</strong> with a workload identity service connection if the organisation uses Azure DevOps.',
+    '<strong>A managed identity on a self-hosted runner</strong> in Azure, in some locked-down setups.',
+  ]}
+/>

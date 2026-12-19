@@ -1,0 +1,213 @@
+---
+title: 'Test and Troubleshoot Model Endpoints'
+seoTitle: 'Test and Troubleshoot ML Endpoints in Azure ML | AI-300'
+description: 'Test an Azure Machine Learning endpoint with invoke and curl, debug a failed deployment with get-logs and local endpoints, and read the HTTP status codes.'
+answer: >-
+  **Test** an endpoint with `az ml online-endpoint invoke` (or a REST call with the scoring URI and key), and test a new deployment **by name** before it has traffic. When a deployment fails, read the container logs with `az ml online-deployment get-logs`, or reproduce it in a **local endpoint**. Status codes point to the layer: **401** is authentication, **404** means no deployment has traffic, **424** means the model itself returned an error, **429** is too many requests and **408** is a timeout.
+updated: 2026-12-18
+readingMinutes: 11
+keyTerms:
+  - term: ResourceNotReady
+    definition: >-
+      A deployment error meaning the container crashed or never became ready. The logs usually show a failing scoring script or a missing package.
+  - term: get-logs
+    definition: >-
+      The CLI command that reads the container logs of an online deployment, from the inference server or the storage initializer.
+  - term: Local endpoint
+    definition: >-
+      An endpoint run in Docker on your own machine, created with --local, used to debug before deploying to the cloud.
+  - term: 424 Model error
+    definition: >-
+      The request reached the model container, and the container returned a non-200 response.
+  - term: Scoring URI
+    definition: >-
+      The HTTPS address that clients call to get predictions from an online endpoint.
+interview:
+  - level: beginner
+    q: 'A deployment says Failed. What do you do first?'
+    a: >-
+      Read the container logs with get-logs. The error name tells me what kind of failure it was and the logs tell me why. Nine times out of ten it's a package missing from the environment or an error in the scoring script's init.
+    followUps: []
+  - level: intermediate
+    q: 'When is a local endpoint worth using?'
+    a: >-
+      When get-logs returns nothing, which usually means the container never started, or when cloud retries are too slow. A local endpoint runs the same image on my machine with Docker, so I can fix the problem in minutes. It's available from the CLI and SDK, not the studio.
+    followUps: []
+  - level: experienced
+    q: 'How do you tell a bad request from a broken model?'
+    a: >-
+      By the status code and the headers. A 424 means the request reached the model container and the model returned an error. The response headers ms-azureml-model-error-statuscode and ms-azureml-model-error-reason say which. A 401 never reached the model: it's authentication.
+    followUps: []
+  - level: scenario
+    q: 'Clients get 429 during a campaign. What do you check?'
+    a: >-
+      The deployment's request settings and instance count. The platform allows only a limited number of pending requests per instance, so I add instances, set autoscale and ask clients to retry with exponential backoff, because autoscale takes time to react.
+    followUps: []
+revision:
+  keyPoints:
+    - 'az ml online-endpoint invoke tests an endpoint; --deployment-name targets one deployment.'
+    - 'get-logs reads the inference-server container by default; storage-initializer shows model download.'
+    - 'ResourceNotReady usually means a scoring script or environment problem.'
+    - 'Local endpoints (--local) use Docker and are CLI or SDK only.'
+    - '424 is a model error, 401 is authentication, 404 is no deployment with traffic.'
+  mistakes:
+    - 'Treating every non-200 as a platform problem.'
+    - 'Sending production traffic to a deployment that was never tested by name.'
+    - 'Retrying 429 instantly instead of backing off.'
+  examTips:
+    - '"Container crashed on start" points to **get-logs** and **ResourceNotReady**.'
+    - '"Debug without waiting for the cloud" points to a **local endpoint**.'
+    - '"Request reached the model and failed" points to **424**.'
+  quick:
+    - q: 'Which command reads deployment logs?'
+      a: 'az ml online-deployment get-logs.'
+    - q: 'What flag runs an endpoint locally?'
+      a: '--local.'
+    - q: 'What does a 404 mean on a managed endpoint?'
+      a: 'No valid deployment has positive traffic.'
+    - q: 'What does 424 mean?'
+      a: 'The model container returned an error.'
+    - q: 'How do you test one deployment?'
+      a: 'Use --deployment-name on invoke.'
+references:
+  - title: 'Troubleshoot online endpoints deployment and scoring'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-troubleshoot-online-endpoints
+  - title: 'Deploy a machine learning model by using an online endpoint'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-deploy-online-endpoints
+  - title: 'Monitor online endpoints'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-monitor-online-endpoints
+related:
+  - managed-online-and-batch-endpoints
+  - safe-rollout-and-rollback-for-ml-endpoints
+  - ml-data-drift-and-model-monitoring
+---
+
+## Start with a question
+
+<Story question="You order a pizza, and the shop says 'something went wrong'. Is the oven broken, did they lose your address, or did you order a pizza they don't make?">
+
+You can't tell from that message, and neither can the shop until someone looks. A good shop checks the **kitchen log** (what the oven did), tries the order on a **test oven** in the back, and reads the **error code** on the ticket to see whether the problem was the order or the kitchen.
+
+Troubleshooting an endpoint is the same job: read the container **logs**, reproduce on a **local** copy, and use the **status code** to tell a bad request from a broken model.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Your robot helper stops answering. Don't just shake it.
+
+First, read its diary. It writes down what it did, including "I couldn't find my glasses." That's the **log**.
+
+If the diary is empty, try the robot at home on your own desk. That's a **local endpoint**.
+
+And look at the number on its note. 401 means "you don't have the key". 424 means "I got your question, but my brain said no". The number tells you where to look.
+
+</Eli10>
+
+## The technical explanation
+
+### Testing before and after traffic
+
+```bash
+# one request through the endpoint (uses live traffic rules)
+az ml online-endpoint invoke --name churn-ep --request-file deploy-sample.json
+
+# one request to ONE deployment, even if it has 0% traffic
+az ml online-endpoint invoke --name churn-ep --deployment-name green --request-file deploy-sample.json
+
+# the same call the way a real client does it
+az ml online-endpoint get-credentials --name churn-ep
+curl -X POST https://churn-ep.westeurope.inference.ml.azure.com/score \
+  -H "Authorization: Bearer <key>" -H "Content-Type: application/json" \
+  --data @deploy-sample.json
+```
+
+Targeting a deployment by name is how you test **green** before it takes any live traffic. (Naming a deployment also means traffic **mirroring** doesn't apply to that call.) The studio has a **Test** tab for quick manual calls, and **Consume** shows the scoring URI and key.
+
+### Reading deployment logs
+
+```bash
+az ml online-deployment get-logs --name green --endpoint-name churn-ep --lines 100
+az ml online-deployment get-logs --name green --endpoint-name churn-ep --container storage-initializer
+```
+
+Two containers matter. The **inference server** (the default) runs your scoring code and shows its output and tracebacks. The **storage initializer** downloads the model and code into the container, so look there for "unable to download model" problems.
+
+| Deployment error | Usual cause | What to do |
+| --- | --- | --- |
+| **ResourceNotReady** | The container crashed: a package missing from the environment, a syntax error, or a failing `init()` | Read the logs. If there are none, the container never started: debug locally |
+| **OutOfQuota** | Not enough VM quota in the region, or the model needs more memory or disk than the SKU has | Request quota or choose a bigger SKU |
+| **ResourceNotFound** | A resource the deployment needs can't be found, such as a registry that's private | Check the model, environment and role assignments |
+| **ImageBuildFailure** | The environment image failed to build | Check the environment's build logs |
+| **BadArgument** | Missing role assignments, a model that can't be downloaded or a policy blocking the deployment | Read the message, then check roles and policy |
+
+If probes fail because the container takes too long to start, either raise the probe's failure threshold or use a bigger VM that initialises faster.
+
+### Debugging locally
+
+```bash
+az ml online-endpoint create --local -n churn-ep -f deploy-endpoint.yml
+az ml online-deployment create --local -n blue --endpoint-name churn-ep -f deploy-blue.yml
+az ml online-endpoint invoke --local -n churn-ep --request-file deploy-sample.json
+az ml online-deployment get-logs --local -n blue --endpoint-name churn-ep
+```
+
+Docker builds or reuses an image, then starts a container with your **local** model and code mounted, so a fix is an edit and a re-run. You need Docker, and local deployment works from the **CLI and SDK only**, not the studio. For quick checks of the scoring script alone, the Azure Machine Learning inference HTTP server package runs it without a container.
+
+### Reading status codes
+
+| Code | Meaning | Look at |
+| --- | --- | --- |
+| **401** | Unauthorized: the key or token is missing, expired or in the wrong format | The Authorization header and the auth mode |
+| **404** | The endpoint has no valid deployment with positive traffic | Traffic settings |
+| **408** | The model took longer than `request_timeout_ms` | Timeout setting and scoring time |
+| **424** | The model container returned a non-200 response | Response headers `ms-azureml-model-error-statuscode` and `ms-azureml-model-error-reason`; the Model Status Code dimension in Azure Monitor |
+| **429** | Too many pending requests (or the endpoint's rate limit) | Instance count, request settings, autoscale, client retry with backoff |
+| **500** | The platform's infrastructure is failing | Open a support request with the `x-request-id` |
+
+Keep the `x-request-id` of a failing call: support can trace it. Use `x-ms-client-request-id` to tag your own calls.
+
+<TryIt labs="mlo-deploy-troubleshoot" text="Deploy a broken green deployment, read the logs, fix it, then trigger a 424 with a bad request." />
+
+<Callout type="exam">
+Map the symptom to the tool. "Deployment failed, container crashed" is **get-logs** and **ResourceNotReady**. "Get logs empty, debug without cloud delays" is a **local endpoint**. "Request got through and the model failed it" is **424**. "No deployment has traffic" gives **404**. "Verify a new deployment before routing traffic" means **invoke with --deployment-name**.
+</Callout>
+
+<DeepDive title="Why 424 is the one to learn">
+
+Most status codes describe the platform: a bad key, a missing deployment, a busy endpoint. A 424 is different. It says the platform did its job and the **model container** answered with an error. That moves the investigation from infrastructure to the request and the scoring code. A missing column, a wrong data type or a null that the model can't handle all show up as 424. Compare the request with the model's signature in the MLmodel file before you open a support ticket.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Telecom (fictional)"
+  industry="Telecommunications"
+  problem="A new deployment, green, failed with ResourceNotReady, and the on-call engineer spent two hours restarting it. Later, a partner app got a stream of errors that the team assumed were an outage."
+  service="get-logs on the inference-server container, a local endpoint for reproduction, and status codes read from the response."
+  why="The log showed a missing xgboost package in an old environment version. The partner's errors were 424s from a request that dropped a column, not an outage."
+  outcome="The fix took ten minutes once the log was read. The team now tests every new deployment by name and keeps the x-request-id in its runbook."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'A deployment fails or never becomes ready.',
+    'You must check a new deployment before it takes live traffic.',
+    'Clients report errors and you need to tell request problems from model problems.',
+  ]}
+  avoid={[
+    'Restarting a deployment repeatedly without reading its logs.',
+    'Debugging a crashing container in the cloud when a local endpoint would take minutes.',
+    'Opening a support ticket for a 424 before checking the request against the signature.',
+  ]}
+  alternatives={[
+    '<strong>Application Insights and Log Analytics</strong> for long-term request and console logs.',
+    '<strong>The inference HTTP server package</strong> to debug a scoring script without any container.',
+    '<strong>Azure Monitor metrics</strong> to see error rates and latency across all deployments.',
+  ]}
+/>

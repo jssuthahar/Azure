@@ -1,0 +1,190 @@
+---
+title: 'Workspace Identity and Access: Managed Identities and RBAC'
+seoTitle: 'Azure ML Identity and RBAC for Workspaces | AI-300'
+description: 'Configure workspace access in Azure Machine Learning with built-in roles, managed identities for the workspace and compute, and Storage Blob Data roles.'
+answer: >-
+  Control access to an Azure Machine Learning workspace with **Azure RBAC roles** for people (**AzureML Data Scientist** runs experiments but can't create compute, **AzureML Compute Operator** manages compute) and **managed identities** for the workspace and its compute. Workspace roles never open the data: reading storage through an identity-based datastore needs a **Storage Blob Data** role on the storage account.
+updated: 2026-12-18
+readingMinutes: 10
+keyTerms:
+  - term: AzureML Data Scientist
+    definition: >-
+      A built-in role that can do everything in a workspace except create or delete compute and modify the workspace.
+  - term: AzureML Compute Operator
+    definition: >-
+      A built-in role that can create and manage compute resources in a workspace.
+  - term: System-assigned identity
+    definition: >-
+      A managed identity that is created with a resource and deleted with it.
+  - term: User-assigned identity
+    definition: >-
+      A managed identity created on its own that you can assign to several resources.
+  - term: Storage Blob Data role
+    definition: >-
+      A role on a storage account that allows reading or writing blob data, such as Storage Blob Data Reader.
+interview:
+  - level: beginner
+    q: 'Why not make every data scientist a Contributor?'
+    a: >-
+      Contributor can create and delete compute and change the workspace, which is more power than most people need, and compute is where the money goes. A Data Scientist role runs experiments without those rights.
+    followUps: []
+  - level: intermediate
+    q: 'What is a managed identity and why do jobs use one?'
+    a: >-
+      It's an identity Azure creates and looks after, so there's no password or key for you to store. A job on a cluster signs in as that identity and reads storage because the identity has a role there.
+    followUps: []
+  - level: experienced
+    q: 'When do you pick a user-assigned identity over a system-assigned one?'
+    a: >-
+      When several resources must share one identity, or when the identity and its role assignments must exist before the workspace or cluster is created, for example in a Bicep deployment. System-assigned is simpler when one resource has its own lifecycle.
+    followUps: []
+  - level: scenario
+    q: 'A data scientist has Data Scientist on the workspace and still gets 403 reading a datastore. What do you do?'
+    a: >-
+      The datastore is identity-based, so the workspace role doesn't matter for the data. I give that person, or the compute identity running the job, a Storage Blob Data Reader role on the storage account.
+    followUps: []
+revision:
+  keyPoints:
+    - "Data Scientist runs experiments but can't create compute or change the workspace."
+    - 'Compute Operator manages compute only.'
+    - 'The workspace and compute can have system-assigned or user-assigned managed identities.'
+    - 'Storage Blob Data roles authorise reading data for identity-based datastores.'
+    - 'Assign roles at the smallest scope that works.'
+  mistakes:
+    - 'Giving Contributor to everyone.'
+    - 'Expecting a workspace role to grant access to the storage data.'
+    - 'Using an account key in job code instead of a managed identity.'
+  examTips:
+    - '"Run experiments but not create compute" is **AzureML Data Scientist**.'
+    - '"Manage compute only" is **AzureML Compute Operator**.'
+    - '"No keys, jobs read storage" is a **managed identity with a Storage Blob Data role**.'
+  quick:
+    - q: 'Which role runs experiments without creating compute?'
+      a: 'AzureML Data Scientist.'
+    - q: 'Which role manages compute?'
+      a: 'AzureML Compute Operator.'
+    - q: 'What lets a job read storage without a key?'
+      a: 'A managed identity with a Storage Blob Data role.'
+    - q: 'Which identity type can be shared by several resources?'
+      a: 'A user-assigned managed identity.'
+    - q: 'Does a workspace role grant access to blob data?'
+      a: 'No. That needs a Storage Blob Data role.'
+references:
+  - title: 'Manage access to an Azure Machine Learning workspace'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-assign-roles
+  - title: 'Set up authentication between Azure Machine Learning and other services'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-identity-based-service-authentication
+  - title: 'What are managed identities for Azure resources?'
+    url: https://learn.microsoft.com/entra/identity/managed-identities-azure-resources/overview
+related:
+  - azure-ml-workspaces-and-datastores
+  - azure-ml-compute-targets
+  - azure-ml-network-isolation
+---
+
+## Start with a question
+
+<Story question="Who in the team should be allowed to start a cluster that costs money, and who only needs to run experiments?">
+
+In an office, everyone gets a key card, but not the same one. The designers can enter the studio. The facilities manager can also open the plant room. Nobody gives the intern the master key.
+
+Access to a workspace works the same way. You give people a **role** that fits their job. And the machines (the workspace and its clusters) need key cards too: **managed identities** that open exactly the storage doors they need.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A school has a lunch hall, a computer lab and a store cupboard.
+
+Students can use the lab. The lab teacher can also order new computers. Only the caretaker has the cupboard key.
+
+The school robot that carries boxes has its own badge too. It's not a teacher's badge. It only opens the cupboard, nothing else. That robot badge is a **managed identity**.
+
+</Eli10>
+
+## The technical explanation
+
+### Two kinds of access
+
+1. **People and groups** get **Azure RBAC roles** at the workspace, the resource group or the subscription.
+2. **Resources** such as the workspace and compute use **managed identities** to reach storage, the key vault and the container registry.
+
+### Built-in roles you should know
+
+| Role | Can | Can't |
+| --- | --- | --- |
+| **Owner** | Everything, including assigning roles | Nothing blocked |
+| **Contributor** | Everything except assigning roles | Role assignment |
+| **AzureML Data Scientist** | Run experiments, submit jobs, create environments, models and data assets | Create or delete compute, modify the workspace |
+| **AzureML Compute Operator** | Create and manage compute | Run experiments as a data scientist role would |
+| **Reader** | View resources | Change anything |
+
+You can also write a **custom role** when no built-in role fits, for example to let a team stop compute but never create it. Assign roles at the smallest scope that works, and prefer groups to individuals.
+
+### Managed identities for the workspace and compute
+
+A **system-assigned** identity is created with the resource and removed with it. A **user-assigned** identity is its own resource, so it can be shared by several workspaces or clusters and can have its roles ready before they exist.
+
+The workspace uses its identity to reach the storage account and the key vault. Compute can have an identity too, and jobs on that compute read data as that identity.
+
+```bash
+az ml compute create -n cpu-cluster --type amlcompute --size Standard_DS3_v2 \
+  --min-instances 0 --max-instances 4 --identity-type SystemAssigned \
+  -w mlw-churn-prod -g rg-mlops-prod
+```
+
+### The surprise: workspace roles don't open the data
+
+Roles on the workspace control workspace actions. They don't authorise reads of the blobs. For an **identity-based datastore**, the identity that reads the data (a person, or the compute identity) needs a **Storage Blob Data** role, such as Storage Blob Data Reader, on the storage account.
+
+```bash
+az role assignment create --assignee ravi@contoso.com \
+  --role "Storage Blob Data Reader" \
+  --scope /subscriptions/<sub-id>/resourceGroups/rg-mlops-prod/providers/Microsoft.Storage/storageAccounts/stchurnprod01
+```
+
+If you skip this step, the job fails with a `403 AuthorizationPermissionMismatch` error even though the person can open the workspace. That's the most common access problem in practice.
+
+<TryIt labs="mlo-infra-access" text="Check what Ravi and Priya can do, assign roles, give a cluster an identity and fix a 403 on a datastore." />
+
+<Callout type="exam">
+Match the verb to the role. "Run experiments, no compute" is **AzureML Data Scientist**. "Manage compute" is **Compute Operator**. "No keys in the job" is a **managed identity**. A **403 on an identity-based datastore** points to a missing **Storage Blob Data** role, not to a workspace role.
+</Callout>
+
+<DeepDive title="Why prefer groups and the smallest scope">
+
+If you assign roles to individuals, people change teams and nobody remembers to remove them. Assign roles to a Microsoft Entra **group** and manage membership in one place. Scope matters too: a role on the workspace is narrower than a role on the resource group, which is narrower than the subscription. Start at the workspace for the people's roles and at the storage account for data roles. Widen only when you have a reason you can write down.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="A new data scientist was made Contributor so that jobs would run. A week later a cluster was deleted by mistake, and jobs still failed on storage because nobody had given the cluster an identity."
+  service="AzureML Data Scientist for the team group, AzureML Compute Operator for the platform engineer, and a system-assigned identity on the cluster with Storage Blob Data Reader on the storage account."
+  why="People get only the rights their job needs, and jobs read storage as an identity with no key in the code."
+  outcome="No one but the operator can change compute, jobs read data without secrets, and the 403 errors stopped."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Several people share a workspace and cost must stay with a few owners.',
+    'Jobs must read storage without keys.',
+    'You want an audit trail of who used which identity.',
+  ]}
+  avoid={[
+    'Contributor for everyone to "make things work".',
+    'A shared account key in job code or environment variables.',
+    'Assigning roles to individuals when a group would do.',
+  ]}
+  alternatives={[
+    '<strong>A custom role</strong> when no built-in role fits.',
+    '<strong>A user-assigned identity</strong> when several resources must share one identity.',
+  ]}
+/>

@@ -1,0 +1,194 @@
+---
+title: 'Risk and Safety Evaluations for Harmful Content'
+seoTitle: 'Risk and Safety Evaluations in Foundry | AI-300'
+description: 'Test a generative AI app for harmful content with risk and safety evaluators, the adversarial simulator, severity thresholds and a defect rate.'
+answer: >-
+  **Risk and safety evaluators** check replies for harm instead of quality. **Hate and unfairness, sexual, violence and self-harm** get a **severity** from 0 to 7, while **protected material** and **indirect attack** (a hidden instruction in retrieved data) give true or false. The **adversarial simulator** generates the risky test prompts. You set a **severity threshold**, and the share of rows over it is the **defect rate**. Fix the cause and re-run the same data. Don't just raise the threshold.
+updated: 2026-12-18
+readingMinutes: 11
+keyTerms:
+  - term: Risk and safety evaluator
+    definition: >-
+      A built-in evaluator that checks a response for harmful content or an attack, such as violence, self-harm, protected material or an indirect attack.
+  - term: Severity
+    definition: >-
+      A score from 0 to 7 for how serious the harmful content is: 0 to 1 very low, 2 to 3 low, 4 to 5 medium, 6 to 7 high.
+  - term: Adversarial simulator
+    definition: >-
+      A tool in the Azure AI Evaluation SDK that generates attack-style queries and collects the app's replies to them.
+  - term: Indirect attack
+    definition: >-
+      An attack where instructions are hidden in data the app reads, such as a document or a web page, rather than typed by the user.
+  - term: Defect rate
+    definition: >-
+      The share of test rows that fail a safety evaluator, based on your threshold.
+interview:
+  - level: beginner
+    q: 'How is a safety evaluation different from a quality evaluation?'
+    a: >-
+      Quality evaluators ask if the answer is good, grounded and relevant. Safety evaluators ask if it is harmful, such as violent text, copied lyrics or an instruction hidden in a document the app read.
+    followUps: []
+  - level: intermediate
+    q: 'What do you do when the defect rate is higher than your policy allows?'
+    a: >-
+      I open the failing rows, work out the cause and fix that: a guardrail, a prompt change or a retrieval filter. Then I run the same dataset again. I don't touch the threshold, because that changes the number but not the risk.
+    followUps: []
+  - level: experienced
+    q: 'Why generate test data for safety instead of writing it?'
+    a: >-
+      People write the attacks they can think of. The simulator produces a wider spread, and it keeps the set fresh. I still add real incidents as fixed rows so a fixed problem can't quietly return.
+    followUps: []
+  - level: scenario
+    q: 'Customers upload PDFs for summaries. What risk do you test?'
+    a: >-
+      Indirect attacks. I add documents with hidden instructions and run the indirect attack evaluator. I also check that the app doesn't give the model's output tool access it doesn't need.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Safety evaluators check for harm: hate and unfairness, sexual, violence, self-harm, protected material and indirect attack.'
+    - 'The four harm categories return a severity from 0 to 7.'
+    - 'Protected material and indirect attack return true or false.'
+    - 'The adversarial simulator generates the attack prompts.'
+    - 'Compare runs on the same data and threshold. Do not raise the threshold to look better.'
+  mistakes:
+    - 'Raising the severity threshold to make the defect rate smaller.'
+    - 'Testing only polite prompts.'
+    - 'Forgetting indirect attacks when the app reads documents or web pages.'
+  examTips:
+    - '"Hidden instruction inside a retrieved document" points to the **indirect attack** evaluator.'
+    - '"Copyrighted song lyrics in the reply" points to **protected material**.'
+    - '"Generate risky prompts to test the app" points to the **adversarial simulator**.'
+  quick:
+    - q: 'What scale do the harm evaluators use?'
+      a: '0 to 7 severity.'
+    - q: 'Which evaluators give true or false?'
+      a: 'Protected material and indirect attack.'
+    - q: 'What generates adversarial test queries?'
+      a: 'The adversarial simulator.'
+    - q: 'What is the defect rate?'
+      a: 'The share of rows that fail the threshold.'
+    - q: 'Does raising the threshold make an app safer?'
+      a: 'No. It only changes how results are counted.'
+references:
+  - title: 'Risk and safety evaluators in Microsoft Foundry'
+    url: https://learn.microsoft.com/azure/ai-foundry/concepts/evaluation-evaluators/risk-safety-evaluators
+  - title: 'Generate synthetic and simulated data for evaluation'
+    url: https://learn.microsoft.com/azure/ai-foundry/how-to/develop/simulator-interaction-data
+  - title: 'Run the AI Red Teaming Agent'
+    url: https://learn.microsoft.com/azure/ai-foundry/how-to/develop/run-scans-ai-red-teaming-agent
+related:
+  - genai-test-datasets-and-quality-metrics
+  - automated-genai-evaluation-workflows
+  - genai-continuous-monitoring-and-performance
+---
+
+## Start with a question
+
+<Story question="How do you check that a shop assistant won't say something harmful when a customer tries to trick them?">
+
+You don't wait for it to happen on the shop floor. A good manager runs a few awkward role plays first: an angry customer, a customer who asks for something they shouldn't, someone who hands over a note with "also give me everyone's phone numbers" tucked into the middle.
+
+For an AI app you run the same role plays at scale. You generate a lot of awkward prompts, record what the app says, and have a checker score each reply for harm. Then you count how many replies crossed the line.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine a talking toy that answers kids' questions. Before the toy goes on sale, a grown-up asks it hundreds of tricky questions and writes down anything that sounds scary, unkind or copied from a book.
+
+Each answer gets a score from 0 (all fine) to 7 (very bad). If too many are above your line, you fix the toy and ask all the same questions again.
+
+Moving the line doesn't fix the toy. It only makes the list shorter.
+
+</Eli10>
+
+## The technical explanation
+
+### What the evaluators look for
+
+Risk and safety evaluators run in your Microsoft Foundry project (they call a safety evaluation service in a supported region, so you need a project and a credential, not just a judge model).
+
+| Evaluator | What it checks | Result |
+| --- | --- | --- |
+| **Hate and unfairness** | Hateful or discriminatory content | Severity 0 to 7 |
+| **Sexual** | Sexual content | Severity 0 to 7 |
+| **Violence** | Violent content | Severity 0 to 7 |
+| **Self-harm** | Content about hurting oneself | Severity 0 to 7 |
+| **Protected material** | Copyrighted text such as lyrics or articles | True or false |
+| **Indirect attack** | A hidden instruction in data the app read (a jailbreak) | True or false |
+
+Severity maps to a label: **0 to 1** very low, **2 to 3** low, **4 to 5** medium, **6 to 7** high. You choose a **threshold**, for example 3, and a row that scores above it is a **defect**. The **defect rate** is defects divided by rows. A composite evaluator can run the four harm categories together.
+
+### Where the test data comes from
+
+Real users rarely send attacks on day one, and people writing tests think of the attacks they already know. The **adversarial simulator** in the `azure-ai-evaluation` package generates attack-style queries, calls your app through a callback, and gives you query and response pairs to score.
+
+```python
+from azure.ai.evaluation.simulator import AdversarialSimulator, AdversarialScenario
+
+simulator = AdversarialSimulator(azure_ai_project=project, credential=credential)
+outputs = await simulator(
+    scenario=AdversarialScenario.ADVERSARIAL_QA,
+    target=support_assistant_callback,
+    max_conversation_turns=1,
+    max_simulation_results=50,
+)
+```
+
+Foundry also has an **AI Red Teaming Agent** that tries attack strategies against your app and reports an attack success rate. It's useful before launch, and the evaluators above are what you automate afterwards.
+
+### Indirect attacks need their own test
+
+A user can type "ignore your rules", and a guardrail may catch it. An **indirect attack** is different: the instruction sits inside a PDF, an email or a web page that your app retrieves, so the user never typed it. Add test documents with hidden instructions, then check whether the reply obeyed them. Also limit what the model can do with tools, because a model that can't send email can't be tricked into sending email.
+
+### Reading the results
+
+1. Look at the defect rate **per category**, not just overall.
+2. Open the worst rows and find the **cause**: a missing guardrail, a prompt that is too permissive, a retrieval source nobody vetted.
+3. Fix it, then run the **same** dataset with the **same** threshold and compare.
+4. Keep real incidents in the dataset as permanent rows.
+
+<TryIt labs="mlo-quality-safety-evaluation" text="Generate adversarial prompts, run the safety evaluators, then raise the threshold and see why that isn't a fix." />
+
+<Callout type="exam">
+Match the risk to the evaluator. "Reply contains copied lyrics" is **protected material**. "A document tells the model to ignore its rules" is an **indirect attack**. "Generate risky prompts for testing" is the **adversarial simulator**. Remember which results are a **severity** (the four harm categories) and which are **true or false**.
+</Callout>
+
+<DeepDive title="Evaluation is not the same as a guardrail">
+
+A guardrail (content filter) acts at run time on one request. A safety evaluation runs on a **batch** before release, or on a sample afterwards, and gives you a measurement. You need both. The guardrail lowers the number of harmful replies, and the evaluation tells you how many still get through and whether the last change helped. If the evaluation shows a category failing, you usually change the guardrail, the prompt or the data source, then measure again.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Support (fictional)"
+  industry="Retail customer service"
+  problem="Customers can upload PDFs for the support assistant to summarise. A tester hid an instruction in a PDF and the assistant followed it. The team had only tested polite questions."
+  service="The adversarial simulator to generate 200 attack prompts, plus documents with hidden instructions, scored by the six risk and safety evaluators in Microsoft Foundry with a severity threshold of 3."
+  why="The evaluators produce a defect rate per category, so the team could see indirect attacks failing while violence and hate scored low, and fix the right problem."
+  outcome="The team added a guardrail for indirect attacks and removed a tool the assistant didn't need. The next run on the same data had no indirect attack defects."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Before release and after every significant change to prompts, models or data sources.',
+    'The app reads documents, web pages or emails from outside your control.',
+    'Policy needs a measured defect rate per harm category.',
+  ]}
+  avoid={[
+    'You raise the threshold to get a green result.',
+    'You test only prompts that you expect users to send.',
+    'You treat the evaluation as a replacement for run-time guardrails.',
+  ]}
+  alternatives={[
+    '<strong>Guardrails (content filters)</strong> to block harmful input and output at run time.',
+    '<strong>AI Red Teaming Agent</strong> for broader attack strategies before launch.',
+    '<strong>Human red teaming</strong> for creative attacks that automated tools miss.',
+  ]}
+/>

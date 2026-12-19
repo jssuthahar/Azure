@@ -1,0 +1,207 @@
+---
+title: 'Data Assets and Environments in Azure Machine Learning'
+seoTitle: 'Azure ML Data Assets and Environments | AI-300'
+description: 'Register versioned data assets (uri_file, uri_folder, mltable) and build environments from a Docker image and conda file so every training run can be repeated.'
+answer: >-
+  A **data asset** gives data a name, a version and a path, in one of three types: **uri_file** (one file), **uri_folder** (a folder) or **mltable** (tabular data with a schema). Versions are **immutable**, so new data is a new version. An **environment** pins the base image and packages, and can be **curated** by Microsoft or **custom** from a Docker image and a conda file.
+updated: 2026-12-18
+readingMinutes: 10
+keyTerms:
+  - term: Data asset
+    definition: >-
+      A named, versioned reference to data in storage, used by jobs instead of a raw path.
+  - term: uri_folder
+    definition: >-
+      A data asset type that points to a folder of files.
+  - term: mltable
+    definition: >-
+      A data asset type for tabular data, described by an MLTable file that defines the schema and how to load it.
+  - term: Environment
+    definition: >-
+      A versioned definition of the software a job runs in: a base image plus packages.
+  - term: Curated environment
+    definition: >-
+      A prebuilt environment maintained by Microsoft with common machine learning libraries.
+interview:
+  - level: beginner
+    q: 'Why register data as an asset instead of using a storage path?'
+    a: >-
+      A path can move, and it says nothing about which data trained a model. An asset has a name and a version, so a job can ask for churn-train version 2 and the workspace resolves the path.
+    followUps: []
+  - level: intermediate
+    q: 'The data changed. Do you edit the asset?'
+    a: >-
+      No. Versions are immutable. I register a new version, and the old one stays available so an old model can be reproduced.
+    followUps: []
+  - level: experienced
+    q: 'How do you choose between uri_folder and mltable?'
+    a: >-
+      uri_folder is a plain path to a folder, and my code reads it. mltable adds a schema and loading rules, so tabular data is read the same way by every job and tool. I use mltable when columns, types or filtering matter.
+    followUps: []
+  - level: scenario
+    q: 'A model can''t be reproduced because a library updated. What do you fix?'
+    a: >-
+      The environment. I pin the base image and exact package versions in a conda file, register it as a versioned environment and make the job refer to that version.
+    followUps: []
+revision:
+  keyPoints:
+    - 'A data asset is a name, a version and a path.'
+    - 'Types: uri_file, uri_folder and mltable.'
+    - 'Versions are immutable. New data means a new version.'
+    - 'An environment is a base image plus packages, curated or custom.'
+    - 'Jobs refer to assets by name and version, such as azureml:churn-train:2.'
+  mistakes:
+    - 'Typing a storage URL into code.'
+    - 'Trying to edit an existing version.'
+    - 'Leaving package versions unpinned in the conda file.'
+  examTips:
+    - '"One CSV file" is **uri_file**. "A folder of images" is **uri_folder**. "Tabular with schema" is **mltable**.'
+    - '"Reproduce last month''s training" points to an **older data asset version**.'
+    - '"Microsoft-maintained image" is a **curated environment**.'
+  quick:
+    - q: 'Which type points to a single file?'
+      a: 'uri_file.'
+    - q: 'Can you edit a registered version?'
+      a: 'No. Versions are immutable.'
+    - q: 'What does an environment pin?'
+      a: 'The base image and the packages.'
+    - q: 'How does a job reference a data asset?'
+      a: 'By name and version, for example azureml:churn-train:2.'
+    - q: 'Who maintains a curated environment?'
+      a: 'Microsoft.'
+references:
+  - title: 'Create and manage data assets'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-create-data-assets
+  - title: 'What are Azure Machine Learning environments?'
+    url: https://learn.microsoft.com/azure/machine-learning/concept-environments
+  - title: 'Manage environments'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-manage-environments-v2
+related:
+  - azure-ml-workspaces-and-datastores
+  - azure-ml-components-and-registries
+  - deploy-azure-ml-with-bicep-and-cli
+---
+
+## Start with a question
+
+<Story question="How can a team re-run last quarter's training and get the same model?">
+
+A baker who wants the same loaf every time writes down two things: which flour batch and which recipe tools. If the flour supplier changes and the oven is a different model, the loaf changes too, and nobody knows why.
+
+For machine learning, the flour is the **data** and the kitchen is the **software**. A **data asset** records exactly which data. An **environment** records exactly which software. Name and version both, and a run can be repeated.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+You have a box of photos for a school project. Each time you add new photos, you don't throw away the old box. You label it "Box 1" and start "Box 2".
+
+Later, if someone asks "which photos did you use in the first poster?", you point to Box 1. It never changed.
+
+The **data asset** is the labelled box. The **environment** is the toolbox list that says "markers, glue, scissors, same brands as before".
+
+</Eli10>
+
+## The technical explanation
+
+### Data assets
+
+A data asset is a **name**, a **version** and a **path**, plus a **type**.
+
+| Type | Points to | Use it for |
+| --- | --- | --- |
+| **uri_file** | One file | A single CSV or Parquet file |
+| **uri_folder** | A folder | Images, many files, partitioned data |
+| **mltable** | A folder with an `MLTable` file | Tabular data where schema and loading rules should be shared |
+
+The path can be a datastore path, such as `azureml://datastores/churn_blob/paths/train/2026-11/`, or a local path that gets uploaded to the default datastore.
+
+```bash
+az ml data create -n churn-train --version 1 --type uri_folder \
+  --path azureml://datastores/churn_blob/paths/train/2026-11/ -w mlw-churn-prod -g rg-mlops-prod
+```
+
+**Versions are immutable.** Run the same command with `--version 1` and a different path and it fails. The December data is `--version 2`. Version 1 still points at November, so a model trained then can be reproduced.
+
+A job then asks for the asset, not the URL.
+
+```yaml
+inputs:
+  training_data:
+    type: uri_folder
+    path: azureml:churn-train:2
+```
+
+If you use a type that doesn't match the path (`uri_file` for a folder, or the reverse), the registration fails. Match the type to what the path points to.
+
+### Environments
+
+An environment defines the software a job runs in. There are two kinds.
+
+| Kind | What it is |
+| --- | --- |
+| **Curated** | Prebuilt and maintained by Microsoft, with common ML libraries. Ready to use |
+| **Custom** | You define it from a base Docker image plus a **conda file**, or from a Docker build context |
+
+```yaml
+# infra-conda.yml
+name: churn-train
+dependencies:
+  - python=3.10
+  - pip
+  - pip:
+      - mlflow==2.14.3
+      - scikit-learn==1.5.1
+```
+
+```bash
+az ml environment create -n churn-train-env --version 1 \
+  --image mcr.microsoft.com/azureml/openmpi4.1.0-ubuntu20.04 \
+  --conda-file infra-conda.yml -w mlw-churn-prod -g rg-mlops-prod
+```
+
+Azure Machine Learning builds the image in the workspace container registry the first time a job uses it, and caches it afterwards. **Pin versions** in the conda file. A line that says `scikit-learn` with no version changes silently over time.
+
+<TryIt labs="mlo-infra-assets" text="Register two versions of a data asset, see why version 1 can't be edited, then build an environment from a conda file." />
+
+<Callout type="exam">
+Match the type to the sentence. "One CSV" is **uri_file**, "folder of images" is **uri_folder**, "tabular with a schema" is **mltable**. "Data changed, keep the old run reproducible" means a **new version**, never an edit. "Same packages on every run" is a **pinned environment**.
+</Callout>
+
+<DeepDive title="Why a version is frozen">
+
+A model's quality depends on the exact rows it saw. If a version could be overwritten, a model's lineage would point at data that no longer exists, and an audit could not tell what was used. Freezing the version keeps the record honest. The cost is storage: you keep old folders as long as you need to reproduce old runs, and you archive assets you no longer want in lists. Archiving hides a version from lists. It doesn't delete the data.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="A churn model's accuracy fell after retraining. Nobody could tell whether the data folder had been overwritten or a library had updated, so the old result couldn't be reproduced."
+  service="Versioned data assets (churn-train 1 and 2, uri_folder) over the churn_blob datastore, and a pinned custom environment, churn-train-env version 1."
+  why="The job now names exactly which data version and which package set it used, and both are frozen."
+  outcome="The team re-ran the November job on version 1 and the old environment, got the old result, and traced the drop to a column change in the December data."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Data changes over time and old runs must stay reproducible.',
+    'Several jobs and people use the same data or software set.',
+    'You need to show which data trained which model.',
+  ]}
+  avoid={[
+    'A one-off script where a typed path is fine and nobody will rerun it.',
+    'An unpinned conda file in production.',
+    'Editing or overwriting the folder behind an existing version.',
+  ]}
+  alternatives={[
+    '<strong>A curated environment</strong> when its libraries are enough.',
+    '<strong>mltable</strong> instead of uri_folder when the schema should travel with the data.',
+  ]}
+/>

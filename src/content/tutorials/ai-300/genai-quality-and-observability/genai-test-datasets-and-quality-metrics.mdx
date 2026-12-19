@@ -1,0 +1,209 @@
+---
+title: 'Test Datasets and Quality Metrics: Groundedness, Relevance, Coherence, Fluency'
+seoTitle: 'Test Datasets and Quality Metrics for GenAI | AI-300'
+description: 'Build a test dataset, map its columns and score a generative AI app with groundedness, relevance, coherence and fluency evaluators in Microsoft Foundry.'
+answer: >-
+  A **test dataset** is a file of rows, each with a **query**, the **context** retrieval returned, the **response** and, if you have one, a **ground truth**. A **data mapping** tells each evaluator which of your columns plays which role. Then the built-in AI-assisted evaluators score every row: **groundedness** (sticks to the context), **relevance** (answers the question), **coherence** (flows logically) and **fluency** (reads well). Writing scores can be high while the facts are wrong, so read groundedness first.
+updated: 2026-12-18
+readingMinutes: 11
+keyTerms:
+  - term: Test dataset
+    definition: >-
+      A file of example inputs, with the context and responses (and ideally a ground truth) used to score an AI app the same way every time.
+  - term: Data mapping
+    definition: >-
+      A column mapping from your dataset's columns to the inputs an evaluator expects, such as query, context, response and ground_truth.
+  - term: Groundedness
+    definition: >-
+      How well a response sticks to the supplied context, without adding claims the context doesn't support.
+  - term: Relevance
+    definition: >-
+      How well a response addresses the user's query.
+  - term: Ground truth
+    definition: >-
+      The known correct answer for a row, used by evaluators such as similarity and F1 score.
+interview:
+  - level: beginner
+    q: 'What is in a row of an evaluation dataset?'
+    a: >-
+      A query, the response the app gave, the context it retrieved, and sometimes a ground truth. Which columns you need depends on the evaluators you run.
+    followUps: []
+  - level: intermediate
+    q: 'Why do groundedness and fluency disagree so often?'
+    a: >-
+      They measure different things. Fluency judges the writing. Groundedness checks the claims against the context. A confident, well-written answer can still invent a return window that isn't in the policy.
+    followUps: []
+  - level: experienced
+    q: 'How do you keep a test dataset useful over time?'
+    a: >-
+      I keep a stable core set so scores stay comparable between versions, and I add every real failure from production as a new row. I also label some rows by hand to check that the judge model agrees with people.
+    followUps: []
+  - level: scenario
+    q: 'Your evaluation fails with a missing input error for context. What do you check?'
+    a: >-
+      Whether the dataset column is named something else, like passages. I add a column mapping from the evaluator's context input to that column and run it again.
+    followUps: []
+revision:
+  keyPoints:
+    - 'A test row has a query, a response, usually a context and sometimes a ground truth.'
+    - 'A data mapping connects your column names to the evaluator inputs.'
+    - 'Groundedness compares the response with the context; relevance compares it with the query.'
+    - 'Coherence and fluency judge the writing, not whether the facts are right.'
+    - 'Similarity and F1 score need a ground truth column.'
+  mistakes:
+    - 'Trusting fluency and coherence scores as proof that an answer is correct.'
+    - 'Using the model being tested as its own judge.'
+    - 'A test set of ten easy questions that never changes.'
+  examTips:
+    - '"Answer invents a fact that is not in the retrieved documents" points to **groundedness**.'
+    - '"Evaluator can''t find its inputs" points to a **data mapping**.'
+    - '"Compare with a known correct answer" needs a **ground truth** and **similarity** or **F1 score**.'
+  quick:
+    - q: 'Which metric checks an answer against retrieved context?'
+      a: 'Groundedness.'
+    - q: 'Which metric checks an answer against the question?'
+      a: 'Relevance.'
+    - q: 'What fixes a missing input error when column names differ?'
+      a: 'A data mapping (column mapping).'
+    - q: 'Which evaluators need a ground truth?'
+      a: 'Similarity and F1 score.'
+    - q: 'What does fluency measure?'
+      a: 'The quality of the language, not the facts.'
+references:
+  - title: 'Evaluate generative AI apps with Microsoft Foundry'
+    url: https://learn.microsoft.com/azure/ai-foundry/concepts/evaluation-approach-gen-ai
+  - title: 'Azure AI Evaluation client library for Python'
+    url: https://learn.microsoft.com/python/api/overview/azure/ai-evaluation-readme
+  - title: 'Built-in evaluators in Microsoft Foundry'
+    url: https://learn.microsoft.com/azure/ai-foundry/concepts/observability
+related:
+  - genai-risk-and-safety-evaluations
+  - automated-genai-evaluation-workflows
+  - genai-continuous-monitoring-and-performance
+---
+
+## Start with a question
+
+<Story question="How do you know your support assistant is actually good, and not just confident?">
+
+Think of a driving test. The examiner doesn't ask "do you feel like a good driver?" They give every candidate the same route and score the same things: mirrors, speed, lane changes. That's what makes two results comparable.
+
+A generative AI app needs the same thing. You collect a set of realistic **questions**, keep what the app **answered** and what it **retrieved**, then score each answer on a few fixed qualities. Change the prompt next week, run the same test, and you can say whether it got better.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine a robot helper answers homework questions, and you're the teacher with the textbook open.
+
+You check four things. Did it use what's in the book? Did it answer the question I asked? Do the sentences make sense together? Is the spelling and grammar fine?
+
+A robot can get the last two perfect and still make up an answer. That's why you check the book first.
+
+</Eli10>
+
+## The technical explanation
+
+### What goes in a test dataset
+
+Each row is one test case. Most teams keep it as a JSONL file (one JSON object per line) in the repo, next to the prompt.
+
+| Column (evaluator input) | What it holds | Needed by |
+| --- | --- | --- |
+| `query` | The user's question | Relevance, coherence, similarity |
+| `context` | The passages retrieval returned | Groundedness |
+| `response` | What the app answered | Every evaluator |
+| `ground_truth` | The known right answer | Similarity, F1 score |
+
+Where do the rows come from? Start with real questions from support logs (with personal data removed), add edge cases you can think of, and add every failure you find in production. A few dozen good rows beat thousands of random ones. You can also have a model **generate** extra rows, and the optimize module covers synthetic data.
+
+### Data mapping
+
+Your file rarely uses the exact names the evaluators want. Say it has `question`, `passages` and `answer`. A **data mapping** (the `column_mapping` setting in the Azure AI Evaluation SDK, or the **Map data** step in Foundry) connects them:
+
+```json
+{
+  "query": "${data.question}",
+  "context": "${data.passages}",
+  "response": "${data.answer}",
+  "ground_truth": "${data.truth}"
+}
+```
+
+If a mapping is missing, the run stops with an error that names the input it couldn't find. That's a data problem, not a model problem.
+
+### The four core quality metrics
+
+These are **AI-assisted evaluators**: a judge model reads each row and returns a score from 1 to 5 with a short explanation. A row passes when it meets your **threshold** (3 by default in the SDK, and you can raise it).
+
+| Metric | The question it answers | Compares response with |
+| --- | --- | --- |
+| **Groundedness** | Does the answer stick to the context? | `context` |
+| **Relevance** | Does it address what was asked? | `query` |
+| **Coherence** | Do the ideas flow logically? | the response itself (and query) |
+| **Fluency** | Is the language grammatical and natural? | the response itself |
+
+```python
+from azure.ai.evaluation import evaluate, GroundednessEvaluator, RelevanceEvaluator
+
+model_config = {"azure_endpoint": "https://contoso-ai.openai.azure.com", "azure_deployment": "gpt-4.1"}
+
+result = evaluate(
+    data="quality-test-set.jsonl",
+    evaluators={"groundedness": GroundednessEvaluator(model_config),
+                "relevance": RelevanceEvaluator(model_config)},
+    evaluator_config={"default": {"column_mapping": {
+        "query": "${data.question}", "context": "${data.passages}", "response": "${data.answer}"}}},
+)
+```
+
+When you do have a ground truth, **similarity** (a judge compares your answer with the right one) and **F1 score** (word overlap between the two, from 0 to 1) add a check that doesn't depend on a judge's opinion of the context.
+
+### Reading the results
+
+Don't stop at the mean. Look at the **pass rate** per metric, then open the lowest rows. A mean of 3.25 on groundedness could be four mediocre rows or two perfect ones and two invented answers. The second case is a different bug with a different fix.
+
+<TryIt labs="mlo-quality-evaluate-dataset" text="Run the evaluators on a four-row dataset, hit the missing mapping error, fix it and read which rows drag the scores down." />
+
+<Callout type="exam">
+Match the symptom to the metric. "The answer states something the retrieved documents don't say" is **groundedness**. "The answer is true but doesn't address the question" is **relevance**. "Evaluators can't find their inputs" is a **data mapping**. "Compare with a known correct answer" needs a **ground truth**.
+</Callout>
+
+<DeepDive title="Keep the judge honest">
+
+A judge model is itself a model. Use a strong one, don't use the model under test as its own judge, and spot-check by scoring twenty rows by hand and comparing. If people and the judge disagree a lot, the fix is usually the evaluator's wording or the model choice, not more rows. Keep a **stable core set** whose rows never change, so a score from March is comparable with one from June.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Online retail"
+  problem="The support assistant told a customer that opened headphones could be returned for 90 days. The policy says they can't be returned unless faulty. Nobody tested answers against the policy text."
+  service="A 200-row test dataset in the repo with query, context and ground truth columns, a column mapping, and a Microsoft Foundry evaluation that scores groundedness, relevance, coherence and fluency on every prompt change."
+  why="Groundedness shows exactly which rows invent facts, while fluency stays high. The dataset also gives the team a fixed benchmark to compare each prompt version."
+  outcome="The team found 11 rows with invented policy details, fixed the retrieval filter, and raised the groundedness pass rate before the next release."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'You change prompts, models or retrieval and need to know whether quality moved.',
+    'Answers must stick to company documents, so groundedness matters.',
+    'You want the same test to run before every release.',
+  ]}
+  avoid={[
+    'You have no real questions yet. Start with a small hand-written set and grow it.',
+    'You treat one average score as proof. Read the rows too.',
+    'The judge model is the same one you are testing.',
+  ]}
+  alternatives={[
+    '<strong>Human review</strong> of a sample, to calibrate the judge model.',
+    '<strong>Code-based evaluators</strong> for exact rules such as "reply contains an order number".',
+    '<strong>Continuous evaluation</strong> on production traffic once the app is live.',
+  ]}
+/>

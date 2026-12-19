@@ -1,0 +1,181 @@
+{
+ "cert": "ai-300",
+ "domain": 1,
+ "topic": "azure-ml-workspace-identity-and-access",
+ "questions": [
+  {
+   "id": "mlo-i-access-1",
+   "type": "single",
+   "scenario": "A new data scientist must submit jobs and register models but must not create or delete compute.",
+   "question": "Which built-in role should be assigned at the workspace?",
+   "options": [
+    {
+     "text": "Contributor",
+     "why": "Contributor can create and delete compute, which the scenario prohibits."
+    },
+    {
+     "text": "AzureML Data Scientist",
+     "why": "Correct. It allows experiments and jobs but not creating compute or modifying the workspace."
+    },
+    {
+     "text": "Reader",
+     "why": "Reader can only view resources and cannot submit jobs."
+    },
+    {
+     "text": "Owner",
+     "why": "Owner includes managing compute and assigning roles, which is more than needed."
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "AzureML Data Scientist can perform workspace actions except creating or deleting compute and modifying the workspace itself.",
+   "objective": "1.1.4"
+  },
+  {
+   "id": "mlo-i-access-2",
+   "type": "single",
+   "scenario": "An operations engineer manages cluster sizes and cost but does not run experiments.",
+   "question": "Which role fits with least privilege?",
+   "options": [
+    {
+     "text": "AzureML Compute Operator",
+     "why": "Correct. It manages compute resources in the workspace."
+    },
+    {
+     "text": "AzureML Data Scientist",
+     "why": "Data Scientist cannot create or delete compute."
+    },
+    {
+     "text": "Owner",
+     "why": "Owner grants far more than compute management."
+    },
+    {
+     "text": "Storage Blob Data Reader",
+     "why": "This role reads blob data and manages no compute."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "AzureML Compute Operator is the built-in role for creating and managing compute.",
+   "objective": "1.1.4"
+  },
+  {
+   "id": "mlo-i-access-3",
+   "type": "single",
+   "scenario": "Jobs on a cluster must read training data from storage without any key in the code.",
+   "question": "What should be configured?",
+   "options": [
+    {
+     "text": "The Reader role for the compute on the resource group",
+     "why": "Reader does not grant access to the data in storage."
+    },
+    {
+     "text": "A shared account key stored in an environment variable",
+     "why": "A key in the job configuration is a secret to leak and rotate."
+    },
+    {
+     "text": "A SAS token committed to the repository",
+     "why": "A token in a repository is exposed to everyone with access."
+    },
+    {
+     "text": "A managed identity on the compute with a Storage Blob Data role on the storage account",
+     "why": "Correct. The job authenticates as the identity and no secret is needed."
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "A managed identity with a data-plane role on the storage account lets compute read data without keys.",
+   "objective": "1.1.4"
+  },
+  {
+   "id": "mlo-i-access-4",
+   "type": "multi",
+   "scenario": "A user has AzureML Data Scientist on the workspace. A job in a workspace with an identity-based datastore fails with a 403 error while reading data.",
+   "question": "Which two actions can resolve the problem? (Select two.)",
+   "options": [
+    {
+     "text": "Assign Storage Blob Data Reader on the storage account to the identity running the job.",
+     "why": "Correct. The data read is authorised by a storage role."
+    },
+    {
+     "text": "Assign AzureML Compute Operator on the workspace.",
+     "why": "Compute Operator does not grant data access."
+    },
+    {
+     "text": "Assign Storage Blob Data Contributor if the job also writes outputs.",
+     "why": "Correct. Contributor allows read and write on blob data."
+    },
+    {
+     "text": "Assign Reader on the subscription.",
+     "why": "Reader does not authorise data reads."
+    }
+   ],
+   "answer": [
+    0,
+    2
+   ],
+   "explanation": "Workspace roles control workspace actions. Reading blob data needs a Storage Blob Data role for the identity that makes the request.",
+   "objective": "1.1.4"
+  },
+  {
+   "id": "mlo-i-access-5",
+   "type": "single",
+   "question": "Which statement describes the managed identity of an Azure Machine Learning workspace?",
+   "options": [
+    {
+     "text": "It is a user account that must be given a password",
+     "why": "Managed identities have no password for you to manage."
+    },
+    {
+     "text": "It is an identity that Azure manages, which can be given roles on resources such as storage",
+     "why": "Correct. Azure handles the credentials, and you assign the roles."
+    },
+    {
+     "text": "It can only be used from outside Azure",
+     "why": "Managed identities are used by Azure resources."
+    },
+    {
+     "text": "It replaces all role assignments for human users",
+     "why": "Human users still need their own role assignments."
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "A managed identity is created and managed by Azure, so the workspace can authenticate to resources without stored credentials.",
+   "objective": "1.1.4"
+  },
+  {
+   "id": "mlo-i-access-6",
+   "type": "single",
+   "scenario": "Several workspaces and a compute cluster must share the same identity, which has to exist before the resources.",
+   "question": "Which identity type should be used?",
+   "options": [
+    {
+     "text": "A user-assigned managed identity",
+     "why": "Correct. It is a separate resource that can be assigned to several resources."
+    },
+    {
+     "text": "A shared storage account key",
+     "why": "A key is a secret, not an identity."
+    },
+    {
+     "text": "The identity of an individual developer",
+     "why": "Production resources should not depend on a person."
+    },
+    {
+     "text": "A system-assigned identity on each resource",
+     "why": "A system-assigned identity is tied to one resource and created with it."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "A user-assigned managed identity is created on its own and can be shared by several resources.",
+   "objective": "1.1.4"
+  }
+ ]
+}

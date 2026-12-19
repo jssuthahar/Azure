@@ -9,6 +9,7 @@ import * as D from './devsvc';
 import * as A from './admin';
 import * as G from './agentdev';
 import * as MA from './multiagent';
+import * as MLO from './mlops';
 
 export interface CliResult {
   out?: string;
@@ -741,6 +742,8 @@ function shellExtra(tokens: string[], sim: Sim): CliResult | null {
   if (!(sim instanceof World)) return null;
   const ma = MA.shell(tokens, sim);
   if (ma) return ma;
+  const mlo = MLO.shell(tokens, sim);
+  if (mlo) return mlo;
   const ag = G.shell(tokens, sim);
   if (ag) return ag;
   const ad = A.shell(tokens, sim);
@@ -847,6 +850,8 @@ function runOne(line: string, sim: Sim): CliResult {
   if (sim instanceof World) {
     const ma = MA.az(tokens.slice(1), sim);
     if (ma) return ma;
+    const mlo = MLO.az(tokens.slice(1), sim);
+    if (mlo) return mlo;
     const ag = G.az(tokens.slice(1), sim);
     if (ag) return ag;
     const ad = A.az(tokens.slice(1), sim);
@@ -883,4 +888,4 @@ function runOne(line: string, sim: Sim): CliResult {
 }
 
 /** Known command prefixes for Tab completion. */
-export const COMPLETIONS = [...KNOWN.map((k) => `az ${k}`), ...D.SHELL_COMPLETIONS, ...A.COMPLETIONS, ...G.COMPLETIONS, ...MA.COMPLETIONS];
+export const COMPLETIONS = [...KNOWN.map((k) => `az ${k}`), ...D.SHELL_COMPLETIONS, ...A.COMPLETIONS, ...G.COMPLETIONS, ...MA.COMPLETIONS, ...MLO.COMPLETIONS];

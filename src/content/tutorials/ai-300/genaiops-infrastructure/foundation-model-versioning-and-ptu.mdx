@@ -1,0 +1,197 @@
+---
+title: 'Model Versions, Upgrade Policies and Provisioned Throughput Units'
+seoTitle: 'Model Versions, Upgrade Policy and PTUs in Foundry | AI-300'
+description: 'Pin and test model versions, pick a safe upgrade policy, and use provisioned throughput units for steady, high-volume traffic with spillover to standard.'
+answer: >-
+  Every deployment runs one **model version** under an **update policy**: **auto-update to default**, **upgrade when expired**, or **no auto upgrade**. In production, pin the version, try the next one in a **test deployment**, and plan the move before the version retires. For steady, high-volume traffic, add a **provisioned** deployment and size its **PTUs** with the capacity calculator. PTUs are billed hourly whether used or not, so keep them for base load and let a standard deployment take the spikes.
+updated: 2026-12-18
+readingMinutes: 11
+keyTerms:
+  - term: Model version
+    definition: >-
+      A specific release of a model, such as 2025-04-14. Behaviour can differ between versions.
+  - term: Version update policy
+    definition: >-
+      The setting that decides if and when a deployment moves to a newer model version.
+  - term: Retirement date
+    definition: >-
+      The date a model version stops being served.
+  - term: Provisioned throughput unit (PTU)
+    definition: >-
+      A unit of reserved model processing capacity that you buy for a deployment and pay for by the hour.
+  - term: Spillover
+    definition: >-
+      An option that sends overflow requests from a full provisioned deployment to a standard deployment.
+interview:
+  - level: beginner
+    q: 'Why do model versions matter?'
+    a: >-
+      The same prompt can give different answers on a different version. If production moves to a new version without a test, answers can change for customers before anyone has checked them.
+    followUps: []
+  - level: intermediate
+    q: 'Which update policy would you use in production, and why?'
+    a: >-
+      No auto upgrade, with a test deployment on the next version. I move production on purpose after the evaluation passes. Upgrade when expired is a safety net if I can't be sure to move in time, but it then moves on the retirement date.
+    followUps: []
+  - level: experienced
+    q: 'How do you decide between standard and provisioned deployments?'
+    a: >-
+      Standard for development, testing and spiky traffic, because you pay per token. Provisioned when volume is high and steady and latency has to be predictable. I size PTUs for the base load, add a standard deployment for spikes and turn on spillover.
+    followUps: []
+  - level: scenario
+    q: 'Your PTU deployment returns 429 errors at peak. What do you do?'
+    a: >-
+      Check provisioned-managed utilization to confirm it is full. Then either add PTUs, if the peak is regular, or configure spillover to a standard deployment, if the peak is occasional. I'd also check prompts for wasted tokens.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Pin the model version in production and test the next one first.'
+    - 'Three update policies: auto-update to default, upgrade when expired, no auto upgrade.'
+    - 'No auto upgrade stops serving at retirement, so plan the move.'
+    - 'PTUs reserve capacity and bill hourly, used or not.'
+    - 'Use PTUs for base load and spillover to standard for bursts.'
+  mistakes:
+    - 'Auto-updating production to a new default without testing.'
+    - 'Buying PTUs for a spiky or low-volume workload.'
+    - 'Sizing PTUs from guesswork instead of real tokens per minute.'
+  examTips:
+    - '"Production must not change without testing" points to **no auto upgrade plus a test deployment**.'
+    - '"Steady high volume, predictable latency" points to **PTUs**.'
+    - '"Occasional bursts above reserved capacity" points to **spillover** to standard.'
+  quick:
+    - q: 'Which policy follows each new default version?'
+      a: 'Auto-update to default.'
+    - q: 'What happens to no auto upgrade at retirement?'
+      a: 'The deployment stops working.'
+    - q: 'How are PTUs billed?'
+      a: 'Per hour, whether used or not.'
+    - q: 'What takes the overflow from PTUs?'
+      a: 'A standard deployment through spillover.'
+    - q: 'What sizes PTUs?'
+      a: 'The capacity calculator with real token volumes.'
+references:
+  - title: 'Azure OpenAI in Foundry Models: model versions and updates'
+    url: https://learn.microsoft.com/azure/ai-foundry/openai/how-to/working-with-models
+  - title: 'What is provisioned throughput for Foundry Models?'
+    url: https://learn.microsoft.com/azure/ai-foundry/openai/concepts/provisioned-throughput
+  - title: 'Deployment types for Microsoft Foundry Models'
+    url: https://learn.microsoft.com/azure/ai-foundry/foundry-models/concepts/deployment-types
+related:
+  - foundation-model-deployment-options
+  - prompt-design-and-variants
+  - foundry-resources-and-project-environments
+---
+
+## Start with a question
+
+<Story question="What if the model your app relies on quietly changes overnight?">
+
+A shop buys flour from the same mill for years. One morning the mill switches to a new recipe. The bread still looks like bread, but it rises differently, and the baker finds out when customers complain.
+
+A model **version** is that recipe. If production follows every new default version automatically, behaviour can change before you've tested it. And when the shop is busy all day, it also needs reliable supply: you reserve a fixed amount of flour each day instead of hoping the market has some. That reserved supply is **provisioned throughput**.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Think of a phone game that updates itself at night. Sometimes the update is great. Sometimes it moves the buttons, and you lose your favourite trick.
+
+You can let the game **update by itself**, update only **when the old version stops working**, or **never update until you say so**.
+
+Now think of a cinema. On a normal day, you buy a ticket when you arrive. On a big match day you **reserve seats** in advance so you're sure to get in. Reserved seats cost money even if you don't come. Those seats are **PTUs**.
+
+</Eli10>
+
+## The technical explanation
+
+### Versions and the three update policies
+
+A deployment runs **one version** of a model. Newer versions appear, a **default** version moves forward, and old versions get a **retirement date**. The **version update policy** decides what your deployment does about that.
+
+| Policy | What it does | Risk | Good for |
+| --- | --- | --- | --- |
+| **Auto-update to default** | Moves to each new default version, within about two weeks of the change | Highest: behaviour can change without a release | Dev and experiments |
+| **Upgrade when expired** | Stays put, then moves to the current default at the retirement date | Medium: one known date | Low-risk apps |
+| **No auto upgrade** | Never moves. After the retirement date it stops working | Lowest until retirement | Production with an evaluation gate |
+
+The CLI and API call these `OnceNewDefaultVersionAvailable`, `OnceCurrentVersionExpired` and `NoAutoUpgrade`.
+
+### A production strategy that holds up
+
+1. **Pin** the version in prod (no auto upgrade).
+2. Run the **next version** in a **test deployment** or the test project.
+3. Score both on the **same test questions** (the next modules cover evaluation).
+4. If the new version passes, update prod's version on purpose, and record it in Git.
+5. **Watch retirement dates** and move before they arrive.
+
+A **blue-green** style works well here: keep the old deployment, create a new one with the new version, move traffic by changing the deployment name your app reads, and delete the old one when it's safe.
+
+### Provisioned throughput units
+
+On a standard deployment, capacity is shared and latency can vary with demand. A **provisioned** deployment reserves a fixed amount of processing capacity for you, in **PTUs**, whether or not requests arrive.
+
+| | Standard | Provisioned (PTUs) |
+| --- | --- | --- |
+| Billing | Per token | Per PTU per hour, or with a reservation |
+| Latency | Varies with demand | Defined target, steady |
+| Best for | Dev, test, variable traffic | High, steady, latency-sensitive production |
+| Sizing | A rate limit | A number of PTUs |
+
+Three facts to remember:
+
+- **Each model has a minimum PTU count**, and the PTU-to-tokens-per-minute ratio differs by model and by the shape of your calls.
+- **Size with the capacity calculator** in Foundry, using your real tokens per minute, then watch the **provisioned-managed utilization** metric and adjust.
+- **Spillover** can send requests that a full provisioned deployment can't serve to a standard deployment in the same resource. So reserve for the base load and let standard take the bursts.
+
+```bash
+az cognitiveservices account deployment create -n contoso-foundry -g rg-genaiops-prod \
+  --deployment-name support-chat-ptu --model-name gpt-4.1 \
+  --sku-name GlobalProvisionedManaged --sku-capacity 35
+```
+
+The simulator's `genaiops_ptu_calc.py` uses a made-up ratio just to show the idea of "reserve about 70 percent of peak". Real numbers come from the calculator.
+
+<TryIt labs="mlo-genaiops-models-ptu" text="Review a deployment plan with an auto-upgrade policy, fix it, estimate PTUs and deploy a provisioned deployment." />
+
+<Callout type="exam">
+Read what must stay **stable** and what must stay **predictable**. "Answers must not change without testing" is **no auto upgrade and a test deployment**. "Steady high volume with consistent latency" is **PTUs**. "Occasional spikes" is a **standard deployment**, or **spillover** from PTUs to standard. "Version retires soon" means **plan the move**.
+</Callout>
+
+<DeepDive title="Why not just buy PTUs for everything?">
+
+PTUs cost the same at 3 a.m. as at noon. If your traffic is low or swings wildly, a large share of what you pay for sits idle, and standard billing would be cheaper. PTUs pay off when you use most of the capacity most of the time. A common pattern is to cover the steady base load with PTUs, below the peak, and let a standard deployment, with spillover, handle the rest. Then check utilization every month, because traffic changes.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="A default model version changed during a sale week. Refund answers got longer and two skipped the policy citation. Latency also rose at peak hours on the shared standard deployment."
+  service="Production pinned to a tested version with no auto upgrade, a test deployment for each new version, a provisioned deployment for the base load, and a standard deployment with spillover for the sale peaks."
+  why="Version changes now happen only after an evaluation, and the steady traffic runs on reserved capacity with predictable latency."
+  outcome="The next version change was tested for a week and promoted on a quiet Tuesday, and peak latency stayed steady through the following sale."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Pin versions and test the next one before moving production.',
+    'Provisioned throughput for steady, high-volume, latency-sensitive traffic.',
+    'Spillover or a standard deployment for occasional bursts.',
+  ]}
+  avoid={[
+    'Auto-update to default in production without an evaluation gate.',
+    'PTUs for a low-volume or highly variable workload.',
+    'Ignoring retirement dates for a pinned version.',
+  ]}
+  alternatives={[
+    '<strong>Standard deployments</strong> for development and variable traffic.',
+    '<strong>Global Batch</strong> for large offline jobs.',
+    '<strong>Priority processing</strong> for latency-sensitive traffic without a long commitment.',
+  ]}
+/>

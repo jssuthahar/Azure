@@ -1,0 +1,209 @@
+---
+title: 'Responsible AI Evaluation and the Model Lifecycle'
+seoTitle: 'Responsible AI Dashboard and Model Lifecycle | AI-300'
+description: 'Evaluate a model with the Azure Machine Learning responsible AI dashboard, then manage its lifecycle with versions, tags, archive and restore.'
+answer: >-
+  The **responsible AI dashboard** puts **error analysis**, **model overview and fairness**, **interpretability**, **counterfactuals** and **causal analysis** in one view, and it's built by a pipeline of components with a PDF **scorecard** for stakeholders. Run it before release. Then manage the **lifecycle**: use **versions** for changes, **tags** to mark stages such as candidate and production, and **archive** to hide retired versions without deleting them.
+updated: 2026-12-18
+readingMinutes: 11
+keyTerms:
+  - term: Responsible AI dashboard
+    definition: >-
+      A single interface in Azure Machine Learning that combines tools to assess and debug a model: error analysis, fairness, interpretability, counterfactuals and causal analysis.
+  - term: Error analysis
+    definition: >-
+      Finding the cohorts of data where a model makes the most mistakes.
+  - term: Counterfactual
+    definition: >-
+      The smallest change to a data point that would flip the model's prediction.
+  - term: Scorecard
+    definition: >-
+      A PDF summary of responsible AI metadata and insights to share with product and compliance stakeholders.
+  - term: Archive
+    definition: >-
+      Hides a model version from default list queries while keeping it available for existing references.
+interview:
+  - level: beginner
+    q: 'Why look beyond overall accuracy?'
+    a: >-
+      An average hides who the model fails. A model can be 90 percent accurate overall and wrong half the time for one group of customers. The dashboard shows where.
+    followUps: []
+  - level: intermediate
+    q: 'How is the responsible AI dashboard created?'
+    a: >-
+      By a pipeline. A constructor component takes the registered model and the train and test data. Then one component per tool, such as error analysis or explanation, and a gather component assembles the dashboard. A separate component can produce the PDF scorecard.
+    followUps: []
+  - level: experienced
+    q: 'What is the difference between a counterfactual and a causal analysis?'
+    a: >-
+      A counterfactual explains one prediction: what is the smallest change that would flip it. Causal analysis uses historical data to estimate the real effect of a treatment, such as a discount, on an outcome. One explains the model, the other informs a business decision.
+    followUps: []
+  - level: scenario
+    q: 'Version 2 is approved and version 1 is still deployed. How do you retire version 1 safely?'
+    a: >-
+      First move traffic so nothing depends on it. Then tag version 2 as production and archive version 1. Archived versions are hidden from the default list but can still be referenced, so nothing breaks, and I can restore it if I need to.
+    followUps: []
+revision:
+  keyPoints:
+    - 'The dashboard has six tools: data analysis, model overview and fairness, error analysis, interpretability, counterfactuals, causal analysis.'
+    - 'It is built by a pipeline: constructor, tool components, gather.'
+    - 'Model debugging has three stages: identify, diagnose, mitigate.'
+    - 'Tags mark lifecycle stages; versions are immutable.'
+    - 'Archive hides a version from list queries but does not delete it.'
+  mistakes:
+    - 'Reviewing only overall accuracy.'
+    - 'Treating a counterfactual as a causal result.'
+    - 'Deleting a version that a deployment still references instead of archiving it.'
+  examTips:
+    - '"Which group does the model fail on" points to **error analysis**.'
+    - '"Smallest change to flip a prediction" points to **counterfactual analysis**.'
+    - '"Hide an old version without deleting it" points to **archive**.'
+  quick:
+    - q: 'What does error analysis show?'
+      a: 'Which cohorts of data have the most errors.'
+    - q: 'What does the scorecard give you?'
+      a: 'A PDF to share responsible AI insights with stakeholders.'
+    - q: 'What does archive do?'
+      a: 'Hides a version from default lists without deleting it.'
+    - q: 'What is the three-stage debugging flow?'
+      a: 'Identify, diagnose, mitigate.'
+    - q: 'Can you edit a registered version''s files?'
+      a: 'No. Register a new version.'
+references:
+  - title: 'Assess AI systems by using the Responsible AI dashboard'
+    url: https://learn.microsoft.com/azure/machine-learning/concept-responsible-ai-dashboard
+  - title: 'Generate a Responsible AI dashboard with CLI v2 and SDK v2'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-responsible-ai-dashboard-sdk-cli
+  - title: 'Work with models in Azure Machine Learning'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-manage-models
+related:
+  - register-mlflow-models-with-feature-specs
+  - managed-online-and-batch-endpoints
+  - safe-rollout-and-rollback-for-ml-endpoints
+---
+
+## Start with a question
+
+<Story question="A school says its new exam-marking program is 90% accurate. Is that good enough to use?">
+
+Maybe not. If the 10% of mistakes all land on students who write in a second language, the average hides an unfair result. A head teacher would want to ask three more things: **where** does it get things wrong, **who** does it treat differently, and **why** did it mark this paper that way.
+
+The **responsible AI dashboard** is the place you ask those questions about a model, before it goes live. After that, you also need a tidy way to say which version of the model is the approved one and which is retired. That is the **model lifecycle**.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Your robot referee says it's right 9 times out of 10. Great, but you check anyway.
+
+You ask: "Which games does it get wrong?" Maybe all the ones played in the rain. That's **error analysis**.
+
+You ask: "Does it treat the red team and the blue team the same?" That's **fairness**.
+
+You ask: "If this player had stood one step to the left, would it have said something different?" That's a **counterfactual**.
+
+When the new robot is ready, the old one goes in the cupboard. You don't throw it away. That's **archiving**.
+
+</Eli10>
+
+## The technical explanation
+
+### The six tools in the dashboard
+
+| Tool | Question it answers | Churn example |
+| --- | --- | --- |
+| **Data analysis** | What does the data look like? | 18% of customers churned, month-to-month contracts dominate |
+| **Model overview and fairness** | How does it perform, and for which groups? | Selection rate by age band differs by 0.17 |
+| **Error analysis** | Where are the errors? | Month-to-month customers with under 6 months of tenure: 31% errors vs 14% overall |
+| **Interpretability** | Which features drive predictions? | `contract_type` first, `tenure_months` second |
+| **Counterfactual what-if** | What is the smallest change that flips this prediction? | Customer 8841 stays if the contract becomes one-year |
+| **Causal analysis** | What is the real effect of a treatment? | A 10% discount lowers churn by about 4 points |
+
+The numbers are illustrative. Microsoft's own description of debugging has three stages: **identify** the errors and fairness issues, **diagnose** why they happen, then **mitigate** with targeted steps such as better data for the weak cohort.
+
+### How the dashboard is built
+
+You don't click a button that fits a model. The dashboard comes from a **pipeline job** that uses components from the `azureml` registry:
+
+1. **RAI Insights dashboard constructor**: takes the **registered model**, the train and test data (as MLTable), the target column and the task type (classification or regression). It's always required.
+2. **Tool components**: one each for error analysis, explanation, counterfactual and causal. You include only the ones you need, at least one.
+3. **Gather RAI Insights dashboard**: assembles the results. Always required.
+4. **Gather RAI Insights score card**: an optional helper that produces the **PDF scorecard**.
+
+```yaml
+# deploy-rai-pipeline.yml (shortened)
+jobs:
+  constructor:
+    component: azureml://registries/azureml/components/microsoft_azureml_rai_tabular_insight_constructor/versions/<version>
+    inputs: { model_info: "churn-model:2", task_type: classification, target_column_name: churned }
+  error_analysis:
+    component: azureml://registries/azureml/components/microsoft_azureml_rai_tabular_erroranalysis/versions/<version>
+  gather:
+    component: azureml://registries/azureml/components/microsoft_azureml_rai_tabular_insight_gather/versions/<version>
+```
+
+The finished dashboard is attached to the model, so you open it from the model's **Responsible AI** tab in the studio. Use it for tabular models in this form. For images and text, Microsoft points to the open source Responsible AI Toolbox.
+
+### Managing the lifecycle
+
+A model's life is a series of versions, and each needs a clear status.
+
+| Need | Tool | Command |
+| --- | --- | --- |
+| Record the stage | **Tags** | `az ml model update --name churn-model --version 2 --set tags.stage=production` |
+| Record what changed | **Description** | `az ml model update ... --set description="Fixed tenure bug"` |
+| Retire a version | **Archive** | `az ml model archive --name churn-model --version 1` |
+| See archived versions | List option | `az ml model list --name churn-model --include-archived` |
+| Bring one back | **Restore** | `az ml model restore --name churn-model --version 1` |
+
+Details that exams like:
+
+- **Archive** hides the version from `az ml model list` by default, but you can still **reference and use** it. Nothing that depends on it breaks.
+- If you archive a model **without** a version, **all versions** are archived. If you create a new version under an archived model, that new version is archived too.
+- Versions are **immutable**. Changing the model means a new version. Tags and descriptions are the only editable parts.
+- To promote a model from dev to prod across workspaces, put it in a **registry** and deploy from there.
+
+<TryIt labs="mlo-deploy-rai-lifecycle" text="Open the error analysis, fairness and counterfactual sections for churn-model:2, tag it as production and archive version 1." />
+
+<Callout type="exam">
+Match the question to the tool. "Which group of customers does it fail" is **error analysis**. "Does it treat groups equally" is **fairness**. "What would change this one decision" is a **counterfactual**. "What is the real effect of an action" is **causal analysis**. For lifecycle, "hide but keep" is **archive**, and "mark production" is a **tag**.
+</Callout>
+
+<DeepDive title="Fairness is a decision, not a number">
+
+The dashboard computes group metrics, such as selection rate or error rate by age band, and shows the gap. It can't tell you what gap is acceptable, because that depends on the law, the business and the harm of a wrong answer. Teams agree a limit in advance (for example, a demographic parity difference under 0.10), write it down and review any model that crosses it. That agreement, not the chart, is the control. Remember that fixing one metric can move another, so record which metric you chose and why.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Northwind Credit Union (fictional)"
+  industry="Financial services"
+  problem="A loan-approval model scored well overall, but members over 55 were refused far more often. Nobody saw it until a complaint arrived. Older model versions also cluttered the registry, and nobody was sure which one was approved."
+  service="Azure Machine Learning responsible AI dashboard (error analysis and fairness), a scorecard for the risk committee, tags for stages and archive for retired versions."
+  why="The review ran before release and showed the gap by age band. The tags and archive made the approved version obvious."
+  outcome="The team fixed the training data, re-ran the dashboard, and the risk committee signed off using the scorecard. Only approved versions showed in the default list."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'A model affects people, such as credit, hiring, pricing or support priority.',
+    'Stakeholders need evidence, not just an accuracy number.',
+    'You have many versions and need clear stages.',
+  ]}
+  avoid={[
+    'You expect a green dashboard to prove a model is fair in every setting.',
+    'You delete versions that a deployment still uses. Archive them instead.',
+    'The model is a quick experiment that will never be deployed.',
+  ]}
+  alternatives={[
+    '<strong>The Responsible AI Toolbox</strong> (open source) for image and text models.',
+    '<strong>A registry</strong> to promote approved versions between workspaces.',
+    '<strong>Model monitoring</strong> to keep watching fairness-relevant inputs after release.',
+  ]}
+/>

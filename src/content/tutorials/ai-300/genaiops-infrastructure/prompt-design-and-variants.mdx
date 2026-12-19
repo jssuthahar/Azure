@@ -1,0 +1,200 @@
+---
+title: 'Design Prompts and Compare Prompt Variants'
+seoTitle: 'Prompt Design and Variants in Foundry | AI-300'
+description: 'Write a prompt with a role, rules, output format and grounding context, then create variants and compare quality and token cost on one shared test set.'
+answer: >-
+  A production prompt has four parts: a **role**, **rules**, an **output format** and **grounding context**, filled in as a template. To improve it, write **variants** that change one thing, run each over the **same test set** with the same model and settings, and compare **quality scores and token cost**. Pick the best score, and when scores are close, pick the cheaper prompt. Opinions and one-off tries don't count as evidence.
+updated: 2026-12-18
+readingMinutes: 10
+keyTerms:
+  - term: System message
+    definition: >-
+      The instructions that set the model's role, rules and format for every turn of a conversation.
+  - term: Grounding
+    definition: >-
+      Supplying trusted facts in the prompt and telling the model to answer only from them.
+  - term: Prompt template
+    definition: >-
+      A prompt with named inputs, such as {{question}}, that are filled in when the app runs.
+  - term: Prompt variant
+    definition: >-
+      An alternative version of a prompt, changed in one way, that you test against the others.
+  - term: Test set
+    definition: >-
+      A fixed list of questions, with expected answers or sources, used to score every variant the same way.
+interview:
+  - level: beginner
+    q: 'What makes a prompt good?'
+    a: >-
+      A clear role, rules for what it must and must not do, a fixed output format, and the facts it should answer from. If a stranger can't tell what the prompt wants, the model can't either.
+    followUps: []
+  - level: intermediate
+    q: 'How do you compare two prompts fairly?'
+    a: >-
+      Same model, same version, same parameters and the same test questions, with only the prompt changed. I score each run with the same measures, such as groundedness and relevance, and I note the tokens per call.
+    followUps: []
+  - level: experienced
+    q: 'Two variants score almost the same. Which do you ship?'
+    a: >-
+      The cheaper one, meaning fewer tokens per call, as long as it passes the safety checks too. Over millions of calls, a prompt with 180 extra tokens costs real money for no measurable gain.
+    followUps: []
+  - level: scenario
+    q: 'A colleague says the new prompt "feels better". What do you do?'
+    a: >-
+      Run it and the current prompt over the test set and look at the scores and the failures side by side. If it really is better, the numbers will show it, and then we can promote it through Git.
+    followUps: []
+revision:
+  keyPoints:
+    - 'A prompt needs a role, rules, an output format and grounding context.'
+    - 'Use templates with named inputs so the same prompt works with different data.'
+    - 'Change one thing per variant.'
+    - 'Compare variants on the same test set with the same settings.'
+    - 'Weigh quality first, then token cost.'
+  mistakes:
+    - 'A one-line prompt such as "help with refunds".'
+    - 'Testing each variant on different questions.'
+    - 'Changing the prompt and the temperature at the same time.'
+  examTips:
+    - '"Answer only from the provided documents" points to **grounding rules**.'
+    - '"Which prompt is better" points to a **shared test set and metrics**.'
+    - '"Scores are equal" points to the **cheaper** variant.'
+  quick:
+    - q: 'What are the four parts of a good prompt?'
+      a: 'Role, rules, output format and context.'
+    - q: 'What do you hold constant when comparing variants?'
+      a: 'The model, version, parameters and test set.'
+    - q: 'What is a prompt template?'
+      a: 'A prompt with named inputs filled in at run time.'
+    - q: 'What do you do when quality ties?'
+      a: 'Pick the lower-cost prompt.'
+    - q: 'What does grounding do?'
+      a: 'It ties answers to supplied facts.'
+references:
+  - title: 'Prompt engineering techniques'
+    url: https://learn.microsoft.com/azure/ai-foundry/openai/concepts/prompt-engineering
+  - title: 'Safety system messages'
+    url: https://learn.microsoft.com/azure/ai-foundry/openai/concepts/system-message
+  - title: 'Evaluate generative AI models and applications with Microsoft Foundry'
+    url: https://learn.microsoft.com/azure/ai-foundry/how-to/evaluate-generative-ai-app
+related:
+  - prompt-version-control-with-git
+  - foundation-model-versioning-and-ptu
+  - foundry-resources-and-project-environments
+---
+
+## Start with a question
+
+<Story question="Why does the same model give a careful answer to one prompt and an invented one to another?">
+
+Ask a new colleague, "Help the customer." They'll guess. Tell them, "You work in refunds at Contoso. Use only the policy page I give you. If it isn't there, say you don't know. Answer in two sentences and name the policy." They'll do a much better job.
+
+A model is the same. The **prompt** is the briefing. The better the briefing, the less it guesses, and the easier it is to measure whether a change actually helped.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine asking a friend to bake you a cake. If you say "make something nice", you might get anything. If you say "make a chocolate cake, no nuts, for six people, and here's the recipe card", you'll get what you wanted.
+
+Writing prompts is writing that note. And if you're not sure which note works best, you ask three friends to follow three different notes, then **taste all three cakes the same way**. That's comparing **variants**.
+
+</Eli10>
+
+## The technical explanation
+
+### The four parts of a prompt
+
+| Part | What it does | Example for the refund assistant |
+| --- | --- | --- |
+| **Role** | Sets who it is and the tone | "You are Asha, a refund assistant for Contoso Retail." |
+| **Rules** | Says what it must and must not do | "Answer only from the Context. Never promise a refund." |
+| **Output format** | Fixes the shape of the answer | "Two sentences, then `Source: <policy name>`." |
+| **Context** | Supplies the facts | `{{policy_text}}`, filled in by the app |
+
+A prompt file for Prompty looks like this. The `{{…}}` parts are **inputs** that the app fills in each time:
+
+```text
+---
+name: support-assistant
+model: support-chat
+inputs: { question: string, policy_text: string }
+---
+system:
+You are Asha, a refund assistant for Contoso Retail.
+Rules:
+- Answer only from the Context. If it is not there, say you don't know.
+- Never promise a refund.
+Format: two sentences, then "Source: <policy name>".
+Context: {{policy_text}}
+user:
+{{question}}
+```
+
+Other techniques to add one at a time: **few-shot examples** (two or three sample questions and answers), **step-by-step instructions** for a multistep job, and safety wording that says what to refuse. Each addition costs tokens on **every call**, so each one must earn its place.
+
+### Variants: change one thing
+
+A **variant** is an alternative prompt that differs in one way you can name:
+
+- **A**: the vague one-liner (the baseline).
+- **B**: role, rules, format and context.
+- **C**: B plus two worked examples.
+
+If you change the prompt, the temperature and the model at once, you can't say which change did what. Keep the model, its version, the parameters and the test questions the same.
+
+### Compare on one test set
+
+Build a **test set** of questions that reflect real use: common ones, tricky ones and a few that should be refused. Run every variant over it, then score each answer with the same evaluators (groundedness, relevance and others, covered in the next module) and record the average **tokens per call**.
+
+| Variant | Groundedness | Relevance | Avg tokens |
+| --- | --- | --- | --- |
+| A: vague | 3.1 | 3.6 | 210 |
+| B: role, rules, format | 4.4 | 4.3 | 240 |
+| C: B plus examples | 4.3 | 4.4 | 420 |
+
+B and C are close on quality. C uses about 75 percent more tokens, so B wins on cost. (These are teaching numbers.) In Foundry you can run this as an evaluation over a dataset. In prompt flow, an LLM node can hold several **variants** and run them side by side, and in code you can loop over the variants with the Azure AI Evaluation SDK.
+
+<TryIt labs="mlo-genaiops-prompts-git" text="Lint a vague prompt and a structured one, then compare three variants on one test set." />
+
+<Callout type="exam">
+"Make answers come only from the provided documents" is **grounding rules plus context in the prompt**. "Find out which prompt is better" is **the same test set, the same settings and metrics**. "Two prompts score the same" is the **cheaper** one. "Changed several things and can't tell which helped" is a **flawed comparison**.
+</Callout>
+
+<DeepDive title="Why longer prompts are not better prompts">
+
+Every token in the system message is sent and billed on every call. A 400-token prompt used a million times is 400 million input tokens. Extra rules can also conflict with each other, and the model may follow the last one it read. Treat prompt length like code size: add a line only if the test set shows it helps, and delete lines that don't.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="Two engineers kept rewriting the refund prompt and argued about which was better. Answers sometimes cited a refund limit that didn't exist."
+  service="A structured prompt with role, rules, format and a context slot, three variants, and a 50-question test set scored for groundedness and relevance, with tokens per call recorded."
+  why="Every variant ran under the same settings, so the numbers settled the argument and showed the example-heavy variant cost far more for no gain."
+  outcome="The structured prompt without examples shipped, invented refund limits disappeared from the test set, and prompt changes now need a score to go with them."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Answers must stay tied to your own documents.',
+    'Several people edit the prompt and need a way to decide.',
+    'Token cost matters at your volume.',
+  ]}
+  avoid={[
+    'Choosing a prompt because it reads well.',
+    'Adding examples or rules without a measured gain.',
+    'Comparing variants on different questions or settings.',
+  ]}
+  alternatives={[
+    '<strong>Retrieval</strong> (RAG) when the facts are too large to paste into the prompt.',
+    '<strong>Fine-tuning</strong> when prompts alone can\'t reach the quality you need.',
+    '<strong>A different model</strong> when the prompt is already clear and scores stay low.',
+  ]}
+/>

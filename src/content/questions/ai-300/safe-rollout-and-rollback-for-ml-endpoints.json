@@ -1,0 +1,181 @@
+{
+ "cert": "ai-300",
+ "domain": 2,
+ "topic": "safe-rollout-and-rollback-for-ml-endpoints",
+ "questions": [
+  {
+   "id": "mlo-d-srarfme42-1",
+   "type": "single",
+   "scenario": "A team created green beside blue on a managed online endpoint. They want to see how green behaves under real production requests without any customer receiving its predictions.",
+   "question": "Which setting should they use?",
+   "options": [
+    {
+     "text": "Mirrored traffic to green",
+     "why": "Correct. Mirroring copies live requests to green and discards its responses."
+    },
+    {
+     "text": "A live traffic split of blue=50 green=50",
+     "why": "A live split sends green answers to customers."
+    },
+    {
+     "text": "Archive blue",
+     "why": "Archiving a model version does not send requests to green."
+    },
+    {
+     "text": "Delete blue",
+     "why": "Deleting blue removes the deployment that serves customers."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Mirroring (shadow testing) validates a deployment under real load with no impact on clients.",
+   "objective": "2.3.3"
+  },
+  {
+   "id": "mlo-d-srarfme42-2",
+   "type": "single",
+   "scenario": "An engineer runs az ml online-endpoint update --traffic \"blue=90 green=5\" and the command is rejected.",
+   "question": "What is the reason?",
+   "options": [
+    {
+     "text": "Live traffic across the deployments must total 100",
+     "why": "Correct. The allocation of 95 percent is invalid."
+    },
+    {
+     "text": "Green must be deleted before it can receive traffic",
+     "why": "A deployment can receive traffic while it exists."
+    },
+    {
+     "text": "Traffic can only be set on batch endpoints",
+     "why": "Traffic splitting applies to online endpoints."
+    },
+    {
+     "text": "The traffic flag requires a Kubernetes endpoint",
+     "why": "Managed online endpoints support the traffic setting."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Live traffic percentages must add up to 100 (or all be 0).",
+   "objective": "2.3.3"
+  },
+  {
+   "id": "mlo-d-srarfme42-3",
+   "type": "single",
+   "scenario": "Green is receiving 10 percent of live traffic and its error rate is rising. Blue is still deployed and healthy.",
+   "question": "What is the fastest safe response?",
+   "options": [
+    {
+     "text": "Set the traffic to blue=100 green=0",
+     "why": "Correct. Because both deployments exist, rollback is a traffic change."
+    },
+    {
+     "text": "Redeploy blue from scratch",
+     "why": "This is slower and unnecessary while blue still exists."
+    },
+    {
+     "text": "Increase the mirror percentage to 50",
+     "why": "Mirroring does not stop live traffic to green."
+    },
+    {
+     "text": "Wait for the error rate to fall",
+     "why": "This leaves customers exposed to a failing deployment."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Moving traffic back to the previous deployment is the quickest rollback.",
+   "objective": "2.3.3"
+  },
+  {
+   "id": "mlo-d-srarfme42-4",
+   "type": "single",
+   "scenario": "An engineer tries to set --mirror-traffic \"green=20\" while green already receives 10 percent of the live traffic.",
+   "question": "What happens?",
+   "options": [
+    {
+     "text": "The change is refused because a deployment can receive live or mirrored traffic, not both",
+     "why": "Correct. Clear the live traffic before mirroring to that deployment."
+    },
+    {
+     "text": "Green receives 30 percent in total",
+     "why": "The two settings are not added together."
+    },
+    {
+     "text": "Blue is deleted automatically",
+     "why": "Traffic settings never delete deployments."
+    },
+    {
+     "text": "The mirror is stored and applied next week",
+     "why": "Settings apply immediately or are rejected."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "A deployment gets live traffic or mirrored traffic, never both at once.",
+   "objective": "2.3.3"
+  },
+  {
+   "id": "mlo-d-srarfme42-5",
+   "type": "multi",
+   "question": "Which statements about mirrored traffic on a managed online endpoint are correct? (Select two.)",
+   "options": [
+    {
+     "text": "Up to 50 percent of live traffic can be mirrored.",
+     "why": "Correct. This cap limits the effect on endpoint bandwidth."
+    },
+    {
+     "text": "Responses from the shadow deployment are not returned to clients.",
+     "why": "Correct. Clients only receive answers from the live deployments."
+    },
+    {
+     "text": "Mirroring can be applied to several deployments at once.",
+     "why": "Mirroring targets only one deployment."
+    },
+    {
+     "text": "Mirroring is supported on Kubernetes online endpoints.",
+     "why": "It is not supported on Kubernetes online endpoints."
+    }
+   ],
+   "answer": [
+    0,
+    1
+   ],
+   "explanation": "Mirroring is capped at 50 percent, targets one deployment and discards shadow responses.",
+   "objective": "2.3.3"
+  },
+  {
+   "id": "mlo-d-srarfme42-6",
+   "type": "single",
+   "scenario": "A team wants to release a risky model change. A colleague suggests editing the only blue deployment in place with the new model.",
+   "question": "What is the main drawback of that approach compared with adding a green deployment?",
+   "options": [
+    {
+     "text": "There is no untouched deployment to send traffic back to if the change fails",
+     "why": "Correct. A second deployment keeps a known good version available."
+    },
+    {
+     "text": "Models cannot be edited at all",
+     "why": "The issue is the release approach, not model editing rules."
+    },
+    {
+     "text": "Endpoints allow only one deployment",
+     "why": "Endpoints can hold several deployments."
+    },
+    {
+     "text": "Traffic splitting only works with a single deployment",
+     "why": "Traffic splitting needs several deployments."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Release beside the live deployment so a rollback is a traffic change.",
+   "objective": "2.3.3"
+  }
+ ]
+}

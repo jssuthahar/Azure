@@ -1,0 +1,208 @@
+---
+title: 'Automated ML: Let Azure Find the Best Model'
+seoTitle: 'Automated ML in Azure Machine Learning | AI-300'
+description: 'Set up an automated ML job with a task, primary metric, MLTable data and limits, read the ranked models and explain the best one, the way AI-300 expects.'
+answer: >-
+  An **automated ML (AutoML) job** tries many algorithm and preprocessing combinations on your training data and ranks the models by a **primary metric**. You choose the **task** (classification, regression or forecasting, among others), give it **MLTable** data with a **target column**, and set **limits** such as maximum trials and a timeout. You get a ranked list and a **best model** with an explanation.
+updated: 2026-12-18
+readingMinutes: 11
+keyTerms:
+  - term: Automated ML
+    definition: >-
+      A job type that tries many algorithms and preprocessing steps and ranks the resulting models.
+  - term: Primary metric
+    definition: >-
+      The score AutoML uses to rank models, such as AUC_weighted for classification.
+  - term: Target column
+    definition: >-
+      The column in the training data that the model learns to predict.
+  - term: MLTable
+    definition: >-
+      A data asset type that describes how to load tabular data. AutoML takes its training data in this form.
+  - term: Featurization
+    definition: >-
+      The automatic preparation of columns, such as filling gaps and encoding categories, before training.
+interview:
+  - level: beginner
+    q: 'What does automated ML do for you?'
+    a: >-
+      It tries many algorithms and data preparation steps on your data, scores each with the metric you chose, and shows you a ranked list of models.
+    followUps: []
+  - level: intermediate
+    q: 'What do you have to provide for a classification AutoML job?'
+    a: >-
+      The task type, the training data as an MLTable, the target column, a primary metric and compute. Limits are optional but you should set them.
+    followUps: []
+  - level: experienced
+    q: 'How do you keep an AutoML job from running up cost?'
+    a: >-
+      I set max trials and a timeout, keep early termination on, limit concurrent trials to what the cluster allows, and use a small cluster that scales to zero.
+    followUps: []
+  - level: scenario
+    q: 'A stakeholder asks why the best model predicts churn. What do you show?'
+    a: >-
+      I turn on Explain best model and show the feature importance from the best run. I'd also check fairness and errors with the responsible AI dashboard before the model goes anywhere.
+    followUps: []
+revision:
+  keyPoints:
+    - 'AutoML supports classification, regression, forecasting, computer vision and NLP tasks.'
+    - 'Training data must be an MLTable, and the target column must be named.'
+    - 'The primary metric decides the ranking.'
+    - 'Limits cap time and cost: max trials, timeouts, early termination.'
+    - 'Forecasting needs a time column and a forecast horizon.'
+  mistakes:
+    - 'Giving AutoML a plain CSV path instead of an MLTable.'
+    - 'Running with no limits on a large cluster.'
+    - 'Trusting the top model without checking its explanation or fairness.'
+  examTips:
+    - '"Try many algorithms and rank them" points to **automated ML**.'
+    - '"Predict a future value over time" points to the **forecasting** task.'
+    - '"Training data for AutoML" means **MLTable**.'
+  quick:
+    - q: 'Which data format does AutoML need?'
+      a: 'MLTable.'
+    - q: 'What ranks the models?'
+      a: 'The primary metric.'
+    - q: 'Which task needs a forecast horizon?'
+      a: 'Forecasting.'
+    - q: 'How do you cap an AutoML job?'
+      a: 'With limits such as max trials and timeout.'
+    - q: 'What does Explain best model give you?'
+      a: 'Feature importance for the best model.'
+references:
+  - title: 'What is automated machine learning (AutoML)?'
+    url: https://learn.microsoft.com/azure/machine-learning/concept-automated-ml
+  - title: 'Set up AutoML to train a tabular model with the CLI'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-configure-auto-train
+  - title: 'CLI (v2) automated ML classification job YAML schema'
+    url: https://learn.microsoft.com/azure/machine-learning/reference-automl-nlp-cli-classification
+related:
+  - hyperparameter-tuning-with-sweep-jobs
+  - notebooks-and-training-script-jobs
+  - mlflow-experiment-tracking-and-job-comparison
+---
+
+## Start with a question
+
+<Story question="You need a churn model by Friday, and you haven't picked an algorithm. Where do you start?">
+
+You could try logistic regression, then a random forest, then gradient boosting, tuning each by hand. That takes days.
+
+Or you could give Azure the data, the column you want to predict and the score that matters, and let it try the lot. **Automated ML** does the trying and the scoring. You do the judging.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Picture a talent show with ten contestants, and you're the judge. You don't coach them. You just say what counts as a good act, and a stopwatch decides when the show ends.
+
+Each contestant is an **algorithm**. Your scorecard is the **primary metric**. The stopwatch is the **limit** on time and trials.
+
+At the end you get a leaderboard. The winner is the **best model**, and you can ask it to explain how it did it.
+
+</Eli10>
+
+## The technical explanation
+
+### What an AutoML job needs
+
+AutoML works on a **task**. The common ones are:
+
+| Task | What it predicts | Example |
+| --- | --- | --- |
+| **Classification** | A category | Will this customer churn? |
+| **Regression** | A number | What will this basket be worth? |
+| **Forecasting** | A number over time | Next month's demand |
+| **Computer vision** | Labels or boxes on images | Is this part damaged? |
+| **Natural language** | Labels on text | Which team gets this ticket? |
+
+Then you provide:
+
+- **Training data as an MLTable.** An MLTable is a data asset with a small definition file that says how to load the table. A plain file path is rejected.
+- **The target column**, the one to predict.
+- **A primary metric**, such as `AUC_weighted` or `accuracy` for classification.
+- **Compute**, usually a compute cluster.
+- **Limits**: maximum trials, concurrent trials, a timeout, and early termination.
+
+```yaml
+type: automl
+experiment_name: churn-automl
+compute: azureml:cpu-cluster
+task: classification
+primary_metric: AUC_weighted
+target_column_name: churned
+training_data:
+  type: mltable
+  path: azureml:churn-training-mltable@latest
+n_cross_validations: 5
+limits:
+  max_trials: 8
+  max_concurrent_trials: 2
+  timeout_minutes: 60
+  enable_early_termination: true
+featurization:
+  mode: auto
+```
+
+Forecasting adds a `forecasting` section with the **time column** and the **forecast horizon**, because the job has to know what time it is predicting and how far ahead.
+
+### What AutoML does for you
+
+1. **Featurizes** the data: fills gaps, encodes categories, scales numbers.
+2. **Tries algorithm and setting combinations**, such as LightGBM, random forest and logistic regression.
+3. **Scores each trial** with your primary metric, using cross-validation or a validation split.
+4. **Builds ensembles** from the best models (voting and stacking, unless you turn them off).
+5. **Returns a ranked list**, with the best model and, if you turned it on, an **explanation** of which features mattered.
+
+You can also allow or block specific algorithms, which helps when a model type isn't acceptable for your use case.
+
+### After the run
+
+Open the best model, read its **feature importance**, and register it like any other MLflow model. Before it goes anywhere near production, check it with the **responsible AI dashboard**. A high score doesn't tell you whether the model treats groups of customers fairly.
+
+<TryIt labs="mlo-train-automl" text="Run a churn AutoML job, read the leaderboard, then see why a plain folder is rejected and what a trial limit does." />
+
+<Callout type="exam">
+Look for the data type. AutoML takes training data as an **MLTable**, so "a uri_folder of CSV files" is the wrong input. **"Predict next quarter's sales by week"** is **forecasting**, which needs a **time column** and a **horizon**. **"Limit cost"** means **max trials, timeout and early termination**, not a bigger cluster.
+</Callout>
+
+<DeepDive title="Why the top model is often an ensemble">
+
+After the single algorithms finish, AutoML can combine the best of them. A **voting ensemble** averages their predictions. A **stack ensemble** trains another model on top of their outputs. Because the ensemble draws on several models, it often scores a little higher than any one of them.
+
+The price is complexity. An ensemble is harder to explain and a bit slower to score. If your team must explain every prediction, you can turn the ensembles off or block them and choose the best single model instead.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="The churn team needed a baseline model before a planning meeting and had no agreed algorithm. Hand-tuning three candidates would take most of a week."
+  service="An automated ML classification job on cpu-cluster with an MLTable of training data, AUC_weighted as the primary metric, 8 trials, a 60 minute timeout and explain-best-model turned on."
+  why="AutoML tries the algorithms in parallel under a fixed budget and returns a ranked list, so the team spends its time judging results."
+  outcome="A baseline model arrived the same afternoon, with a feature importance chart the team could take to the meeting."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'You need a strong baseline quickly on tabular, vision or language data.',
+    'The team has no strong preference for one algorithm.',
+    'You want a ranked comparison under a clear time and cost limit.',
+  ]}
+  avoid={[
+    'You need a custom architecture, such as a hand-built deep network.',
+    'You can\'t accept ensembles or opaque models for the use case.',
+    'The data isn\'t ready, with a missing target column or leaking features.',
+  ]}
+  alternatives={[
+    '<strong>A command job</strong> with a script you wrote, when you want full control.',
+    '<strong>A sweep job</strong> to tune one chosen algorithm.',
+    '<strong>A pipeline job</strong> to run AutoML as one step of a larger workflow.',
+  ]}
+/>

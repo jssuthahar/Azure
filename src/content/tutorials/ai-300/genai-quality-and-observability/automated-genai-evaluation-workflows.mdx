@@ -1,0 +1,206 @@
+---
+title: 'Automated Evaluation Workflows with Built-in and Custom Evaluators'
+seoTitle: 'Automated GenAI Evaluation Workflows | AI-300'
+description: 'Run built-in and custom evaluators on every pull request with GitHub Actions and a quality gate, so prompt and model changes are scored before they merge.'
+answer: >-
+  An **automated evaluation workflow** runs your evaluators on every change, in a pipeline such as **GitHub Actions**, instead of by hand. It mixes **built-in evaluators** (groundedness, relevance and others) with **custom evaluators** written as code or as a prompt for rules only your product has. A **quality gate** compares each score with a threshold and **fails the job**, and a required check then blocks the merge. Sign in with OpenID Connect so no secret sits in the repo.
+updated: 2026-12-18
+readingMinutes: 10
+keyTerms:
+  - term: Evaluation workflow
+    definition: >-
+      A pipeline job that runs evaluators on a test dataset whenever a prompt, model or code change is proposed.
+  - term: Custom evaluator
+    definition: >-
+      An evaluator you write yourself, as code or as a prompt, for a rule that built-in metrics don't measure.
+  - term: Quality gate
+    definition: >-
+      A check that compares evaluation scores with thresholds and fails the pipeline when they fall short.
+  - term: Required check
+    definition: >-
+      A status check that must pass before a pull request can be merged into a protected branch.
+  - term: Federated credential
+    definition: >-
+      A trust between a GitHub workflow and a Microsoft Entra identity, so the workflow signs in with OpenID Connect and no stored secret.
+interview:
+  - level: beginner
+    q: 'Why run evaluation in a pipeline instead of by hand?'
+    a: >-
+      Because by hand it depends on someone remembering. A pipeline runs the same test on every change, so a regression shows up on the pull request, not in production.
+    followUps: []
+  - level: intermediate
+    q: 'When would you write a custom evaluator?'
+    a: >-
+      When a rule is specific to the product and no built-in metric covers it. For example, every support reply must quote the order number. A few lines of code can check that, and it's cheap and deterministic.
+    followUps: []
+  - level: experienced
+    q: 'How do you choose the thresholds for a gate?'
+    a: >-
+      I start from the current scores on a fixed dataset, set the gate a little below them so noise doesn't block good changes, and tighten it as quality improves. I review the thresholds when the dataset changes.
+    followUps: []
+  - level: scenario
+    q: 'The evaluation job posts scores but changes still merge with low scores. What do you fix?'
+    a: >-
+      The job needs to exit with an error when a score is under its threshold, and the check must be required in the branch protection rules. Posting a comment alone doesn't stop anything.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Run evaluators automatically on every pull request that changes a prompt, model or code.'
+    - 'Combine built-in evaluators with custom ones, as code or as a prompt.'
+    - 'A quality gate fails the job when a score is under its threshold.'
+    - 'Make the check required so a failing score blocks the merge.'
+    - 'Use OpenID Connect federated credentials instead of a stored secret.'
+  mistakes:
+    - 'A job that only posts scores and never fails.'
+    - 'Thresholds set so high that noise blocks good changes, or so low that regressions pass.'
+    - 'Changing the dataset and the prompt in the same pull request.'
+  examTips:
+    - '"A rule no built-in metric measures" points to a **custom evaluator**.'
+    - '"Block the merge when quality falls" needs a **failing job** and a **required check**.'
+    - '"No secret in the pipeline" points to **workload identity federation (OpenID Connect)**.'
+  quick:
+    - q: 'Where does the automated evaluation run?'
+      a: 'In a pipeline such as GitHub Actions, on each pull request.'
+    - q: 'What are the two forms of custom evaluator?'
+      a: 'Code-based and prompt-based.'
+    - q: 'What turns scores into a decision?'
+      a: 'A quality gate with thresholds.'
+    - q: 'What makes the gate block a merge?'
+      a: 'The job fails and the check is required.'
+    - q: 'How does the workflow sign in without a secret?'
+      a: 'OpenID Connect with a federated credential.'
+references:
+  - title: 'Evaluate your generative AI app with the SDK'
+    url: https://learn.microsoft.com/azure/ai-foundry/how-to/develop/evaluate-sdk
+  - title: 'Custom evaluators in Microsoft Foundry'
+    url: https://learn.microsoft.com/azure/ai-foundry/concepts/evaluation-evaluators/custom-evaluators
+  - title: 'Run evaluations in GitHub Actions'
+    url: https://learn.microsoft.com/azure/ai-foundry/how-to/evaluation-github-action
+related:
+  - genai-test-datasets-and-quality-metrics
+  - genai-risk-and-safety-evaluations
+  - genai-continuous-monitoring-and-performance
+---
+
+## Start with a question
+
+<Story question="What stops a bad change from reaching customers when everyone is busy?">
+
+A bakery has a rule: before a new recipe goes on the shelf, someone tastes it. The rule works until the day the baker is rushing and skips it. A better bakery builds the taste test into the process, so a tray can't leave the kitchen without a tick on the card.
+
+An automated evaluation workflow is that tick. Every change to a prompt or a model is scored by the same checks. If a score is too low, the change doesn't get through.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Think of a school gate with a guard. Every kid who wants to go out has to show a report card with the right marks.
+
+You don't have to remember to check each kid. The gate does it. Kids with low marks wait inside until they've fixed things.
+
+The report card is the evaluation scores. The gate is the pipeline.
+
+</Eli10>
+
+## The technical explanation
+
+### The moving parts
+
+| Piece | What it does | Example |
+| --- | --- | --- |
+| **Test dataset** | The same rows for every run | `quality-test-set.jsonl` in the repo |
+| **Evaluators** | Score each row | Groundedness, relevance, a custom order number check |
+| **Thresholds** | The scores you accept | Groundedness at least 4.0 |
+| **Pipeline job** | Runs the evaluators, compares, exits | A GitHub Actions workflow |
+| **Required check** | Stops the merge when the job fails | A branch protection rule |
+
+### Built-in and custom evaluators
+
+**Built-in evaluators** cover common questions: quality (groundedness, relevance, coherence, fluency, similarity, F1), risk and safety, and agent-specific checks. **Custom evaluators** cover everything else, and come in two forms:
+
+- **Code-based:** a Python class or function that takes the row's fields and returns a score. Cheap, fast and repeatable, so a good fit for format rules such as "the reply quotes an order number".
+- **Prompt-based:** a prompt (for example a Prompty file) that tells a judge model how to score. Better for fuzzy rules such as "the tone is calm and apologetic".
+
+```python
+import re
+
+class OrderIdEvaluator:
+    def __call__(self, *, response: str, **kwargs):
+        return {"contains_order_id": 1.0 if re.search(r"\bCT-\d{5}\b", response) else 0.0}
+
+result = evaluate(
+    data="quality-test-set.jsonl",
+    evaluators={"groundedness": groundedness, "relevance": relevance,
+                "contains_order_id": OrderIdEvaluator()},
+)
+```
+
+### A workflow in GitHub Actions
+
+```yaml
+on:
+  pull_request:
+    paths: ["prompts/**", "src/**"]
+permissions:
+  id-token: write      # OpenID Connect sign-in
+  contents: read
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2           # client-id, tenant-id, subscription-id as variables
+      - run: pip install azure-ai-evaluation
+      - run: python run_eval.py        # exits 1 below a threshold
+```
+
+Three details matter. The workflow signs in with **OpenID Connect** (a federated credential on a Microsoft Entra identity), so there is no client secret in the repo. The script **exits with an error** when a score misses its threshold. And the repository marks the job as a **required status check**, so a red result blocks the merge. Foundry also publishes a GitHub Action for evaluations, and the same idea works in Azure Pipelines.
+
+### Setting thresholds
+
+Run the current version on the fixed dataset and note its scores. Set each threshold a little below them, so natural noise from the judge doesn't block good changes. Tighten as quality improves. Don't change the dataset and the prompt in the same pull request, or you can't tell which one moved the score. Save each run's results as an artifact so you can compare them later.
+
+<TryIt labs="mlo-quality-eval-ci" text="Read a workflow and a custom evaluator, then run the gate on two prompt versions and watch it block a regression." />
+
+<Callout type="exam">
+Look for what turns a score into a decision. "Post the scores as a comment" doesn't stop a merge. "Fail the job below a threshold and require the check" does. A rule that no built-in metric measures needs a **custom evaluator**, in code or as a prompt.
+</Callout>
+
+<DeepDive title="Offline gates and online monitoring work together">
+
+The pipeline tests a **fixed dataset** before release, which catches regressions you can predict. It can't see questions real users haven't asked yet. That's the job of continuous evaluation on live traffic, covered in the next lessons. Keep both: the gate for "did this change make things worse on what we know", and monitoring for "what is happening out there right now". New failures found in production should be added back to the dataset as rows.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Online retail"
+  problem="A well-meant prompt change on Friday pasted the full returns policy into every request. Groundedness fell and replies stopped quoting order numbers. Nobody noticed until Monday."
+  service="A GitHub Actions workflow that signs in with OpenID Connect, runs groundedness, relevance and a custom order number evaluator on 120 test rows, and fails below thresholds as a required check."
+  why="The gate blocks the regression on the pull request, and the custom evaluator checks a rule no built-in metric knows about. The results are stored as artifacts for comparison."
+  outcome="The next risky change was blocked in minutes, and the author fixed it before review. The team now tunes prompts with a number to aim at."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Prompts, models or retrieval change often and several people edit them.',
+    'You have product-specific rules that need a custom check.',
+    'You want a regression to fail loudly before release.',
+  ]}
+  avoid={[
+    'There is no stable test dataset yet. Build one first.',
+    'The job only posts scores and nobody acts on them.',
+    'Thresholds are set without looking at current scores.',
+  ]}
+  alternatives={[
+    '<strong>Manual evaluation in the Foundry portal</strong> for early exploration.',
+    '<strong>Continuous evaluation</strong> on a sample of production traffic.',
+    '<strong>Human review</strong> for subjective qualities such as tone.',
+  ]}
+/>

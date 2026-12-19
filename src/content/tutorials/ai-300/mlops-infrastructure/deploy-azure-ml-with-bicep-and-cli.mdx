@@ -1,0 +1,211 @@
+---
+title: 'Deploy Azure Machine Learning with Bicep and the Azure CLI'
+seoTitle: 'Deploy Azure ML with Bicep and Azure CLI | AI-300'
+description: 'Deploy an Azure Machine Learning workspace with a Bicep file, preview it with what-if, then create compute, datastores and components with az ml and YAML files.'
+answer: >-
+  Describe the workspace and what it depends on in a **Bicep** file, preview it with **az deployment group what-if**, then deploy it with **az deployment group create**. Deployments are **incremental**, so a second run changes only what differs. Create what lives inside the workspace (compute, datastores, environments, components) with **az ml** commands and **YAML** files, and keep both in Git.
+updated: 2026-12-18
+readingMinutes: 10
+keyTerms:
+  - term: Bicep
+    definition: >-
+      A language that describes Azure resources and compiles to ARM templates.
+  - term: what-if
+    definition: >-
+      A preview of the create, modify and delete operations a deployment would perform.
+  - term: Incremental mode
+    definition: >-
+      A deployment mode that adds and updates the resources in the template and leaves other resources in the group alone.
+  - term: ml extension
+    definition: >-
+      The Azure CLI extension that provides az ml commands (CLI v2) for assets inside a workspace.
+  - term: Infrastructure as code
+    definition: >-
+      Describing infrastructure in files that are versioned, reviewed and deployed the same way each time.
+interview:
+  - level: beginner
+    q: 'Why use Bicep instead of the portal for a workspace?'
+    a: >-
+      A Bicep file can be reviewed, kept in Git and run again to build the same thing in another environment. Clicks in the portal can't be repeated or checked.
+    followUps: []
+  - level: intermediate
+    q: 'What does what-if do?'
+    a: >-
+      It shows what a deployment would create, change or leave alone, without applying it. I run it first and I also run it on pull requests so reviewers see the effect.
+    followUps: []
+  - level: experienced
+    q: 'Where do you draw the line between Bicep and az ml YAML?'
+    a: >-
+      Bicep owns Azure resources: the workspace, its storage account, key vault, Application Insights, networking and role assignments. The az ml YAML owns what lives inside the workspace: compute, datastores, environments and components. Both sit in the same repository.
+    followUps: []
+  - level: scenario
+    q: 'Dev and prod must match except for network access. How?'
+    a: >-
+      One Bicep file with parameters, such as workspaceName and publicNetworkAccess, and a parameter file for each environment. The deployment command is the same and only the values differ.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Bicep describes the workspace and its dependent Azure resources.'
+    - 'what-if previews a deployment before it runs.'
+    - 'Incremental deployments are repeatable and change only differences.'
+    - 'az ml and YAML create assets inside the workspace.'
+    - 'Keep Bicep and YAML in Git and deploy with the same command each time.'
+  mistakes:
+    - 'Building production by clicking and having no way to repeat it.'
+    - 'Skipping what-if and being surprised by a change.'
+    - 'Copying the Bicep file per environment instead of using parameters.'
+  examTips:
+    - '"Preview changes" is **what-if**.'
+    - '"Run it again safely" is **incremental, idempotent deployment**.'
+    - '"Create compute and datastores in the workspace" is **az ml with YAML**.'
+  quick:
+    - q: 'Which command previews a Bicep deployment?'
+      a: 'az deployment group what-if.'
+    - q: 'Which extension provides az ml?'
+      a: 'The ml extension.'
+    - q: 'Does incremental mode delete other resources?'
+      a: 'No. Complete mode does.'
+    - q: 'How do you reuse one file across environments?'
+      a: 'Parameters and a parameter file per environment.'
+    - q: 'What creates compute inside a workspace?'
+      a: 'az ml compute create with options or a YAML file.'
+references:
+  - title: 'Create a workspace using a Bicep file'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-create-workspace-template
+  - title: 'Deploy resources with Bicep and Azure CLI'
+    url: https://learn.microsoft.com/azure/azure-resource-manager/bicep/deploy-cli
+  - title: 'Install and set up the CLI (v2)'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-configure-cli
+related:
+  - azure-ml-github-actions-and-git
+  - azure-ml-network-isolation
+  - azure-ml-workspaces-and-datastores
+---
+
+## Start with a question
+
+<Story question="If the production workspace is lost tomorrow, how long does it take to rebuild it?">
+
+If a baker has the recipe on paper, a new kitchen can make the same cake in an afternoon. If the recipe only lives in the head of the baker who clicked through the setup two years ago, the cake is gone with the baker.
+
+**Bicep** is the recipe on paper for Azure resources. **az ml with YAML** is the recipe for what goes inside the workspace. Both live in Git, and anybody can run them.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+You're building a model town on a big table. Instead of placing every house by hand, you write a list: "one school here, two houses there, one road between".
+
+Before you build, a friend reads the list and says "this will add five buildings and move nothing". That's the **preview**.
+
+You build it. Next week you want the same town on another table. You hand over the same list. It's the **Bicep file**.
+
+</Eli10>
+
+## The technical explanation
+
+### What the Bicep file contains
+
+A workspace file declares the workspace and the resources it uses. Parameters hold what changes between environments.
+
+```bicep
+param workspaceName string
+param location string = resourceGroup().location
+@allowed([ 'Enabled', 'Disabled' ])
+param publicNetworkAccess string = 'Enabled'
+
+resource mlw 'Microsoft.MachineLearningServices/workspaces@2024-04-01' = {
+  name: workspaceName
+  location: location
+  identity: { type: 'SystemAssigned' }
+  sku: { name: 'Basic', tier: 'Basic' }
+  properties: {
+    friendlyName: workspaceName
+    storageAccount: st.id
+    keyVault: kv.id
+    applicationInsights: appi.id
+    publicNetworkAccess: publicNetworkAccess
+  }
+}
+```
+
+In the full file, the storage account (`st`), key vault (`kv`), Log Analytics workspace and Application Insights (`appi`) sit above it, so the workspace gets everything it needs in one deployment. That's five resources from one file.
+
+### Preview, then create
+
+```bash
+az deployment group what-if -g rg-mlops-prod \
+  -f infra-ml-workspace.bicep -p workspaceName=mlw-churn-prod
+
+az deployment group create -g rg-mlops-prod \
+  -f infra-ml-workspace.bicep -p workspaceName=mlw-churn-prod
+```
+
+**what-if** lists each resource as create (+), modify (~), or no change (=), and applies nothing. A missing required parameter fails validation before anything is made.
+
+Deployments run in **incremental** mode by default. They add and update the resources in the file and leave other resources in the group alone. **Complete** mode is the one that deletes resources not in the file, so use it deliberately. Because incremental is repeatable, you can run the same command again, or with one changed parameter (`publicNetworkAccess=Disabled`), and only that property changes.
+
+### Create what's inside with az ml and YAML
+
+Bicep gives you the workspace. The `ml` extension gives you the assets inside it.
+
+```bash
+az extension add --name ml
+az ml compute create -n cpu-cluster --type amlcompute --size Standard_DS3_v2 \
+  --min-instances 0 --max-instances 4 -w mlw-churn-prod -g rg-mlops-prod
+az ml datastore create -f churn-blob.yml -w mlw-churn-prod -g rg-mlops-prod
+az ml environment create -f churn-env.yml -w mlw-churn-prod -g rg-mlops-prod
+az ml component create -f prep-component.yml -w mlw-churn-prod -g rg-mlops-prod
+```
+
+| Tool | Owns | Typical files |
+| --- | --- | --- |
+| **Bicep** | Azure resources: workspace, storage, key vault, networking, role assignments | `main.bicep`, parameter files |
+| **az ml + YAML** | Assets inside the workspace: compute, datastores, environments, components | `cluster.yml`, `datastore.yml`, `component.yml` |
+
+The Python SDK v2 does the same job as `az ml` when you prefer code. CLI v1 and SDK v1 are legacy, so don't use them for new work.
+
+<TryIt labs="mlo-infra-bicep-deploy" text="Read the Bicep file, run what-if, deploy, add compute and a datastore with the CLI, then change one parameter." />
+
+<Callout type="exam">
+"Preview before applying" is **what-if**. "Safe to run again" is **incremental mode**. "Delete resources that aren't in the file" is **complete mode**. "Create a compute cluster or datastore inside the workspace" is **az ml with a YAML file**, not Bicep alone.
+</Callout>
+
+<DeepDive title="Parameter files and why to avoid per-environment copies">
+
+When dev and prod differ only in a few values, such as the workspace name, the region or whether public network access is on, keep one Bicep file and one small parameter file per environment. Copies of the whole file drift apart, and a security fix reaches one environment and not the other. A reviewer can also read a four-line parameter diff in seconds. If an environment needs a genuinely different shape, use a Bicep module with a condition rather than forking the file.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="The production workspace was built by clicking in the portal. When the team needed a second copy in another region for disaster recovery, nobody could remember all the settings."
+  service="A parameterised Bicep file for the workspace and its dependencies, plus az ml YAML files for the cluster, datastores and components, all in one Git repository."
+  why="Both environments are built from the same files, and what-if shows reviewers exactly what a change does."
+  outcome="The second region was built in an afternoon, and later changes arrive as reviewed pull requests."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'You need the same workspace in dev, test and prod.',
+    'Changes must be reviewed and repeatable.',
+    'You may have to rebuild after an outage.',
+  ]}
+  avoid={[
+    'Complete mode on a shared resource group without checking what-if.',
+    'Putting secrets or keys in the Bicep file or parameter file.',
+    'Describing assets that change daily, such as data versions, in Bicep.',
+  ]}
+  alternatives={[
+    '<strong>The portal</strong> for exploring and learning, not for production.',
+    '<strong>The Python SDK v2</strong> when you prefer to script asset creation.',
+    '<strong>Terraform</strong> if your organisation already standardises on it.',
+  ]}
+/>

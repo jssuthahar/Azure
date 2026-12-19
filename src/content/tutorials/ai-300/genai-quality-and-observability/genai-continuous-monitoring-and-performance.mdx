@@ -1,0 +1,188 @@
+---
+title: 'Continuous Monitoring in Foundry: Latency, Throughput and Response Times'
+seoTitle: 'Continuous Monitoring, Latency and Throughput | AI-300'
+description: 'Monitor a live generative AI app in Foundry: latency percentiles, throughput and 429 errors, continuous evaluation on live traffic and Azure Monitor alerts.'
+answer: >-
+  **Continuous monitoring** watches a live generative AI app on the Foundry **monitoring dashboard** and in **Azure Monitor**: requests, tokens, **latency**, **throughput** and errors. Track **percentiles** such as p95, because an average hides the slow tail. An **HTTP 429** means a throughput limit was hit, so add quota, spread load across deployments or use **provisioned throughput**. **Continuous evaluation** scores a sample of real conversations, and an **alert rule** with an **action group** tells someone when a number crosses its line.
+updated: 2026-12-18
+readingMinutes: 11
+keyTerms:
+  - term: Continuous monitoring
+    definition: >-
+      Watching a deployed app's health and quality over time, with dashboards, evaluation on live traffic and alerts.
+  - term: p95 latency
+    definition: >-
+      The response time that 95% of requests beat. It shows what the slowest group of users experiences.
+  - term: Throughput
+    definition: >-
+      How much work a deployment handles per unit of time, often measured in requests or tokens per minute.
+  - term: HTTP 429
+    definition: >-
+      The status code returned when a request is rate limited because a deployment's throughput limit was reached.
+  - term: Continuous evaluation
+    definition: >-
+      Running evaluators on a sample of live production conversations so quality is measured after release.
+interview:
+  - level: beginner
+    q: 'Why not just watch the average response time?'
+    a: >-
+      Because a few very slow replies barely move the average. The p95 or p99 shows how bad the slow ones are, and those are the users who complain.
+    followUps: []
+  - level: intermediate
+    q: 'Users get 429 errors at peak. What are your options?'
+    a: >-
+      A 429 means I hit a throughput limit. I can raise the quota, add another deployment and spread traffic, or move steady high-volume load to provisioned throughput. I also check whether prompts have grown, since long prompts use up tokens per minute faster.
+    followUps: []
+  - level: experienced
+    q: 'How do you watch quality in production, not only speed?'
+    a: >-
+      I turn on continuous evaluation for a small sample of conversations, with groundedness and relevance as the minimum, and chart the scores next to latency. An alert on a sliding average catches drift that never throws an error.
+    followUps: []
+  - level: scenario
+    q: 'Latency doubled after Tuesday and no code changed. Where do you look?'
+    a: >-
+      I break latency down by deployment and by operation, and check token counts per request. A longer retrieved context or a model version change are common causes. I compare the traces from before and after.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Monitor requests, tokens, latency, throughput and errors on the Foundry dashboard and in Azure Monitor.'
+    - 'Use percentiles such as p95 and p99, not only the average.'
+    - 'HTTP 429 means a throughput limit was reached.'
+    - 'Continuous evaluation scores a sample of live traffic.'
+    - 'An alert rule uses a threshold and an action group.'
+  mistakes:
+    - 'Alerting on average latency only.'
+    - 'Treating 429 errors as a code bug.'
+    - 'Scoring every production conversation with a judge model, which gets expensive.'
+  examTips:
+    - '"Some users see slow replies but the average is fine" points to **percentile** latency.'
+    - '"Rate limited at peak" points to **quota, more deployments or provisioned throughput**.'
+    - '"Quality dropped but nothing errored" points to **continuous evaluation**.'
+  quick:
+    - q: 'Which latency measure shows the slow tail?'
+      a: 'A percentile such as p95 or p99.'
+    - q: 'What does HTTP 429 mean?'
+      a: 'A rate or throughput limit was reached.'
+    - q: 'What scores a sample of live conversations?'
+      a: 'Continuous evaluation.'
+    - q: 'What carries out an alert notification?'
+      a: 'An action group.'
+    - q: 'Which option suits steady, high-volume, predictable load?'
+      a: 'Provisioned throughput (PTUs).'
+references:
+  - title: 'Monitor generative AI apps in Microsoft Foundry'
+    url: https://learn.microsoft.com/azure/ai-foundry/concepts/observability
+  - title: 'Monitor Azure OpenAI in Foundry Models'
+    url: https://learn.microsoft.com/azure/ai-foundry/openai/how-to/monitor-openai
+  - title: 'Azure Monitor alerts overview'
+    url: https://learn.microsoft.com/azure/azure-monitor/alerts/alerts-overview
+related:
+  - automated-genai-evaluation-workflows
+  - genai-token-and-cost-tracking
+  - genai-logging-tracing-and-debugging
+---
+
+## Start with a question
+
+<Story question="Why does a restaurant that serves most customers in ten minutes still get bad reviews?">
+
+Because the average hides the table that waited fifty minutes. The manager who only reads the average thinks the kitchen is fine. The manager who walks the floor and counts the slowest tables knows better.
+
+A live AI app is the same. Most replies are quick, a few are painfully slow, and some customers are turned away at the door when the kitchen is full. Monitoring is the manager walking the floor: how long the slowest tables wait, how many were turned away, and whether the food is still good.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Think of a school canteen at lunch. Most kids get their food in two minutes. A few wait twenty because the queue is long.
+
+If the teacher only asks "how long on average?", she hears "three minutes" and thinks all is well. If she asks "how long did the slowest kids wait?", she learns she needs a second counter.
+
+Sometimes the canteen even says "too many kids, come back later". That's the 429.
+
+</Eli10>
+
+## The technical explanation
+
+### What to watch
+
+| Signal | What it tells you | Where you see it |
+| --- | --- | --- |
+| **Requests** | Traffic volume | Foundry monitoring dashboard, Azure Monitor metrics |
+| **Tokens** | Load on the model and input to cost | Dashboard, metrics, traces |
+| **Latency** | How long users wait (p50, p95, p99) | Dashboard, Application Insights |
+| **Throughput and 429s** | Whether capacity is enough | Metrics on the Foundry resource |
+| **Errors** | Failed calls and tool failures | Dashboard, traces, logs |
+| **Evaluation scores** | Whether answers are still good | Continuous evaluation results |
+
+The **Foundry monitoring dashboard** (under **Operate ➜ Monitoring** in the portal) brings the first five together for a project or agent. **Azure Monitor** holds the platform metrics for the Foundry resource, and **Application Insights** holds the traces.
+
+### Percentiles, not averages
+
+Sort every request by response time. **p50** is the middle one. **p95** is the time that 95 of every 100 requests beat, so it describes the slowest 5%. **p99** is the slowest 1%. With a chatbot, a p95 of nine seconds means one user in twenty is staring at a spinner, even if the average is under two seconds. Set your target and your alert on a percentile.
+
+Two kinds of delay are worth separating for streaming replies: the **time to first token** (how long before text starts to appear) and the **total time**. A long answer can feel fast if text starts quickly.
+
+### Throughput and 429s
+
+A model deployment has a **throughput limit**, set by quota in tokens per minute (and a matching requests per minute). Go over it and the service returns **HTTP 429**. Your options:
+
+1. **Raise the quota** for the deployment, if your subscription has room.
+2. **Add deployments** (in another region, or another model deployment) and spread the traffic, usually through a gateway such as Azure API Management.
+3. **Use provisioned throughput (PTUs)** for steady, high-volume, latency-sensitive load. You reserve capacity, so you get predictable latency, at a fixed price whether you use it or not.
+4. **Shrink the load**: shorter prompts and capped output use fewer tokens per request.
+
+Also build **retries with back-off** in the client, so a short burst doesn't turn into a wall of errors.
+
+### Continuous evaluation
+
+A pipeline gate checks a fixed dataset. **Continuous evaluation** checks what real users actually asked. You pick the evaluators, such as groundedness and relevance, and a **sample rate**. A small sample (say 10%) is usually enough to see a trend, and it keeps judge-model cost down. Scores appear on the dashboard and as telemetry in Application Insights, so you can chart them next to latency.
+
+### Alerts
+
+An **Azure Monitor alert rule** watches a metric or a log query and fires when it crosses a threshold. It needs an **action group**: who to email, which webhook to call, which runbook to start. Good rules alert on **p95 latency**, **429 rate**, **error rate** and a **drop in the evaluation score**. Write a short **runbook** beside each one so the person paged knows what to check first.
+
+<TryIt labs="mlo-quality-monitor-performance" text="Read a monitoring report, find the throttled deployment, turn on continuous evaluation and create a latency alert." />
+
+<Callout type="exam">
+Match the symptom to the control. "Slow for some users, average fine" is **p95 or p99 latency**. "HTTP 429 at peak" is a **throughput limit**, fixed by quota, more deployments or **provisioned throughput**. "Quality dropped, no errors" is **continuous evaluation**. "Notify the on-call person" is an **alert rule with an action group**.
+</Callout>
+
+<DeepDive title="Provisioned throughput or pay-per-token?">
+
+Pay-per-token (standard) deployments suit variable or low traffic: you pay for what you use, and you share capacity, so latency can vary and you can be throttled at peak. **Provisioned throughput** reserves model processing capacity in PTUs, so latency is steadier and you aren't throttled below your reserved capacity, but you pay for it all month. It starts to make sense when traffic is high and steady enough that the reserved capacity is mostly used. Check utilisation in the metrics before and after you switch.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Support (fictional)"
+  industry="Retail customer service"
+  problem="On weekday afternoons the support assistant took ten seconds to reply and 7% of calls failed. The average latency looked fine, and quality scores were never tracked after launch."
+  service="The Foundry monitoring dashboard with an Azure Monitor alert on p95 latency, a second chat deployment behind the gateway, and continuous evaluation on 10% of conversations for groundedness and relevance."
+  why="Percentiles showed the slow tail, a per-deployment breakdown found the throttled deployment, and sampled evaluation tracked quality alongside speed."
+  outcome="Throttling fell to near zero, the p95 stayed under target, and a later groundedness dip was caught in two days by the evaluation alert."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'The app is live and users depend on it.',
+    'Traffic is bursty or growing, so capacity limits can bite.',
+    'Quality can change without an error, for example when data or prompts change.',
+  ]}
+  avoid={[
+    'You alert on every small blip and train the team to ignore alerts.',
+    'You score every conversation with a large judge model when a sample would do.',
+    'You monitor only speed and never look at answer quality.',
+  ]}
+  alternatives={[
+    '<strong>Pipeline evaluation gates</strong> for changes before release.',
+    '<strong>Tracing and logs</strong> to explain a single slow or wrong request.',
+    '<strong>Load testing</strong> before launch to find limits early.',
+  ]}
+/>

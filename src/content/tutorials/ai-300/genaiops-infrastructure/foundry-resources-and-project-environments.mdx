@@ -1,0 +1,192 @@
+---
+title: 'Foundry Resources and Project Environments for Dev, Test and Prod'
+seoTitle: 'Foundry Resources and Projects for Dev, Test, Prod | AI-300'
+description: 'Create a Microsoft Foundry resource and a project per environment so experiments never reach customers, and learn what projects share and what they keep apart.'
+answer: >-
+  A **Foundry resource** is the Azure resource that holds your model deployments, network settings and billing. **Projects** are working areas inside it, each with its own endpoint, connections, files and access list. Create one project each for **dev**, **test** and **prod**, deploy models once on the resource, and promote a change from dev to test to prod. Use a separate resource only when prod needs its own network rules or subscription.
+updated: 2026-12-18
+readingMinutes: 10
+keyTerms:
+  - term: Foundry resource
+    definition: >-
+      The Azure resource (kind AIServices) that holds model deployments, networking, identity and billing for Microsoft Foundry.
+  - term: Foundry project
+    definition: >-
+      A working area inside a Foundry resource with its own endpoint, connections, files and access list.
+  - term: Project endpoint
+    definition: >-
+      The URL an app calls for one project, in the form https://<resource>.services.ai.azure.com/api/projects/<project>.
+  - term: Environment
+    definition: >-
+      A stage a change passes through on the way to customers, such as dev, test and prod.
+  - term: Model deployment
+    definition: >-
+      A named, callable copy of a model on the Foundry resource, shared by the projects in it.
+interview:
+  - level: beginner
+    q: 'What is the difference between a Foundry resource and a project?'
+    a: >-
+      The resource is the Azure resource that holds the model deployments, the network settings and the bill. A project is a working area inside it with its own endpoint, files, connections and access list. One resource can have many projects.
+    followUps: []
+  - level: intermediate
+    q: 'How would you separate dev, test and prod for a GenAI app?'
+    a: >-
+      One Foundry resource with three projects, so they share the model deployments. Developers get a role on the dev project only, and production traffic uses the prod project. A change moves dev, then test, then prod.
+    followUps: []
+  - level: experienced
+    q: 'When is one resource per environment the better choice?'
+    a: >-
+      When prod needs different network rules, its own subscription, a separate quota pool or stricter compliance. Those settings live on the resource, so projects can't give you that isolation. I keep the setup in Bicep so building a second resource is cheap.
+    followUps: []
+  - level: scenario
+    q: 'A prompt experiment ran against live customers. How do you stop it happening again?'
+    a: >-
+      Move experiments to a dev project, give developers a role there and not on prod, and let only the pipeline write to prod. Add a test project that must pass its evaluation before a change is promoted.
+    followUps: []
+revision:
+  keyPoints:
+    - 'A Foundry resource holds deployments, networking and billing.'
+    - 'Projects are working areas with their own endpoint and access list.'
+    - 'One project per environment: dev, test and prod.'
+    - 'Deployments live on the resource and are shared by its projects.'
+    - 'Use a separate resource when prod needs its own network, subscription or quota.'
+  mistakes:
+    - 'Running experiments in the production project.'
+    - 'Giving developers a broad role on the whole resource group.'
+    - 'Expecting projects to isolate network rules, which belong to the resource.'
+  examTips:
+    - '"Separate working areas that share models" points to **projects in one resource**.'
+    - '"Different network or subscription for prod" points to **a separate resource**.'
+    - '"App must call a project without a secret" points to **Entra ID and a managed identity**.'
+  quick:
+    - q: 'Where do model deployments live?'
+      a: 'On the Foundry resource, shared by its projects.'
+    - q: 'What does a project have of its own?'
+      a: 'An endpoint, connections, files and an access list.'
+    - q: 'How many projects can a resource hold?'
+      a: 'Many.'
+    - q: 'What kind is a Foundry resource in the CLI?'
+      a: 'AIServices.'
+    - q: 'Which environments are usual?'
+      a: 'Dev, test and prod.'
+references:
+  - title: 'What is Microsoft Foundry?'
+    url: https://learn.microsoft.com/azure/ai-foundry/what-is-foundry
+  - title: 'Architecture of Microsoft Foundry: resources and projects'
+    url: https://learn.microsoft.com/azure/ai-foundry/concepts/architecture
+  - title: 'Create a project for Microsoft Foundry'
+    url: https://learn.microsoft.com/azure/ai-foundry/how-to/create-projects
+related:
+  - foundry-managed-identity-and-rbac
+  - foundry-private-networking
+  - deploy-foundry-with-bicep-and-cli
+---
+
+## Start with a question
+
+<Story question="Where should a support team try a new prompt without risking real customers?">
+
+Think of a restaurant kitchen. The chef tries a new recipe in the test kitchen at the back. Only when it tastes right does it go on the menu in the main kitchen. Nobody serves a first attempt to a table of guests.
+
+A GenAI team needs the same split. Contoso's support assistant answers real customers, so changes to prompts, models and tools need a place to be tried first. In Microsoft Foundry that place is a **project**, and a team normally has one for each stage: dev, test and prod.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine one big school building. The building has the electricity, the water pipes and the front gate. Those are shared, and the school pays one bill for them.
+
+Inside the building there are three classrooms: one for practising, one for the dress rehearsal and one for the real show. Each room has its own door and its own list of who may come in.
+
+The **building** is the Foundry resource. The **classrooms** are the projects.
+
+</Eli10>
+
+## The technical explanation
+
+### Resource and project, side by side
+
+| Question | Foundry resource | Foundry project |
+| --- | --- | --- |
+| What is it in Azure? | An Azure resource (kind `AIServices`) | A child of the resource |
+| What does it hold? | Model deployments, network rules, identity, billing | Endpoint, connections, files, agents, evaluations |
+| Who uses it? | The platform team | The developers and apps of one environment |
+| Example name | `contoso-foundry` | `support-dev`, `support-test`, `support-prod` |
+
+The endpoint your app calls belongs to a **project**:
+
+```text
+https://contoso-foundry.services.ai.azure.com/api/projects/support-prod
+```
+
+An app signs in to that endpoint with a Microsoft Entra ID token (the next lesson covers how). Nothing needs to be pasted into settings.
+
+### What the projects share, and what they keep apart
+
+- **Shared, from the resource:** model deployments, the network configuration, the managed identity, quota and the bill.
+- **Separate, per project:** the endpoint, connected resources, uploaded files, agents and evaluation runs, and the **role assignments** scoped to the project.
+
+That split decides how to design environments. Developers get a role on `support-dev` only. A pipeline identity can write to `support-prod`. Because both use the same `support-chat` deployment, you don't pay for or configure the model three times.
+
+### Create it from the CLI
+
+The resource can be created with the Azure CLI. Projects are added in the portal or with Bicep (the fourth lesson in this module does that).
+
+```bash
+az group create -n rg-genaiops-prod -l centralindia
+az cognitiveservices account create -n contoso-foundry -g rg-genaiops-prod \
+  -l centralindia --kind AIServices --sku S0
+```
+
+The `--kind AIServices` is what makes it a Foundry resource. Its name becomes its custom subdomain, so it must be unique across Azure.
+
+<TryIt labs="mlo-genaiops-environments" text="Create the resource, check which environment projects are missing, then fix it with Bicep." />
+
+### Promotion, step by step
+
+1. A developer changes a prompt or a model setting in **support-dev** and runs a few checks.
+2. The change is applied to **support-test**, where a fixed set of test questions is scored.
+3. If the scores pass, the same change is applied to **support-prod** by a pipeline, not by hand.
+
+<Callout type="exam">
+Read the requirement for **what must be separate**. "Experiments must not reach customers" and "share one model deployment" point to **projects in one resource**. "Prod needs its own network rules or subscription" points to **a separate resource**. "The app must not store a secret" points to **Microsoft Entra ID with a managed identity**.
+</Callout>
+
+<DeepDive title="Hub-based projects and Foundry projects">
+
+Microsoft Foundry also supports **hub-based projects**, which sit on an Azure Machine Learning hub and are still used for some features, such as certain prompt flow scenarios. A **Foundry project** sits directly on a Foundry resource, which is the model this lesson uses. The skills for this exam focus on the Foundry resource and its projects. When a question mentions a hub, read it carefully: the shared settings live on the hub instead of the resource.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="The support assistant had one Foundry project for everything. A developer's experimental system prompt ran against live traffic for an hour and told customers a refund was guaranteed."
+  service="One Foundry resource, contoso-foundry, with three projects: support-dev, support-test and support-prod. Developers get a role on dev only, and a pipeline promotes tested changes to prod."
+  why="Experiments now have their own project and endpoint, while all three projects share one model deployment, so there is nothing extra to configure or pay for."
+  outcome="No experiment has reached customers since the split, and a prompt change takes the same three steps every time."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'A team needs dev, test and prod stages for a GenAI app.',
+    'Different people should have access to different environments.',
+    'The environments can share model deployments and network rules.',
+  ]}
+  avoid={[
+    'Prod needs its own network rules, subscription or quota. Use a separate resource.',
+    'A one-person prototype that will never go live. One project is enough.',
+    'You expect a project to isolate the network. That belongs to the resource.',
+  ]}
+  alternatives={[
+    '<strong>A resource per environment</strong> for strict separation.',
+    '<strong>One project</strong> for a throwaway prototype.',
+    '<strong>Separate subscriptions</strong> when billing or compliance must be split.',
+  ]}
+/>

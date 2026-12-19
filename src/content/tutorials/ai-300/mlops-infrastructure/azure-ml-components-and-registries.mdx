@@ -1,0 +1,221 @@
+---
+title: 'Components and Registries: Share ML Assets Across Workspaces'
+seoTitle: 'Azure ML Components and Registries | AI-300'
+description: 'Package a pipeline step as a YAML component, publish it to an Azure Machine Learning registry and reuse it across workspaces and regions without copying files.'
+answer: >-
+  A **component** is a reusable pipeline step defined in YAML, with named inputs and outputs, code, an environment and a command. Assets belong to the workspace that created them, so share them through a **registry**: a separate resource that **replicates across regions** and lets many workspaces use the same versions. An asset in a registry can use **only other registry assets**.
+updated: 2026-12-18
+readingMinutes: 10
+keyTerms:
+  - term: Component
+    definition: >-
+      A reusable, versioned pipeline step defined in YAML with inputs, outputs, code, an environment and a command.
+  - term: Registry
+    definition: >-
+      A resource outside any workspace that stores shared components, environments, models and data and replicates them to chosen regions.
+  - term: Replication region
+    definition: >-
+      A region where a registry keeps a copy of its assets so workspaces there read them locally.
+  - term: Command component
+    definition: >-
+      A component that runs a command, for example a Python script, in a given environment.
+  - term: Pipeline
+    definition: >-
+      A workflow of steps, often components, connected by their inputs and outputs.
+interview:
+  - level: beginner
+    q: 'What is a component?'
+    a: >-
+      A reusable step. It says what goes in, what comes out, which code and environment to use and what command to run. You write it once and use it in many pipelines.
+    followUps: []
+  - level: intermediate
+    q: 'Why not just copy the YAML to another workspace?'
+    a: >-
+      Copies drift. After a few months nobody knows which one is right. A registry holds one versioned copy that every workspace refers to.
+    followUps: []
+  - level: experienced
+    q: 'Publishing a component to a registry fails on the environment. Why?'
+    a: >-
+      An asset in a registry can use only other registry assets. The component points at an environment in the dev workspace, so I publish the environment to the registry first and reference that version.
+    followUps: []
+  - level: scenario
+    q: 'Dev is in West Europe and a production workspace is in East US. How do you share a data-prep step?'
+    a: >-
+      I create a registry that replicates to both regions, publish the environment and then the component, and the production pipeline refers to the registry component by version. Nobody copies files.
+    followUps: []
+revision:
+  keyPoints:
+    - 'A component is a reusable YAML-defined step with inputs, outputs, code, environment and command.'
+    - 'Workspace assets are visible only in that workspace.'
+    - 'A registry sits outside workspaces and replicates to the regions you list.'
+    - 'Registry assets can depend only on other registry assets.'
+    - 'Pipelines connect components by their inputs and outputs.'
+  mistakes:
+    - 'Copy-pasting YAML between workspaces.'
+    - 'Publishing a component that points to a workspace environment.'
+    - 'Expecting a registry to run jobs.'
+  examTips:
+    - '"Share across workspaces or regions" is a **registry**.'
+    - '"Reusable pipeline step" is a **component**.'
+    - '"Registry component fails on environment" needs a **registry environment**.'
+  quick:
+    - q: 'What defines a component?'
+      a: 'A YAML file with inputs, outputs, code, environment and command.'
+    - q: 'What shares assets across regions?'
+      a: 'A registry that replicates to those regions.'
+    - q: 'Can a registry run jobs?'
+      a: 'No. Jobs run in a workspace.'
+    - q: 'What can a registry asset depend on?'
+      a: 'Only other registry assets.'
+    - q: 'How are components connected in a pipeline?'
+      a: 'By their named inputs and outputs.'
+references:
+  - title: 'What is an Azure Machine Learning component?'
+    url: https://learn.microsoft.com/azure/machine-learning/concept-component
+  - title: 'Manage Azure Machine Learning registries'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-manage-registries
+  - title: 'Share models, components, and environments across workspaces with registries'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-share-models-pipelines-across-workspaces-with-registries
+related:
+  - azure-ml-data-assets-and-environments
+  - deploy-azure-ml-with-bicep-and-cli
+  - azure-ml-workspace-identity-and-access
+---
+
+## Start with a question
+
+<Story question="Two teams wrote the same data-cleaning step. Which copy is right?">
+
+A restaurant chain has a recipe for its signature sauce. If each branch keeps its own handwritten copy, the sauces start to taste different within a year. The chain keeps one master recipe at head office, with a version number, and every branch cooks from it.
+
+A **component** is the recipe for one pipeline step. A **registry** is head office: the one place every workspace, in any region, reads the recipe from.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+You and your friends build things with LEGO. Someone makes a really good wheel. If everyone builds their own wheel from memory, the wheels are all a bit different.
+
+So you put one perfect wheel plan in a shared binder. That plan says what parts go in and what comes out. The binder lives at the club, and friends in other towns get a photocopy of the same binder.
+
+The **component** is the wheel plan. The **registry** is the binder and its photocopies.
+
+</Eli10>
+
+## The technical explanation
+
+### A component is a step you can reuse
+
+A **component** is written in YAML and says everything the step needs.
+
+```yaml
+$schema: https://azuremlschemas.azureedge.net/latest/commandComponent.schema.json
+type: command
+name: prep_churn_data
+version: 1
+inputs:
+  raw_data:
+    type: uri_folder
+outputs:
+  clean_data:
+    type: uri_folder
+code: ./src
+environment: azureml:churn-train-env@latest
+command: >-
+  python prep.py --raw ${{inputs.raw_data}} --out ${{outputs.clean_data}}
+```
+
+| Part | Why it matters |
+| --- | --- |
+| **inputs and outputs** | Pipelines connect steps by these names |
+| **code** | The folder with the script |
+| **environment** | The software it runs in |
+| **command** | What to run, with the inputs and outputs filled in |
+| **version** | Lets a pipeline pin the exact step |
+
+```bash
+az ml component create -f prep-component.yml -w mlw-churn-dev -g rg-mlops-prod
+```
+
+Because it is a text file, a component can be reviewed in a pull request, versioned in Git and tested alone.
+
+### Assets stay in their workspace
+
+A component, environment, model or data asset you create lives in **that workspace**. A different workspace can't see it. People work around this by copying files, and the copies drift. That's the problem a registry solves.
+
+### Registries
+
+A **registry** is a separate Azure resource with no compute and no jobs. It stores shared **components, environments, models and data** and **replicates** them to the regions you choose, so a workspace in each region reads a local copy.
+
+```yaml
+name: reg-contoso-ml
+location: westeurope
+replication_locations:
+  - location: westeurope
+  - location: eastus
+```
+
+```bash
+az ml registry create -f registry.yml -g rg-mlops-prod
+az ml environment create -n churn-train-env --version 1 --image <base-image> \
+  --conda-file conda.yml --registry-name reg-contoso-ml
+az ml component create -f prep-component-registry.yml --registry-name reg-contoso-ml
+```
+
+A pipeline job in any workspace then refers to the shared component by its registry identifier.
+
+```text
+azureml://registries/reg-contoso-ml/components/prep_churn_data/versions/1
+```
+
+### The rule that trips people up
+
+**An asset in a registry can use only other assets in a registry.** A registry component whose `environment` is `azureml:churn-train-env@latest` points at a workspace environment, and publishing fails. Publish the environment to the registry first, then point the component at it.
+
+```yaml
+environment: azureml://registries/reg-contoso-ml/environments/churn-train-env/versions/1
+```
+
+<TryIt labs="mlo-infra-components-registry" text="Create a component in dev, prove prod can't see it, create a registry and publish the environment and the component." />
+
+<Callout type="exam">
+"Reusable step in a pipeline" is a **component**. "Share across workspaces or regions without copying" is a **registry**. If a **registry component fails on its environment**, the environment must be in the registry too. A registry **doesn't run jobs**.
+</Callout>
+
+<DeepDive title="Dev, test and prod with one registry">
+
+A common pattern is to develop assets in a dev workspace, then promote approved versions to a registry that test and prod workspaces read. Production pipelines refer only to registry versions, so what you tested is what runs. Access to the registry is controlled with roles, with a smaller group allowed to publish and many allowed to read. That makes publishing to the registry the approval gate.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="The US and EU data science teams each kept their own copy of the data-prep step. A fix in one copy never reached the other, and the two churn models disagreed."
+  service="A registry, reg-contoso-ml, replicated to West Europe and East US, holding the prep_churn_data component and the environment it uses."
+  why="Both teams now run version 1 of the same step from one registry, and a fix is a new version that both can adopt."
+  outcome="The two models use identical data preparation, and an update is published once instead of copied twice."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'More than one workspace, team or region needs the same step or environment.',
+    'You promote tested assets from dev to test and prod.',
+    'You want publishing to be a controlled step.',
+  ]}
+  avoid={[
+    'One team, one workspace, nothing to share.',
+    'Copying YAML files between workspaces by hand.',
+    'Pointing a registry component at a workspace environment.',
+  ]}
+  alternatives={[
+    '<strong>Workspace-level components</strong> while you are still experimenting.',
+    '<strong>A Git repository</strong> for the YAML source, with the registry holding the published versions.',
+  ]}
+/>

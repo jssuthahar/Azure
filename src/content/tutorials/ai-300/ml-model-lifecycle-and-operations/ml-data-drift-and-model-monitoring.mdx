@@ -1,0 +1,213 @@
+---
+title: 'Data Drift and Model Monitoring in Production'
+seoTitle: 'Data Drift and Model Monitoring in Azure ML | AI-300'
+description: 'Turn on production data collection, create an Azure Machine Learning model monitor, read drift and data quality signals, and track endpoint performance metrics.'
+answer: >-
+  Turn on the **data collector** on the deployment so production inputs and outputs are saved, then create a **model monitor** (an `az ml schedule`) that compares them with a **reference** on a schedule. The built-in signals are **data drift**, **prediction drift** and **data quality**, plus **feature attribution drift** and **model performance** (which needs ground truth). Each metric has a **threshold**, and a breach sends an alert. Endpoint metrics in Azure Monitor, such as latency and errors, show the service's health, not the model's.
+updated: 2026-12-18
+readingMinutes: 12
+keyTerms:
+  - term: Data drift
+    definition: >-
+      A change in the distribution of the model's input data compared with a reference, such as the training data.
+  - term: Prediction drift
+    definition: >-
+      A change in the distribution of the model's outputs compared with a reference.
+  - term: Data quality signal
+    definition: >-
+      A check on the integrity of inputs: null value rate, data type error rate and out-of-bounds rate.
+  - term: Data collector
+    definition: >-
+      The deployment setting that saves production model inputs and outputs as data assets for monitoring.
+  - term: Reference data
+    definition: >-
+      The baseline a monitor compares production data with: recent past production data, training data or validation data.
+interview:
+  - level: beginner
+    q: 'The endpoint is fast and has no errors. Why might the model still be bad?'
+    a: >-
+      Speed and errors measure the service, not the answers. If customers change or prices change, the model's predictions can get worse while every request still returns 200. That's why we monitor the data and predictions too.
+    followUps: []
+  - level: intermediate
+    q: 'What does a model monitor need before it can run?'
+    a: >-
+      Production data. The deployment's data collector has to be on so inputs and outputs are saved. Then I give the monitor a target deployment, a reference, signals with thresholds, a schedule, compute and an alert email.
+    followUps: []
+  - level: experienced
+    q: 'When do you use feature attribution drift or model performance?'
+    a: >-
+      Feature attribution drift when I want to know whether the model leans on different features than at training, and it needs the training data as a reference. Model performance when I can collect ground truth later, because it compares predictions with the real outcomes to compute accuracy or error.
+    followUps: []
+  - level: scenario
+    q: 'A data quality alert fires for null tenure values. Is the model broken?'
+    a: >-
+      Probably not. A rising null rate usually points to a broken upstream feed. I'd tell the data owner and not retrain, because retraining on broken data bakes the problem into the model.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Monitoring needs the data collector on, so production data exists.'
+    - 'Built-in signals: data drift, prediction drift, data quality.'
+    - 'Feature attribution drift needs training data; model performance needs ground truth.'
+    - 'Each metric has a threshold, and a breach alerts by email and Event Grid.'
+    - 'Latency and errors are endpoint metrics, a separate view from model quality.'
+  mistakes:
+    - 'Watching only latency and error rate.'
+    - 'Creating a monitor for a deployment that collects no data.'
+    - 'Treating every data quality alert as drift.'
+  examTips:
+    - '"Distribution of inputs changed" points to **data drift**.'
+    - '"Nulls, type errors, out-of-range" points to **data quality**.'
+    - '"Compare with true labels" points to **model performance** and needs ground truth.'
+  quick:
+    - q: 'What saves production inputs and outputs?'
+      a: 'The deployment data collector.'
+    - q: 'Which CLI command creates a monitor?'
+      a: 'az ml schedule create.'
+    - q: 'What do thresholds trigger?'
+      a: 'Alerts when a metric breaches.'
+    - q: 'Which signal needs ground truth?'
+      a: 'Model performance.'
+    - q: 'Where do you see latency percentiles?'
+      a: 'Azure Monitor metrics for the endpoint.'
+references:
+  - title: 'Model monitoring in production'
+    url: https://learn.microsoft.com/azure/machine-learning/concept-model-monitoring
+  - title: 'Monitor model performance in production'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-monitor-model-performance
+  - title: 'Collect production data from models deployed to an endpoint'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-collect-production-data
+related:
+  - safe-rollout-and-rollback-for-ml-endpoints
+  - retraining-triggers-and-alerts
+  - responsible-ai-dashboard-and-model-lifecycle
+---
+
+## Start with a question
+
+<Story question="A shop's sales forecast was great for two years. Then a new competitor opened next door. Did the forecast program break?">
+
+The program is fine. It runs on time, returns an answer every day and never throws an error. But it learned from customers who no longer shop the same way, so its answers drift away from reality. Nobody sees a crash. They just see a slow slide.
+
+Spotting that needs a person who keeps comparing **today's customers** with **the customers the model learned from**. A **model monitor** is that person, running on a schedule.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+You taught your robot to guess ice cream orders using last summer's data. Everyone wanted chocolate.
+
+This summer, everyone wants mango. The robot still answers fast and never crashes. It's just guessing chocolate.
+
+So every night a helper writes down what people asked for and compares it with last summer's list. If the lists look too different, the helper rings a bell. That's **drift monitoring**. The helper also checks that the order slips aren't blank or torn. That's **data quality**.
+
+</Eli10>
+
+## The technical explanation
+
+### Why models go wrong without any error
+
+- **Data drift**: the inputs change. Prices rise, a new customer group arrives, a sensor is replaced.
+- **Prediction drift**: the outputs change. The model suddenly predicts churn for 40% of customers instead of 18%.
+- **Data quality problems**: a feed breaks and sends nulls, wrong types or out-of-range values.
+- **Concept change**: the real relationship changes (for example, a competitor's offer). You see it in **model performance** once you know the true outcomes.
+
+### Step 1: collect production data
+
+A monitor reads what the deployment saved. Turn on the **data collector** in the deployment:
+
+```yaml
+data_collector:
+  collections:
+    model_inputs:
+      enabled: 'True'
+    model_outputs:
+      enabled: 'True'
+```
+
+Azure Machine Learning stores the data in Blob storage and registers it as data assets. You can adjust `sampling_rate` (the share of requests to keep) and `rolling_rate` (how data is partitioned in storage). To write to your own container, connect it as a datastore and give the endpoint's managed identity the **Storage Blob Data Contributor** role. No collector means no data, and a monitor with nothing to read.
+
+### Step 2: create the monitor
+
+A monitor is a **schedule** with a `create_monitor` section:
+
+```yaml
+$schema: http://azureml/sdk-2-0/Schedule.json
+name: churn_model_monitoring
+trigger: { type: recurrence, frequency: day, interval: 1, schedule: { hours: 3, minutes: 15 } }
+create_monitor:
+  compute: { instance_type: standard_e4s_v3, runtime_version: "3.4" }
+  monitoring_target:
+    ml_task: classification
+    endpoint_deployment_id: azureml:churn-ep:blue
+  alert_notification:
+    emails: [mlops@contoso.com]
+```
+
+```bash
+az ml schedule create -f deploy-monitor.yml
+```
+
+This **out-of-box** setup finds the production data of the deployment, uses **recent past production data** as the reference, tracks **data drift, prediction drift and data quality** with smart default metrics and thresholds, and emails the person who created it when a threshold is exceeded. The job runs on **serverless Spark** compute.
+
+For an **advanced** monitor, define `monitoring_signals` yourself: pick the signal type, the reference (for example `azureml:churn-train-data:1` as `training` data), the features, the metric thresholds and `alert_enabled`.
+
+### The signals and their metrics
+
+| Signal | Watches | Example metrics | Reference |
+| --- | --- | --- | --- |
+| **Data drift** | Input distributions | Jensen-Shannon distance, population stability index, normalized Wasserstein distance, two-sample Kolmogorov-Smirnov test, Pearson's chi-squared test | Recent production data or training data |
+| **Prediction drift** | Output distribution | Same family of metrics, plus Chebyshev distance | Recent production or validation data |
+| **Data quality** | Input integrity | Null value rate, data type error rate, out-of-bounds rate | Recent production or training data |
+| **Feature attribution drift** (preview) | Importance of features | Normalized discounted cumulative gain | Training data (required) |
+| **Model performance** (preview) | Accuracy against the truth | Accuracy, precision, recall (classification); MAE, MSE, RMSE (regression) | **Ground truth** data |
+
+Each metric has a **threshold**. Numerical and categorical features use different metrics. Choose thresholds with the data scientist who knows the model, because thresholds that are too tight create alert fatigue. By default, the production lookback window equals the monitoring frequency.
+
+### Performance metrics of the endpoint itself
+
+Separately, **Azure Monitor** records metrics for the endpoint and each deployment: **requests per minute**, **request latency** (including percentiles such as P50 and P99), **CPU and memory utilization**, network bytes and deployment capacity, with a **Model Status Code** dimension. You can chart them in the studio, alert on them, and send logs to **Application Insights** and Log Analytics. These answer "is the service healthy and fast enough?". The monitor answers "are the answers still right?". You need both.
+
+<TryIt labs="mlo-deploy-monitor" text="Create the monitor, read a drift and a data quality result, add feature attribution drift and then check the endpoint's metrics." />
+
+<Callout type="exam">
+Choose the signal by the symptom. "The distribution of input values moved" is **data drift**. "Nulls or type errors appear" is **data quality**. "Outputs shifted" is **prediction drift**. "Compare predictions with actual outcomes" is **model performance**, and it needs **ground truth**. "p99 latency and CPU" is an **endpoint metric**, not a model signal.
+</Callout>
+
+<DeepDive title="Choosing a reference">
+
+The reference decides what "drift" means. **Recent past production data** (the default) tells you what changed lately, which catches sudden shifts but can hide a slow slide, because the baseline moves along with it. **Training data** tells you how far production is from what the model learned, which is the better question for retraining decisions, and it's required for feature attribution drift. Many teams run both: a short-term monitor for sudden breaks and a training-referenced monitor for long-term drift.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Telecom (fictional)"
+  industry="Telecommunications"
+  problem="The churn endpoint had a 99.9% success rate and a p99 latency of 120 ms. A price change moved monthly charges, and the model's recall fell for six weeks before the retention team noticed."
+  service="The data collector on churn-ep:blue and an Azure Machine Learning model monitor with data drift, data quality and prediction drift signals, plus a training-referenced feature attribution signal."
+  why="The monitor compared real inputs and outputs with a reference every night and emailed the MLOps team when a threshold was breached."
+  outcome="The next price change raised a data drift alert on the first night, and a separate null-rate alert was traced to a broken CRM export instead of the model."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'A model serves real customers and the world around it can change.',
+    'You have collected production inputs and outputs from the deployment.',
+    'You can supply ground truth later and want to track real accuracy.',
+  ]}
+  avoid={[
+    'Treating endpoint latency and error charts as proof of model quality.',
+    'Setting very tight thresholds that email the team every day.',
+    'Monitoring a deployment that doesn\'t collect data.',
+  ]}
+  alternatives={[
+    '<strong>Azure Monitor alerts</strong> for latency, errors and capacity.',
+    '<strong>Offline evaluation on fresh labelled data</strong> when you can\'t collect production inputs.',
+    '<strong>A short-term and a training-referenced monitor together</strong> for sudden and slow drift.',
+  ]}
+/>

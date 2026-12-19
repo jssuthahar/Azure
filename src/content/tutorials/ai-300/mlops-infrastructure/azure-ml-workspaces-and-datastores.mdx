@@ -1,0 +1,206 @@
+---
+title: 'Azure Machine Learning Workspaces and Datastores'
+seoTitle: 'Azure ML Workspaces and Datastores Explained | AI-300'
+description: 'Create an Azure Machine Learning workspace and connect Blob, ADLS Gen2 and Azure Files datastores with identity or key access, the way AI-300 expects.'
+answer: >-
+  An **Azure Machine Learning workspace** is the top-level home for a team's jobs, models, data assets and endpoints, and it's created with a **storage account**, a **key vault** and **Application Insights**. A **datastore** is a saved connection to existing storage (**Blob**, **ADLS Gen2** or **Azure Files**), and it should use **identity-based access** so no key is stored and the storage logs show who read the data.
+updated: 2026-12-18
+readingMinutes: 10
+keyTerms:
+  - term: Workspace
+    definition: >-
+      The top-level Azure Machine Learning resource that tracks jobs, models, data assets, environments and endpoints.
+  - term: Datastore
+    definition: >-
+      A saved connection to Azure Blob Storage, ADLS Gen2 or Azure Files. It points to data. It doesn't hold a copy.
+  - term: Identity-based access
+    definition: >-
+      Reading storage as a Microsoft Entra identity, which needs a Storage Blob Data role and stores no secret.
+  - term: Credential-based access
+    definition: >-
+      Reading storage with an account key, SAS token or service principal that is kept in the workspace key vault.
+  - term: ml extension
+    definition: >-
+      The Azure CLI extension (CLI v2) that provides the az ml command group.
+interview:
+  - level: beginner
+    q: 'What is an Azure Machine Learning workspace?'
+    a: >-
+      It's the one place where a team's machine learning work is tracked: jobs, models, data assets, environments and endpoints. When you create it, Azure also creates or links a storage account, a key vault and Application Insights.
+    followUps: []
+  - level: intermediate
+    q: 'Why prefer an identity-based datastore over an account key?'
+    a: >-
+      There's no secret to leak or rotate, and the storage logs show which person or identity read the data. The price is that every reader needs a Storage Blob Data role on the storage account.
+    followUps: []
+  - level: experienced
+    q: 'A job says 403 when reading an identity-based datastore. Where do you look?'
+    a: >-
+      I check which identity the job runs as, then whether that identity has a Storage Blob Data role on the storage account, and I check that the network allows the compute to reach storage. Workspace roles alone never grant data access.
+    followUps: []
+  - level: scenario
+    q: 'Your team is moving three notebooks and a shared data folder into Azure Machine Learning. What do you create?'
+    a: >-
+      One workspace in the production resource group, a Blob datastore for the training container and an ADLS Gen2 datastore if the raw data lives in a lake. Both use identity-based access, and I give the team the right Storage Blob Data role.
+    followUps: []
+revision:
+  keyPoints:
+    - 'The workspace tracks jobs, models, data assets, environments and endpoints.'
+    - 'A new workspace comes with a storage account, a key vault and Application Insights.'
+    - 'A container registry is created later, when an environment image is first built.'
+    - 'A datastore is a connection to Blob, ADLS Gen2 or Azure Files, not a copy of the data.'
+    - 'Identity-based access needs a Storage Blob Data role and stores no secret.'
+  mistakes:
+    - 'Thinking a workspace role gives access to the data in storage.'
+    - 'Pasting an account key into scripts instead of using a datastore.'
+    - 'Using the retired CLI v1 or SDK v1 commands instead of az ml and azure-ai-ml.'
+  examTips:
+    - '"Audit who read the data, no stored secret" points to **identity-based** access.'
+    - '"403 on an identity-based datastore" points to a missing **Storage Blob Data** role.'
+    - '"Which storage types" is Blob, ADLS Gen2 and Azure Files.'
+  quick:
+    - q: 'What three resources come with a new workspace?'
+      a: 'A storage account, a key vault and Application Insights.'
+    - q: 'Does a datastore copy the data?'
+      a: 'No. It is a saved connection to storage that stays where it is.'
+    - q: 'Which storage types can a datastore use?'
+      a: 'Azure Blob Storage, ADLS Gen2 and Azure Files.'
+    - q: 'Where is a datastore account key kept?'
+      a: 'In the workspace key vault.'
+    - q: 'Which command creates a workspace?'
+      a: 'az ml workspace create.'
+references:
+  - title: 'What is an Azure Machine Learning workspace?'
+    url: https://learn.microsoft.com/azure/machine-learning/concept-workspace
+  - title: 'Create datastores'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-datastore
+  - title: 'Manage Azure Machine Learning workspaces'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-manage-workspace
+related:
+  - azure-ml-compute-targets
+  - azure-ml-workspace-identity-and-access
+  - azure-ml-data-assets-and-environments
+---
+
+## Start with a question
+
+<Story question="Where does a data science team keep everything so that a new teammate can find it on day one?">
+
+Think of a small design studio. There's one room with the sketches, the finished work, the client files and a rule about who has the key. Nobody keeps the real project on a personal laptop.
+
+An **Azure Machine Learning workspace** is that room for a machine learning team. Jobs, models, data assets and endpoints are all recorded in it. The big data files stay in storage next door, and a **datastore** is the labelled door that tells the workspace where that storage is.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine a school science club. They have one big club room. Every experiment, every result and every finished project goes on the shelves in that room.
+
+The club's snacks and boxes of supplies are kept in the storeroom down the hall. A **datastore** is the sign on the club room wall that says "storeroom: this way". You don't carry the whole storeroom into the club room. You just know where it is.
+
+And the storeroom guard only lets in kids on the list. That's **identity-based access**.
+
+</Eli10>
+
+## The technical explanation
+
+### What you get with a workspace
+
+You create a workspace in a resource group and a region. Azure creates or links three companions.
+
+| Companion | What it does for the workspace |
+| --- | --- |
+| **Storage account** | Default storage for logs, snapshots and the default datastores |
+| **Key vault** | Keeps secrets such as datastore keys |
+| **Application Insights** | Collects monitoring data for deployed endpoints |
+| **Container registry** | Not created up front. It appears when you first build an environment image |
+
+You can reuse existing storage, key vault and Application Insights instead of creating new ones. A workspace also gets a **managed identity** (system-assigned by default) that it uses to reach those resources.
+
+```bash
+az extension add --name ml
+az group create -n rg-mlops-prod -l westeurope
+az ml workspace create -n mlw-churn-prod -g rg-mlops-prod -l westeurope
+```
+
+The studio at **ml.azure.com** is the web interface. The Python SDK v2 (`azure-ai-ml`, class `MLClient`) and CLI v2 (`az ml`) do the same work from code. The older SDK v1 and CLI v1 are retired for new work, so don't start with them.
+
+### Datastores: saved connections to storage
+
+A datastore stores the **connection information** to a storage service so jobs and data assets can refer to it by name. It does not copy the data. Three storage types are supported.
+
+| Storage | Choose it for |
+| --- | --- |
+| **Azure Blob Storage** | General object storage for training files and artifacts. The default `workspaceblobstore` is a Blob datastore |
+| **Azure Data Lake Storage Gen2** | Large analytics data with folders (a hierarchical namespace) |
+| **Azure Files** | A shared SMB file share, such as `workspacefilestore` |
+
+You create one from a short YAML file.
+
+```yaml
+$schema: https://azuremlschemas.azureedge.net/latest/azureBlob.schema.json
+name: churn_blob
+type: azure_blob
+account_name: stchurnprod01
+container_name: training-data
+# no credentials block: uses Microsoft Entra identity
+```
+
+```bash
+az ml datastore create -f churn-blob.yml -w mlw-churn-prod -g rg-mlops-prod
+```
+
+### Identity-based or credential-based
+
+| | Identity-based | Credential-based |
+| --- | --- | --- |
+| Secret stored | None | Account key, SAS token or service principal in the workspace key vault |
+| Who storage sees | The person or compute identity | The shared credential |
+| What you grant | A **Storage Blob Data** role on the storage account | Nothing per person |
+| Risk | A missing role gives a 403 | A leaked key opens the account |
+
+With identity-based access, **workspace roles don't open the data**. A person with the Data Scientist role on the workspace still needs a Storage Blob Data role on the storage account. That surprise shows up as a `403` the first time a job runs.
+
+<TryIt labs="mlo-infra-workspace-datastores" text="Create the workspace, connect three datastores and check who can read through each one." />
+
+<Callout type="exam">
+Read for what the requirement protects. "No stored secret" or "who read the file" is **identity-based**. "403 after the datastore was created" is a missing **Storage Blob Data** role, not a workspace role. "Which storage services" is **Blob, ADLS Gen2 and Azure Files**.
+</Callout>
+
+<DeepDive title="Why the key vault matters even if you go keyless">
+
+The workspace key vault still holds secrets for anything credential-based, such as a datastore key or a connection to an outside service. Treat access to that vault as access to those secrets. With RBAC on the vault, only the workspace identity and the few people who manage connections need a role there. Going identity-based for storage shrinks what's inside the vault, and that's the point.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="The churn-prediction team kept notebooks on laptops and pasted a storage account key into three scripts. Nobody could say who had read the customer files."
+  service="One Azure Machine Learning workspace, mlw-churn-prod, in rg-mlops-prod, with identity-based Blob and ADLS Gen2 datastores."
+  why="The workspace gives the team one place to track runs, and identity-based datastores remove the key and put each read in the storage logs under a name."
+  outcome="The key was deleted from the scripts, storage logs show which person or compute read each file, and new teammates get access by joining a group."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'A team needs one shared place for jobs, models and data assets.',
+    'Data lives in Blob, ADLS Gen2 or Azure Files and several people need to read it.',
+    'You must show who read sensitive data.',
+  ]}
+  avoid={[
+    'You only want to try a prompt on a model. A Microsoft Foundry playground is lighter.',
+    'You plan to put a storage key in a datastore because a role is "too much work". Assign the role instead.',
+    'You want to copy data into the workspace. A datastore never copies it.',
+  ]}
+  alternatives={[
+    '<strong>A Microsoft Foundry project</strong> for building with foundation models.',
+    '<strong>Credential-based datastores</strong> when a source supports only keys or a short-lived SAS.',
+  ]}
+/>

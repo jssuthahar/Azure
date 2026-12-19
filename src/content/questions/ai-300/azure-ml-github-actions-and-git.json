@@ -1,0 +1,182 @@
+{
+ "cert": "ai-300",
+ "domain": 1,
+ "topic": "azure-ml-github-actions-and-git",
+ "questions": [
+  {
+   "id": "mlo-i-gh-1",
+   "type": "single",
+   "scenario": "A deployment workflow signs in to Azure with a service principal secret that expires every 6 months and caused an outage.",
+   "question": "Which change removes the stored secret?",
+   "options": [
+    {
+     "text": "Use the storage account key for sign-in",
+     "why": "A storage key is not an Azure sign-in method for deployments."
+    },
+    {
+     "text": "Increase the secret lifetime to 24 months",
+     "why": "The secret still exists, expires and can leak."
+    },
+    {
+     "text": "Use OpenID Connect with a federated credential and the azure/login action",
+     "why": "Correct. GitHub issues a short-lived token that Azure trusts, and nothing long-lived is stored."
+    },
+    {
+     "text": "Store the secret in a public file in the repository",
+     "why": "This exposes the secret."
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "OIDC lets a workflow request a short-lived token, so there is no client secret to store or rotate.",
+   "objective": "1.3.1"
+  },
+  {
+   "id": "mlo-i-gh-2",
+   "type": "single",
+   "scenario": "A workflow uses azure/login with OIDC but the sign-in step fails to get a token.",
+   "question": "Which workflow setting is required?",
+   "options": [
+    {
+     "text": "contents: write",
+     "why": "Writing contents is not what requests the OIDC token."
+    },
+    {
+     "text": "permissions: id-token: write",
+     "why": "Correct. The job needs this permission to request the OIDC token."
+    },
+    {
+     "text": "runs-on: windows-latest",
+     "why": "The operating system of the runner is not the cause."
+    },
+    {
+     "text": "environment: none",
+     "why": "Removing the environment does not provide a token."
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "A job must have the id-token: write permission to ask GitHub for an OIDC token.",
+   "objective": "1.3.1"
+  },
+  {
+   "id": "mlo-i-gh-3",
+   "type": "single",
+   "scenario": "Deployments to production must be approved by a named reviewer before they run.",
+   "question": "Which GitHub feature provides this?",
+   "options": [
+    {
+     "text": "An environment with required reviewers that the job targets",
+     "why": "Correct. The job waits until a reviewer approves."
+    },
+    {
+     "text": "A larger runner size",
+     "why": "Runner size does not add approvals."
+    },
+    {
+     "text": "A .gitignore file",
+     "why": "This controls which files Git tracks."
+    },
+    {
+     "text": "A repository description",
+     "why": "The description is only text."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Environments can require reviewers, and a job that targets the environment pauses until approval.",
+   "objective": "1.3.3"
+  },
+  {
+   "id": "mlo-i-gh-4",
+   "type": "multi",
+   "scenario": "The infrastructure workflow should run only when needed.",
+   "question": "Which two triggers are appropriate? (Select two.)",
+   "options": [
+    {
+     "text": "Push to the main branch for changes under the infra path",
+     "why": "Correct. The filter limits runs to relevant changes."
+    },
+    {
+     "text": "Every push to every branch",
+     "why": "This deploys unreviewed code and wastes runs."
+    },
+    {
+     "text": "workflow_dispatch for a manual run",
+     "why": "Correct. A manual trigger helps with controlled re-runs."
+    },
+    {
+     "text": "Every comment on an issue",
+     "why": "Issue comments are unrelated to deployments."
+    }
+   ],
+   "answer": [
+    0,
+    2
+   ],
+   "explanation": "Run the deployment on main for the infra path, and keep a manual trigger for controlled runs.",
+   "objective": "1.3.3"
+  },
+  {
+   "id": "mlo-i-gh-5",
+   "type": "single",
+   "scenario": "A teammate commits a 2 GB training CSV to the repository.",
+   "question": "What is the recommended approach for data and models in a machine learning project?",
+   "options": [
+    {
+     "text": "Email them to the team",
+     "why": "This is not a version-controlled approach."
+    },
+    {
+     "text": "Keep them in Git so every version is stored with the code",
+     "why": "Large binary files make the repository slow and stay in history."
+    },
+    {
+     "text": "Track data and models as Azure Machine Learning assets, and keep code, YAML and Bicep in Git",
+     "why": "Correct. Git holds text that can be reviewed, and the workspace versions the large assets."
+    },
+    {
+     "text": "Commit them to the main branch only",
+     "why": "The branch does not change the size problem."
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "Use Git for code and configuration, and use data assets and registered models for large artifacts.",
+   "objective": "1.3.5"
+  },
+  {
+   "id": "mlo-i-gh-6",
+   "type": "single",
+   "scenario": "Infrastructure changes must be reviewed before they reach the main branch.",
+   "question": "Which Git practice supports this?",
+   "options": [
+    {
+     "text": "Commit directly to main from each laptop",
+     "why": "There is no review step."
+    },
+    {
+     "text": "Work on a branch and merge through a pull request that has required review and a what-if check",
+     "why": "Correct. A pull request adds review and automated checks before the merge."
+    },
+    {
+     "text": "Rewrite history to remove past changes",
+     "why": "This hides change history and does not add review."
+    },
+    {
+     "text": "Disable branch protection",
+     "why": "This removes the safeguard."
+    }
+   ],
+   "answer": [
+    1
+   ],
+   "explanation": "Branches and pull requests give reviewers a place to read the change and see automated checks.",
+   "objective": "1.3.5"
+  }
+ ]
+}

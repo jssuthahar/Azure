@@ -1,0 +1,191 @@
+---
+title: 'Tune RAG Retrieval: Chunk Sizes, Similarity Thresholds and Strategies'
+seoTitle: 'Tune RAG Chunk Size, Top-k and Thresholds | AI-300'
+description: 'Tune RAG retrieval on Azure AI Search: chunk size, overlap, top-k and score thresholds, changed one at a time and scored on a fixed eval set.'
+answer: >-
+  **Tune retrieval** by changing one setting at a time and scoring it on a fixed eval set. **Chunk size** decides how much text one vector represents, **overlap** protects text that crosses a boundary, **top-k** decides how many chunks reach the model, and a **similarity (score) threshold** drops weak matches. A few hundred tokens per chunk with 10 to 20 percent overlap, a small top-k and a threshold is a sensible start, then measure **recall and precision** before you trust it.
+updated: 2026-12-18
+readingMinutes: 11
+keyTerms:
+  - term: Chunk size
+    definition: >-
+      How much text goes into one chunk before it is embedded and indexed. It sets how much meaning one vector must hold.
+  - term: Overlap
+    definition: >-
+      Text repeated at the edge of neighbouring chunks so a sentence that crosses a boundary isn't lost.
+  - term: Top-k
+    definition: >-
+      The number of best-matching chunks the retriever returns and the model reads.
+  - term: Similarity threshold
+    definition: >-
+      A minimum score a chunk must reach to be sent to the model. Weaker matches are dropped.
+  - term: Recall and precision
+    definition: >-
+      Recall is how many of the relevant chunks you found. Precision is how much of what you returned was relevant.
+interview:
+  - level: beginner
+    q: 'Why not index each document as one big chunk?'
+    a: >-
+      One vector then has to describe every topic in the document, so it matches none of them sharply. Small chunks hold one idea each, so the right passage ranks higher and the prompt carries less noise.
+    followUps: []
+  - level: intermediate
+    q: 'What does a score threshold fix that top-k does not?'
+    a: >-
+      Top-k always returns k chunks, even when only two are good. A threshold lets the number of chunks vary, so a question with two strong matches sends two, and a question with none sends none, which is a cue to say "I don't know".
+    followUps: []
+  - level: experienced
+    q: 'How do you decide on a chunking strategy for mixed documents?'
+    a: >-
+      I build a question set from real user questions, mark the relevant chunks, and compare fixed-size, heading-aware and sentence-based chunking at two or three sizes. I pick on recall and precision, then check the prompt size and cost.
+    followUps: []
+  - level: scenario
+    q: 'Answers are wrong, but the right page is in the top 20 results. What do you change first?'
+    a: >-
+      The page is found but ranked low, so the problem is ranking, not chunk coverage. I'd try smaller chunks, hybrid search or the semantic ranker, and lower top-k only after the right chunk reliably sits near the top.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Build a fixed eval set first, then change one setting at a time.'
+    - 'Smaller chunks hold one idea. Too small loses context.'
+    - 'Overlap of about 10 to 20 percent protects boundaries.'
+    - 'Top-k and a score threshold control noise, cost and prompt size.'
+    - 'Re-index after you change chunking.'
+  mistakes:
+    - 'Changing chunk size, top-k and threshold at the same time.'
+    - 'Raising top-k to hide a ranking problem.'
+    - 'Setting a threshold so high that needed chunks are dropped.'
+  examTips:
+    - '"Prompt full of irrelevant text, high token cost" points to a **lower top-k or a score threshold**.'
+    - '"Answer cut at a chunk edge" points to **overlap**.'
+    - '"Right passage never retrieved" points to **chunking, embeddings or hybrid search**, not the model.'
+  quick:
+    - q: 'What does overlap protect?'
+      a: 'Text that crosses a chunk boundary.'
+    - q: 'What does a similarity threshold do?'
+      a: 'Drops chunks scoring under a minimum.'
+    - q: 'What do you need before tuning?'
+      a: 'A fixed eval set with the relevant chunks marked.'
+    - q: 'What must you do after changing chunk size?'
+      a: 'Re-index the content.'
+    - q: 'Which metrics tell you if retrieval improved?'
+      a: 'Recall and precision at k.'
+references:
+  - title: 'Chunk large documents for vector search solutions'
+    url: https://learn.microsoft.com/azure/search/vector-search-how-to-chunk-documents
+  - title: 'Text Split skill in Azure AI Search'
+    url: https://learn.microsoft.com/azure/search/cognitive-search-skill-textsplit
+  - title: 'Develop a RAG solution: chunking phase'
+    url: https://learn.microsoft.com/azure/architecture/ai-ml/guide/rag/rag-chunking-phase
+related:
+  - embedding-model-selection-and-tuning
+  - hybrid-search-for-rag-accuracy
+  - rag-relevance-metrics-and-ab-testing
+---
+
+## Start with a question
+
+<Story question="Why does a librarian hand you three useful pages and not the whole shelf?">
+
+Imagine you ask a librarian about travel claims. If she hands you the entire policy binder, you have to hunt. If she hands you one torn-out sentence, you miss the context. The sweet spot is a **page or two** about exactly that topic, and she only brings the ones that really match.
+
+A RAG app has the same choice. Each document is cut into **chunks**, and the retriever brings back the best few. How big the chunks are, how many come back and how good a match must be, those are the settings you **tune**.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Think of a big storybook that you cut into cards so a friend can find the right part fast.
+
+Cut the cards too big, and each card has five different stories on it, so it's hard to say what it's about. Cut them too small and a sentence gets sliced in half. So you cut medium cards and let each card repeat the last line of the one before, that's **overlap**.
+
+Then your friend picks the best few cards (**top-k**) and ignores any card that barely matches (**threshold**).
+
+</Eli10>
+
+## The technical explanation
+
+### Four settings, four different jobs
+
+| Setting | What it changes | Symptom when it's wrong |
+| --- | --- | --- |
+| **Chunk size** | How much text one vector represents | Too big: blurry matches. Too small: answers lose their context |
+| **Overlap** | Text shared between neighbouring chunks | None: answers cut at the edge. Too much: near-duplicates |
+| **Top-k** | How many chunks the model reads | Too low: the right chunk never arrives. Too high: noise and cost |
+| **Similarity threshold** | The minimum score to be returned | Too low: weak matches get in. Too high: needed chunks vanish |
+
+A common starting point is a few hundred tokens per chunk (many teams begin near 512), 10 to 20 percent overlap, a top-k of 3 to 6 and a threshold taken from your own score distribution. Treat those numbers as a **first guess**, not a rule. Your documents decide.
+
+### Where each setting lives in Azure
+
+In **Azure AI Search**, chunking happens while the index is built. The **Text Split** skill in a skillset has a maximum chunk length and an overlap length. You can also chunk in your own code before you upload. **Top-k** is the `top` value on a query (and `k` on a vector query). Newer vector queries can also take a **minimum similarity or score threshold**, so weak vector matches are dropped before the model sees them. The **semantic ranker** reports a separate reranker score you can filter on in your code.
+
+```json
+{
+  "@odata.type": "#Microsoft.Skills.Text.SplitSkill",
+  "textSplitMode": "pages",
+  "maximumPageLength": 2000,
+  "pageOverlapLength": 200
+}
+```
+
+Here the lengths are in characters, so 2,000 characters is roughly 500 tokens. Check the skill's current options on Microsoft Learn for token-based units.
+
+### Chunking strategies
+
+- **Fixed-size**: simple, predictable, can cut a table or a sentence in half.
+- **Heading or structure aware**: split on headings and paragraphs, so each chunk is a section. Better for manuals and policies.
+- **Sentence or semantic**: group sentences that belong together. Costs more to build.
+
+Pick by trying them on your eval set, not by reputation.
+
+### Tune like an engineer
+
+1. **Build an eval set**: 100 to 200 real questions, each with the chunks a person marked as relevant.
+2. **Score the baseline** with recall@k and precision@k.
+3. **Change one setting**, re-index if chunking changed, and score again.
+4. **Keep the change only if** the metrics and the prompt size both improve.
+
+<TryIt labs="mlo-optimize-rag-tuning" text="Score the current Contoso settings, then change chunk size, overlap, top-k and the threshold one at a time." />
+
+<Callout type="exam">
+Match the symptom to the knob. "Irrelevant text fills the prompt, tokens are high" means **lower top-k or add a threshold**. "Answer cut at a chunk edge" means **overlap**. "One chunk covers several topics" means **smaller or structure-aware chunks**. "Right passage never retrieved" is a **chunking, embedding or hybrid search** problem, not a model problem.
+</Callout>
+
+<DeepDive title="Why changing three settings at once teaches you nothing">
+
+Suppose recall goes up after you shrink the chunks, raise top-k from 5 to 15 and drop the threshold. Which change helped? Probably the top-k, which also made the prompt three times longer and the bill larger. One change per run lets you see each effect, and it keeps a record you can explain to the next person on the team.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Insurance (fictional)"
+  industry="Insurance"
+  problem="The policy assistant used 4,000-token chunks, no overlap and top-k 20. Answers were vague and each question sent about 80,000 context tokens."
+  service="Azure AI Search with a Text Split skill set to roughly 512 tokens with overlap, top-k 5, a minimum score threshold, and a 200-question eval set scored on every change."
+  why="Smaller chunks gave each vector one idea, overlap saved boundary sentences, and the threshold dropped weak matches before the model saw them."
+  outcome="Recall at 5 rose from about 0.6 to about 0.84 in the test, and the context per question fell by more than half."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'The right passage exists in the index but the answer is poor.',
+    'Prompts are long, noisy or expensive.',
+    'You have an eval set to score every change.',
+  ]}
+  avoid={[
+    'The knowledge simply isn\'t in the index. Add the content first.',
+    'You have no eval set. Tuning by feel just moves the problem around.',
+    'The model is the weak part, not retrieval. Check groundedness before you change chunks.',
+  ]}
+  alternatives={[
+    '<strong>Hybrid search</strong> when exact terms and ids matter.',
+    '<strong>A better embedding model</strong> when jargon is the problem.',
+    '<strong>The semantic ranker</strong> when the right chunk is found but ranks low.',
+  ]}
+/>

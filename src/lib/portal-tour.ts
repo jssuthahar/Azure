@@ -21,7 +21,7 @@ export type Screen =
   | { s: 'home' }
   | { s: 'search'; q: string; results: { g: string; n: string; i: string }[] }
   | { s: 'list'; title: string; i: string; cmds?: string[]; cols: string[]; rows: string[][]; crumbs?: string[]; empty?: string }
-  | { s: 'create'; title: string; crumbs?: string[]; tabs: string[]; tab: number; intro?: string; groups: Group[]; valid?: boolean }
+  | { s: 'create'; title: string; crumbs?: string[]; tabs: string[]; tab: number; intro?: string; groups: Group[]; valid?: boolean; /** Label of the last tab's button when it isn't Create. */ go?: string }
   | { s: 'deploy'; name: string; done: boolean; rg?: string }
   | { s: 'res'; title: string; type: string; i: string; menu: (string | [string, string[]])[]; active: string; cmds?: string[]; ess?: [string, string][]; body?: Body[]; crumbs?: string[] }
   | { s: 'market'; q?: string; cats: string[]; cat: number; items: { n: string; by: string; d: string; i: string }[] }
@@ -236,7 +236,7 @@ function create(sc: Extract<Screen, { s: 'create' }>) {
       ${sc.groups.map(group).join('')}
     </div>
     <div class="pt-wiz-foot">
-      ${last ? `<button class="pt-btn pt-primary" ${T('btn:Create')}>Create</button>` : `<button class="pt-btn pt-primary" ${T('btn:Review + create')}>Review + create</button>`}
+      ${last ? `<button class="pt-btn pt-primary" ${T(`btn:${sc.go ?? 'Create'}`)}>${esc(sc.go ?? 'Create')}</button>` : `<button class="pt-btn pt-primary" ${T('btn:Review + create')}>Review + create</button>`}
       <button class="pt-btn" ${sc.tab === 0 ? 'disabled' : ''}>&lt; Previous</button>
       <button class="pt-btn" ${T('btn:Next')} ${last ? 'disabled' : ''}>Next${last ? '' : ` : ${esc(sc.tabs[sc.tab + 1])}`} &gt;</button>
       ${last ? '<span class="pt-dl">Download a template for automation</span>' : ''}
@@ -374,7 +374,7 @@ export function renderStep(st: Step): string {
   const sc = st.sc;
   if (sc.s === 'ide') return `${topbar('vscode')}<div class="pt-body vsc-body">${ide(sc)}${toastOf(st)}</div>`;
   const main = sc.s === 'home' ? home() : sc.s === 'search' ? search(sc) : sc.s === 'list' ? list(sc) : sc.s === 'create' ? create(sc) : sc.s === 'deploy' ? deploy(sc) : sc.s === 'market' ? market(sc) : sc.s === 'pr' ? pr(sc) : res(sc);
-  const shell = st.shell ? `<div class="pt-shell"><div class="pt-shell-h"><span>Bash ⌄</span><span>⏻ ？ ⚙️ ⧉ ✕</span></div><pre>${st.shell.map((l) => (l.startsWith('$ ') ? `<span class="pt-ps">learner@Azure:~$</span> ${esc(l.slice(2))}` : esc(l))).join('\n')}<span class="pt-caret"></span></pre></div>` : '';
+  const shell = st.shell ? `<div class="pt-shell" ${T('shell')}><div class="pt-shell-h"><span>Bash ⌄</span><span>⏻ ？ ⚙️ ⧉ ✕</span></div><pre>${st.shell.map((l) => (l.startsWith('$ ') ? `<span class="pt-ps">learner@Azure:~$</span> ${esc(l.slice(2))}` : esc(l))).join('\n')}<span class="pt-caret"></span></pre></div>` : '';
   const toast = toastOf(st);
   return `${topbar(st.chrome)}<div class="pt-body${st.chrome === 'github' ? ' gh-body' : ''}">${main}${st.pane ? pane(st.pane) : ''}${toast}</div>${shell}`;
 }

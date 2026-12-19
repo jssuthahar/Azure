@@ -1,0 +1,211 @@
+---
+title: 'Deploy Foundry Infrastructure with Bicep and the Azure CLI'
+seoTitle: 'Deploy Foundry with Bicep and Azure CLI | AI-300'
+description: 'Describe a Microsoft Foundry resource and its projects in Bicep, preview with what-if, deploy with az deployment group create and add models from a pipeline.'
+answer: >-
+  Write the Foundry resource and its projects in a **Bicep** file, with **parameters** for what changes per environment. Preview with `az deployment group what-if`, deploy with `az deployment group create`, then add models with `az cognitiveservices account deployment create`. Deployments are **idempotent**, so running them twice changes nothing, and a pipeline can rebuild any environment the same way.
+updated: 2026-12-18
+readingMinutes: 10
+keyTerms:
+  - term: Bicep
+    definition: >-
+      Azure's language for describing resources as code, which compiles to an ARM template.
+  - term: What-if
+    definition: >-
+      A preview of the changes a deployment would make, without applying them.
+  - term: Idempotent
+    definition: >-
+      Running the same deployment again leaves the environment as it was.
+  - term: Parameter
+    definition: >-
+      A value you pass in at deployment time, such as the resource name or environment.
+  - term: Incremental mode
+    definition: >-
+      The default deployment mode: it adds or updates resources in the template and leaves other resources alone.
+interview:
+  - level: beginner
+    q: 'Why describe infrastructure in a file instead of clicking in the portal?'
+    a: >-
+      A file can be reviewed, versioned and run again. Clicking leaves environments that drift apart and can't be rebuilt after a failure. With Bicep, dev, test and prod come from the same description.
+    followUps: []
+  - level: intermediate
+    q: 'What does what-if give you?'
+    a: >-
+      A list of what the deployment would create, change or delete, shown before anything changes. I run it in the pipeline and in pull requests, so surprises show up in review rather than in production.
+    followUps: []
+  - level: experienced
+    q: 'How do you handle differences between environments?'
+    a: >-
+      Parameters. The template stays the same and a parameter file per environment sets names, region and network options. Secrets never go in those files, and the pipeline signs in with federated credentials instead of a stored secret.
+    followUps: []
+  - level: scenario
+    q: 'Prod was deleted by mistake. How do you get it back?'
+    a: >-
+      Re-run the same Bicep deployment with the prod parameters, then run the pipeline step that creates the model deployments. Data that lived outside the template, such as uploaded files, needs its own backup plan.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Bicep describes Foundry resources and projects as code.'
+    - 'Parameters carry the differences between environments.'
+    - 'what-if previews, create applies.'
+    - 'Incremental deployments are idempotent.'
+    - 'Models are deployed with az cognitiveservices account deployment create or Bicep.'
+  mistakes:
+    - 'Fixing prod by hand in the portal, which causes drift.'
+    - 'Skipping what-if before a production deployment.'
+    - 'Putting secrets in parameter files.'
+  examTips:
+    - '"Repeatable environments" points to **Bicep with parameters**.'
+    - '"Preview without changing" points to **what-if**.'
+    - '"Pipeline without a stored secret" points to **federated credentials**.'
+  quick:
+    - q: 'Which command previews a deployment?'
+      a: 'az deployment group what-if.'
+    - q: 'Which command applies it?'
+      a: 'az deployment group create.'
+    - q: 'What does idempotent mean?'
+      a: 'Running it again changes nothing.'
+    - q: 'How do you create many projects from one array?'
+      a: 'A resource loop with for.'
+    - q: 'What kind is a Foundry resource?'
+      a: 'AIServices.'
+references:
+  - title: 'Create a Foundry resource and project using Bicep'
+    url: https://learn.microsoft.com/azure/ai-foundry/how-to/create-resource-template
+  - title: 'Bicep deployment what-if operation'
+    url: https://learn.microsoft.com/azure/azure-resource-manager/bicep/deploy-what-if
+  - title: 'az cognitiveservices account deployment'
+    url: https://learn.microsoft.com/cli/azure/cognitiveservices/account/deployment
+related:
+  - foundry-resources-and-project-environments
+  - foundry-private-networking
+  - foundation-model-deployment-options
+---
+
+## Start with a question
+
+<Story question="How does a team build the same Foundry setup three times without three different results?">
+
+A bakery has one written recipe. Whether the Chennai shop or the Pune shop bakes the bread, they follow the same steps and only change a few things, like how much flour to buy for a bigger oven. The bread tastes the same.
+
+A **Bicep file** is that recipe for cloud infrastructure. You write the setup once, pass in the few things that change, and Azure builds it the same way every time.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine building with LEGO. You can build a castle by memory and each castle comes out a bit different. Or you can follow the instruction booklet, and every castle is exactly the same.
+
+**Bicep** is the booklet. **What-if** is flipping through the pages to see what you're about to build before you open the box. And if you follow the booklet a second time on a finished castle, nothing changes, because it's already built.
+
+</Eli10>
+
+## The technical explanation
+
+### What goes in the file
+
+A Foundry environment is small: a resource, a project for each environment, and optional settings. This is the `genaiops-foundry.bicep` file from the lab:
+
+```bicep
+param foundryName string
+param location string = resourceGroup().location
+param projectNames array = [ 'support-dev', 'support-test', 'support-prod' ]
+
+resource foundry 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
+  name: foundryName
+  location: location
+  kind: 'AIServices'
+  sku: { name: 'S0' }
+  identity: { type: 'SystemAssigned' }
+  properties: {
+    allowProjectManagement: true
+    customSubDomainName: foundryName
+    disableLocalAuth: true
+  }
+}
+
+resource project 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = [for p in projectNames: {
+  parent: foundry
+  name: p
+  location: location
+  identity: { type: 'SystemAssigned' }
+  properties: {}
+}]
+```
+
+Read it in four parts:
+
+- **Parameters** (`param`) are the inputs. The name and the list of projects change; the rest doesn't.
+- **The resource** is the Foundry account: kind `AIServices`, a managed identity and `disableLocalAuth` so keys are off.
+- **The loop** (`for p in projectNames`) makes one project per name, with the account as its `parent`.
+- **API versions** (the part after `@`) pin which version of the resource provider the template uses.
+
+### Preview, deploy, verify
+
+```bash
+# 1. Preview. Nothing changes.
+az deployment group what-if -g rg-genaiops-prod \
+  --template-file genaiops-foundry.bicep --parameters foundryName=contoso-foundry
+
+# 2. Deploy.
+az deployment group create -g rg-genaiops-prod \
+  --template-file genaiops-foundry.bicep --parameters foundryName=contoso-foundry
+
+# 3. Add a model deployment to the resource.
+az cognitiveservices account deployment create -n contoso-foundry -g rg-genaiops-prod \
+  --deployment-name support-chat --model-name gpt-4.1-mini \
+  --sku-name GlobalStandard --sku-capacity 50
+```
+
+**Incremental mode** is the default. It adds and updates what's in the template and leaves other resources in the group alone. Run the same deployment again and the output says nothing needs to change: it is **idempotent**.
+
+### One file, many environments
+
+Keep the template the same and vary the **parameters**: a `.bicepparam` file or `--parameters` per environment sets names, regions and network options. Never put secrets in them. The pipeline should sign in with a **workload identity and federated credentials** (OpenID Connect), so there is no stored password for it either.
+
+A typical pipeline has five steps: build and lint the Bicep, run what-if, ask for approval on prod, deploy, then run a check such as "do all three projects exist and does the model respond".
+
+<TryIt labs="mlo-genaiops-environments" text="Read the Bicep file, run what-if, deploy it, run it again and confirm nothing changes." />
+
+<Callout type="exam">
+"Same setup in every environment" is **Bicep with parameters**. "See what would change first" is **what-if**. "Run it twice safely" is **idempotent, incremental mode**. "Pipeline without a secret" is **federated credentials**. Don't pick the portal for anything that must be repeatable.
+</Callout>
+
+<DeepDive title="Complete mode is the risky one">
+
+In **complete mode**, a deployment deletes resources in the group that are not in the template. That is useful for keeping a group tidy and dangerous when someone forgot a resource. Foundry environments normally use the default **incremental** mode. If you ever use complete mode, run what-if first and read every line marked as a delete.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="Dev and prod Foundry resources were built by hand months apart. A network change in prod was never made in dev, and nobody could say what prod really looked like."
+  service="One genaiops-foundry.bicep file with parameters, a pipeline that runs what-if on every pull request, and a deployment step that creates the model deployments."
+  why="Every environment now comes from the same file, a reviewer sees the planned changes before they happen, and a rebuild after an outage is a pipeline run."
+  outcome="The two environments stopped drifting, and a full rebuild of the test environment took one pipeline run instead of two days."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'You need the same environment more than once.',
+    'Changes should be reviewed before they reach production.',
+    'You want to rebuild an environment after a failure.',
+  ]}
+  avoid={[
+    'A one-off experiment you will delete today.',
+    'Putting secrets in the template or the parameter file.',
+    'Using complete mode without reading the what-if output.',
+  ]}
+  alternatives={[
+    '<strong>The portal</strong> for learning and one-off tests.',
+    '<strong>Azure CLI commands</strong> for a single step such as creating a model deployment.',
+    '<strong>Terraform</strong> if your organisation already standardises on it.',
+  ]}
+/>

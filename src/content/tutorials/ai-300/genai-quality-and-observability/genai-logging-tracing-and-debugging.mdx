@@ -1,0 +1,201 @@
+---
+title: 'Logging, Tracing and Debugging Generative AI in Production'
+seoTitle: 'GenAI Logging, Tracing and Debugging | AI-300'
+description: 'Debug a generative AI app in production with OpenTelemetry traces in Application Insights, request logs from the Foundry resource and opt-in content recording.'
+answer: >-
+  A **trace** follows one request across the model call and every tool call, under one **operation id**, and **OpenTelemetry** sends it to **Application Insights**. Each step is a **span** with timing and token counts, so a quiet failure, such as a search tool that returned nothing, becomes visible. **Diagnostic settings** on the Foundry resource send **request logs** to Log Analytics. **Content recording** is off by default because prompts can hold personal data, so turn it on only where your rules allow it.
+updated: 2026-12-18
+readingMinutes: 10
+keyTerms:
+  - term: Trace
+    definition: >-
+      The record of one request as it passes through an app, made of spans that share an operation id.
+  - term: Span
+    definition: >-
+      One timed step in a trace, such as a model call or a tool call, with attributes like token counts.
+  - term: OpenTelemetry
+    definition: >-
+      An open standard for collecting traces, metrics and logs. Azure Monitor accepts it, and generative AI spans use shared gen_ai attribute names.
+  - term: Diagnostic setting
+    definition: >-
+      A setting on an Azure resource that sends its logs and metrics to a destination such as a Log Analytics workspace.
+  - term: Content recording
+    definition: >-
+      An opt-in setting that stores prompt and response text in spans. It is off by default for privacy.
+interview:
+  - level: beginner
+    q: 'What is the difference between a log and a trace?'
+    a: >-
+      A log is a line about one event. A trace ties the steps of one request together, so you can see the order, the timing and which step went wrong.
+    followUps: []
+  - level: intermediate
+    q: 'A reply was wrong but nothing errored. How do you find out why?'
+    a: >-
+      I open the trace for that request and read the spans. Often a tool, like search, returned nothing and the model answered from memory. The model call itself looks fine, so only the span tree shows it.
+    followUps: []
+  - level: experienced
+    q: 'How do you handle prompts in telemetry?'
+    a: >-
+      Content recording stays off by default. I turn it on in test projects, or in production only for approved scenarios, with masking, a short retention period and tight access to the Application Insights data.
+    followUps: []
+  - level: scenario
+    q: 'Users see intermittent failures. Which data do you check first?'
+    a: >-
+      The request logs from the Foundry resource, filtered by status, to separate 429s from 500s. Then I open a few traces for the failing operations to see which step failed and how long it took.
+    followUps: []
+revision:
+  keyPoints:
+    - 'A trace follows one request through spans that share an operation id.'
+    - 'OpenTelemetry sends traces to Application Insights.'
+    - 'Spans carry timing, model, token counts and errors.'
+    - 'Diagnostic settings send Foundry resource logs to Log Analytics.'
+    - 'Content recording is opt in because prompts can hold personal data.'
+  mistakes:
+    - 'Reading only HTTP status codes and missing quiet failures.'
+    - 'Turning on content recording everywhere without a privacy review.'
+    - 'Never sending resource logs anywhere, so throttling has no history.'
+  examTips:
+    - '"No error, but the answer is wrong" points to **tracing** the spans.'
+    - '"Where do OpenTelemetry traces go" points to **Application Insights**.'
+    - '"Request logs from the model resource" point to **diagnostic settings** and Log Analytics.'
+  quick:
+    - q: 'What ties the steps of one request together?'
+      a: 'The operation id of the trace.'
+    - q: 'Where do OpenTelemetry traces land in Azure?'
+      a: 'Application Insights.'
+    - q: 'Is content recording on by default?'
+      a: 'No. It is opt in.'
+    - q: 'How do you send resource logs to Log Analytics?'
+      a: 'A diagnostic setting.'
+    - q: 'What does a span record?'
+      a: 'A timed step with attributes such as tokens and errors.'
+references:
+  - title: 'Trace your application with Microsoft Foundry'
+    url: https://learn.microsoft.com/azure/ai-foundry/how-to/develop/trace-application
+  - title: 'Enable Azure Monitor OpenTelemetry for Python'
+    url: https://learn.microsoft.com/azure/azure-monitor/app/opentelemetry-enable
+  - title: 'Monitor Azure OpenAI in Foundry Models'
+    url: https://learn.microsoft.com/azure/ai-foundry/openai/how-to/monitor-openai
+related:
+  - genai-continuous-monitoring-and-performance
+  - genai-token-and-cost-tracking
+  - automated-genai-evaluation-workflows
+---
+
+## Start with a question
+
+<Story question="A parcel arrived at the wrong address. How does the courier find out where it went wrong?">
+
+They don't ask the driver to remember. They open the **tracking page**: collected, sorted at the hub, loaded on van 14, delivered. Every step has a time and a place, and one step says "address label unreadable, guessed".
+
+A trace gives your AI app a tracking page. One request, one id, and every step in order: the model call, the search, the second model call. When an answer is wrong, you read the page and find the step that guessed.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine a game of telephone with five kids. The last kid says something silly, and you want to know why.
+
+If you only hear the first and last kids, you're stuck. But if a teacher wrote down what each kid heard and said, and when, you'd spot the kid who didn't hear anything and made it up.
+
+A trace is the teacher's notebook for every request.
+
+</Eli10>
+
+## The technical explanation
+
+### Logs, metrics and traces
+
+| Signal | Answers | Example |
+| --- | --- | --- |
+| **Metrics** | How much, how fast? | p95 latency, tokens per minute, 429 count |
+| **Logs** | What happened at this moment? | A RequestResponse row with status 500 |
+| **Traces** | What happened across one request? | The model call, the tool call and the second model call, in order |
+
+For generative AI apps, traces matter most when a reply is wrong but nothing failed. The model doesn't throw an error when its search tool returns nothing. It just answers from memory.
+
+### Tracing with OpenTelemetry
+
+Instrument the app once with **OpenTelemetry** and send the data to **Application Insights**:
+
+```python
+import os
+from azure.monitor.opentelemetry import configure_azure_monitor
+from opentelemetry.instrumentation.openai_v2 import OpenAIInstrumentor
+
+configure_azure_monitor(connection_string=os.environ["APPLICATIONINSIGHTS_CONNECTION_STRING"])
+OpenAIInstrumentor().instrument()     # model calls become spans
+```
+
+Each model call and tool call becomes a **span**. Spans follow the OpenTelemetry **generative AI conventions**, with attributes such as the operation name, the model and the input and output token counts. All spans of one request share an **operation id**, so Application Insights draws them as one tree. The **Tracing** page in the Foundry portal reads the same data, and Foundry's agent tools emit these spans for you.
+
+```text
+invoke_agent support-assistant                       3.2 s
+├─ chat gpt-4.1        in 1,900 / out 120 tokens     1.1 s
+├─ execute_tool search_kb   0 results                0.4 s   <- the quiet failure
+└─ chat gpt-4.1        in 640 / out 210 tokens       1.6 s
+```
+
+### Content recording
+
+By default spans record **timing, model and counts, but not the text** of prompts and replies. Turning on content recording (an environment variable such as `AZURE_TRACING_GEN_AI_CONTENT_RECORDING_ENABLED`, or a setting in your instrumentation) stores the messages too. That's what you need to debug a prompt problem, and it's also personal data waiting to leak. A sensible policy:
+
+- On in development and test projects.
+- In production, off unless approved, and then with **masking**, a **short retention** period and **role-based access** to the Application Insights data.
+
+### Request logs from the Foundry resource
+
+Your app's traces show what your code did. The **Foundry resource** also writes its own logs. Add a **diagnostic setting** (Monitoring ➜ Diagnostic settings) and send the **Audit** and **RequestResponse** categories, plus metrics, to a **Log Analytics workspace**. Then you can run KQL by status, deployment or time, for example to count 429s per hour. These logs show status and duration, not the prompt text.
+
+### A debugging routine
+
+1. Get the **operation id** of the bad request (from the app response header, a user report or a feedback record).
+2. Open the **trace** and read the span tree top to bottom.
+3. Find the step that is **slow, empty or wrong**. Check its inputs.
+4. Check the **resource logs** for throttling or failures around that time.
+5. Add the failing case to your **test dataset**, so it can't come back unnoticed.
+
+<TryIt labs="mlo-quality-trace-debug" text="Set up tracing, open a trace of a wrong answer, see what content recording changes and query the request logs for 429s." />
+
+<Callout type="exam">
+Match the tool to the question. "Wrong answer, no error" points to a **trace** and its spans. "Where do the traces go" is **Application Insights**. "Request logs from the model resource" need a **diagnostic setting** to Log Analytics. "Prompt text in telemetry" is **opt-in content recording**, with privacy controls.
+</Callout>
+
+<DeepDive title="Sampling keeps tracing affordable">
+
+Tracing every request in a busy app produces a lot of data. **Sampling** keeps a percentage of traces, and good setups keep all failures and slow requests while sampling the rest. Sampling changes counts, so charts should use metrics (which aren't sampled) for totals and traces for investigation. Remember that evaluation also reads telemetry: continuous evaluation samples conversations separately, so decide the two rates together.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Support (fictional)"
+  industry="Retail customer service"
+  problem="A customer was told opened headphones had a 90-day return window. Every request returned 200 and the logs were clean, so the team argued about the prompt for two days."
+  service="OpenTelemetry tracing to Application Insights, a diagnostic setting sending RequestResponse logs to Log Analytics, and content recording on in the test project only."
+  why="The trace showed the search tool returned zero results for that request, so the model answered from memory. The cause was in retrieval, not in the prompt."
+  outcome="The team fixed an index filter, added the failing question to the test dataset and added an alert for tool calls that return no results."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Requests pass through a model and several tools, so one log line can\'t explain a result.',
+    'You need to explain a wrong answer, a slow request or a failure after the event.',
+    'You must investigate throttling and errors on the model resource.',
+  ]}
+  avoid={[
+    'You turn on content recording in production without a privacy review.',
+    'You keep every trace forever with no retention rule.',
+    'You rely on traces for totals. Use metrics for that.',
+  ]}
+  alternatives={[
+    '<strong>Metrics and alerts</strong> for rates and thresholds.',
+    '<strong>Evaluation</strong> for scoring answer quality at scale.',
+    '<strong>Local debugging and replay</strong> of a captured request with a new prompt.',
+  ]}
+/>

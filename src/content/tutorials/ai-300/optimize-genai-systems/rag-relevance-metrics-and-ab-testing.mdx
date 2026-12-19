@@ -1,0 +1,186 @@
+---
+title: 'Measure RAG with Relevance Metrics and A/B Tests'
+seoTitle: 'RAG Relevance Metrics and A/B Testing | AI-300'
+description: 'Score a RAG retriever offline with precision, recall, MRR and NDCG, then confirm on live traffic with an A/B test that has enough data and guardrails.'
+answer: >-
+  **Measure RAG in two steps.** Offline, score the retriever on a fixed question set with **precision@k, recall@k, MRR and NDCG**, and score the answers with groundedness and relevance evaluators. Online, run an **A/B test** that sends a share of real sessions to the candidate, compare a user signal such as thumbs-up rate, and keep **guardrails** for latency and cost. Offline numbers say "promising". A long enough A/B test says "proven".
+updated: 2026-12-18
+readingMinutes: 11
+keyTerms:
+  - term: Precision at k
+    definition: >-
+      The share of the top k results that are relevant.
+  - term: Recall at k
+    definition: >-
+      The share of all relevant chunks that appear in the top k results.
+  - term: MRR
+    definition: >-
+      Mean reciprocal rank: the average of 1 divided by the rank of the first relevant result.
+  - term: NDCG
+    definition: >-
+      Normalized discounted cumulative gain: a score for the whole ranking where relevant results near the top count more.
+  - term: A/B test
+    definition: >-
+      An experiment that splits live traffic between the current version (A) and a candidate (B) and compares a measured signal.
+interview:
+  - level: beginner
+    q: 'What is the difference between precision and recall?'
+    a: >-
+      Precision asks how much of what you returned was useful. Recall asks how much of the useful material you managed to return. A retriever that returns everything has high recall and poor precision.
+    followUps: []
+  - level: intermediate
+    q: 'When would you prefer NDCG over precision at k?'
+    a: >-
+      When the order matters and some results are more relevant than others. Precision treats every position in the top k the same. NDCG rewards putting the best result first and handles graded relevance.
+    followUps: []
+  - level: experienced
+    q: 'How do you decide how long an A/B test should run?'
+    a: >-
+      I estimate the sessions I need from the baseline rate and the smallest improvement I care about, then run for whole weeks so weekday patterns even out. I stop only when I have enough sessions for significance, and I check the guardrails the whole time.
+    followUps: []
+  - level: scenario
+    q: 'The new retriever wins offline but loses in the A/B test. What do you check?'
+    a: >-
+      Whether the offline question set matches real traffic, whether latency or timeouts hurt the experience in B, and whether the answers rather than the retrieval changed. I'd look at segments, and I'd refresh the eval set from real questions.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Use a fixed question set with the relevant chunks marked.'
+    - 'Precision looks at what you returned, recall at what you found.'
+    - 'MRR rewards the first good result, NDCG scores the whole order.'
+    - 'An A/B test needs enough sessions to beat random noise.'
+    - 'Track latency and cost as guardrails.'
+  mistakes:
+    - 'Declaring a winner after a day with a few users.'
+    - 'Judging only by offline scores.'
+    - 'Changing two things between variants A and B.'
+  examTips:
+    - '"Share of the top k that is relevant" is **precision@k**.'
+    - '"How high the first correct hit sits" is **MRR**.'
+    - '"Result is not statistically significant" means **more sessions or days**.'
+  quick:
+    - q: 'Which metric looks at how much relevant content was found?'
+      a: 'Recall.'
+    - q: 'Which metric scores the whole ranking by position?'
+      a: 'NDCG.'
+    - q: 'What does an A/B test compare?'
+      a: 'Two versions on live traffic.'
+    - q: 'What are guardrail metrics?'
+      a: 'Latency and cost limits checked alongside the main signal.'
+    - q: 'What do you need before tuning?'
+      a: 'A fixed eval set.'
+references:
+  - title: 'Retrieval-augmented generation (RAG) evaluators'
+    url: https://learn.microsoft.com/azure/ai-foundry/concepts/evaluation-evaluators/rag-evaluators
+  - title: 'Develop a RAG solution: design and evaluation guide'
+    url: https://learn.microsoft.com/azure/architecture/ai-ml/guide/rag/rag-solution-design-and-evaluation-guide
+  - title: 'Performance tips for Azure AI Search'
+    url: https://learn.microsoft.com/azure/search/search-performance-optimization
+related:
+  - rag-chunking-thresholds-and-retrieval-tuning
+  - hybrid-search-for-rag-accuracy
+  - fine-tuned-model-monitoring-and-promotion
+---
+
+## Start with a question
+
+<Story question="How do you prove the new search is better, and not just newer?">
+
+A shop tries a new shelf layout. The manager says it feels busier and happier. The owner asks for numbers: how many people found what they came for, how quickly, and did sales go up on a normal week, not a festival week?
+
+A RAG retriever needs the same two checks. First, a **test with a known answer key** (offline metrics). Then a **live trial** with real customers, long enough that luck can't explain the result (an **A/B test**).
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A teacher gives you a quiz with an answer key. She counts how many of your answers were right (**precision**) and how many of the right answers you remembered at all (**recall**). She also notices whether your best answer came first (**ranking**).
+
+Later, the school tries two lunch menus on different days and asks kids which they liked. One day isn't enough, because a rainy day changes everything. After a few weeks, if one menu keeps winning, the result is real.
+
+</Eli10>
+
+## The technical explanation
+
+### Offline: the metrics
+
+You need an **eval set**: real questions, each with the chunks a person marked as relevant. Run the retriever and compute:
+
+| Metric | Question it answers | Formula in words |
+| --- | --- | --- |
+| **Precision@k** | How much of the top k was useful? | Relevant in top k ÷ k |
+| **Recall@k** | How much of the useful material did I find? | Relevant in top k ÷ all relevant |
+| **MRR** | How soon does the first good result appear? | Average of 1 ÷ rank of the first relevant result |
+| **NDCG@k** | Is the whole order good? | Gain of the ranking, discounted by position, ÷ the ideal ranking |
+
+There's a trade-off. Raise k and recall goes up while precision goes down. Pick k to match what the model actually receives.
+
+Then score the **answers**, not only the retrieval. The **Azure AI Evaluation SDK** and Foundry evaluations offer AI-assisted evaluators such as **groundedness**, **relevance** and **retrieval**, and you can run the same evaluation on two variants and compare the runs side by side.
+
+### Online: the A/B test
+
+1. **Pick one change** between A and B. Two changes hide the cause.
+2. **Choose a primary signal**: thumbs-up rate, answer accepted, follow-up question rate.
+3. **Set guardrails**: p95 latency, tokens per answer, error rate.
+4. **Split traffic**: for example 10 percent to B. Keep users on the same variant for a whole session.
+5. **Run long enough.** The needed sessions depend on the baseline rate and the smallest gain you care about. Run whole weeks so weekdays and weekends balance.
+6. **Test significance** (for example a two-proportion z-test) before you decide.
+
+```text
+A  61% thumbs-up   7,200 sessions   (1 day)
+B  64% thumbs-up     800 sessions   z = 1.67  not significant
+...after 7 days:
+B  64% vs 61%       5,600 sessions  z = 4.4   significant
+```
+
+### Reading the result
+
+- **B better, guardrails fine:** ramp up traffic in steps.
+- **B better, but slower or dearer:** decide if the gain is worth it, or tune further.
+- **No clear difference:** keep the cheaper or simpler one.
+- **Offline win, online loss:** your eval set doesn't look like real traffic. Refresh it from real questions.
+
+<TryIt labs="mlo-optimize-hybrid-metrics" text="Score a baseline and a candidate retriever offline, then run a 1-day and a 7-day A/B test." />
+
+<Callout type="exam">
+Read the verb. "Share of returned results that were relevant" is **precision**. "Share of relevant results that were returned" is **recall**. "How high the first relevant result is" is **MRR**. "Quality of the entire ranking with position discount" is **NDCG**. A test that "isn't statistically significant" needs **more sessions or more days**, not a quick decision.
+</Callout>
+
+<DeepDive title="Why a 1-day test fools you">
+
+With 10 percent of traffic, one day gives variant B only a few hundred sessions. A real three-point gain then sits inside the random wobble of such a small sample, so you see "no difference" and may throw away a good change. A week gives thousands of sessions, and the same three points stand out clearly. The effect didn't change. The **sample size** did.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Insurance (fictional)"
+  industry="Insurance"
+  problem="After a retrieval rebuild, the team said answers felt better, but one day of a pilot showed no difference and the project nearly stopped."
+  service="A 200-question eval set scored with precision, recall, MRR and NDCG in Foundry evaluations, then a 10 percent A/B test over seven days with latency and token guardrails."
+  why="Offline scores showed where the new retriever was stronger, and the longer A/B test gave enough sessions to tell a real gain from noise."
+  outcome="Thumbs-up rate rose from 61 to 64 percent with significance, p95 latency stayed inside the agreed limit, and the new retriever went to 100 percent in three steps."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'You change chunking, embeddings, search mode or ranking and need proof.',
+    'You have enough live traffic to split.',
+    'You can define a user signal and guardrails before the test.',
+  ]}
+  avoid={[
+    'Traffic is too small to reach significance. Rely on offline scores and a staged rollout.',
+    'The change affects safety or compliance. Test offline and with review first.',
+    'You can\'t keep users on one variant for a session.',
+  ]}
+  alternatives={[
+    '<strong>Shadow testing</strong>: run B on copies of real traffic without showing answers.',
+    '<strong>Human review</strong> of a sample when labels are scarce.',
+    '<strong>Staged rollout</strong> with monitoring when A/B isn\'t practical.',
+  ]}
+/>

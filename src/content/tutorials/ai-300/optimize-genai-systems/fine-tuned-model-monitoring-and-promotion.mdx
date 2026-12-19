@@ -1,0 +1,195 @@
+---
+title: 'Monitor a Fine-Tuned Model and Promote It to Production'
+seoTitle: 'Monitor and Promote a Fine-Tuned Model | AI-300'
+description: 'Compare a fine-tuned model with its base, deploy it through staging and a canary, monitor quality, latency and cost, and roll back when quality drifts.'
+answer: >-
+  **Treat a fine-tuned model like a release.** Compare it with the **base model** on the same test set, pick the best **checkpoint**, deploy it to **staging**, then send a small **canary** share of production traffic. **Monitor** groundedness, latency, tokens and **hosting cost** with continuous evaluation and alerts, and **roll back** when a score stays under its threshold. Refresh the training data and fine-tune again when your documents or users change.
+updated: 2026-12-18
+readingMinutes: 10
+keyTerms:
+  - term: Checkpoint
+    definition: >-
+      A saved copy of the model at the end of a training epoch. You can deploy an earlier checkpoint if the last one overfit.
+  - term: Promotion gate
+    definition: >-
+      A check that must pass before a model moves to the next stage, such as beating the base model on a test set.
+  - term: Canary release
+    definition: >-
+      Sending a small share of real traffic to a new model while the old one stays ready.
+  - term: Continuous evaluation
+    definition: >-
+      Scoring a sample of production traffic with evaluators over time to spot quality drift.
+  - term: Rollback
+    definition: >-
+      Moving traffic back to the previous model when the new one misbehaves.
+interview:
+  - level: beginner
+    q: 'Why compare a fine-tuned model with the base model?'
+    a: >-
+      The base model with a good prompt is the cheap alternative. If the tuned model isn't clearly better on quality, speed or cost, you've added training, hosting and maintenance for nothing.
+    followUps: []
+  - level: intermediate
+    q: 'Which metrics do you monitor after deployment?'
+    a: >-
+      Quality scores from continuous evaluation (groundedness, relevance, and a task-specific format check), latency, tokens per request, error rate, and cost including the hosting charge of the fine-tuned deployment.
+    followUps: []
+  - level: experienced
+    q: 'How do you handle drift in a fine-tuned model?'
+    a: >-
+      An alert fires when a score stays under its threshold for a set number of days. I roll back, find what changed (documents, user behaviour or the upstream model), refresh the training data, fine-tune again and put the new model through the same gates.
+    followUps: []
+  - level: scenario
+    q: 'The fine-tuned model wins every offline test. Should it take 100 percent of traffic today?'
+    a: >-
+      No. I'd deploy to staging, run the same tests there, then send a 10 percent canary and watch the guardrails before I raise it. Real traffic always has a few surprises.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Compare with the base model before you promote.'
+    - 'Deploy to staging, then a canary, then ramp up.'
+    - 'Monitor quality, latency, tokens and hosting cost.'
+    - 'Use alerts and keep a rollback ready.'
+    - 'Retrain when data or users change.'
+  mistakes:
+    - 'Going straight to 100 percent of production traffic.'
+    - 'Leaving unused fine-tuned deployments running.'
+    - 'Monitoring latency but not answer quality.'
+  examTips:
+    - '"Safely release a new model version" points to **staging and a canary**.'
+    - '"Quality slowly declines" points to **drift detection and retraining**.'
+    - '"Unexpected cost with no traffic" points to **hosting charges of idle deployments**.'
+  quick:
+    - q: 'What is a canary release?'
+      a: 'A small share of real traffic on the new model.'
+    - q: 'What do you compare a tuned model with?'
+      a: 'The base model on the same test set.'
+    - q: 'What does an alert on groundedness catch?'
+      a: 'Quality drift.'
+    - q: 'What do you do when drift persists?'
+      a: 'Roll back, refresh data, retrain.'
+    - q: 'Which extra cost does a fine-tuned deployment have?'
+      a: 'An hourly hosting charge.'
+references:
+  - title: 'Customize a model with fine-tuning in Microsoft Foundry'
+    url: https://learn.microsoft.com/azure/ai-foundry/openai/how-to/fine-tuning
+  - title: 'Deploy a fine-tuned model for inferencing'
+    url: https://learn.microsoft.com/azure/ai-foundry/openai/how-to/fine-tune-test
+  - title: 'Fine-tuning overview in Microsoft Foundry'
+    url: https://learn.microsoft.com/azure/ai-foundry/concepts/fine-tuning-overview
+related:
+  - advanced-fine-tuning-methods
+  - synthetic-data-for-fine-tuning
+  - genai-continuous-monitoring-and-performance
+---
+
+## Start with a question
+
+<Story question="A fine-tuned model passed every test last month. Why is it giving worse answers today?">
+
+Contoso's help desk trained a new agent on last quarter's policy book. It was excellent for six weeks. Then the rules changed, and the agent kept confidently quoting the old ones. Nobody noticed until a customer complained.
+
+A fine-tuned model is a **snapshot**. The world moves, so a snapshot needs a **release process** (so it goes live safely) and a **monitor** (so you hear about problems before customers do).
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A new class monitor is chosen. You don't give her the whole school on day one.
+
+First she's compared with the old monitor on the same tasks (**the gate**). Then she practises in an empty room (**staging**). Then she looks after one small class for a week (**canary**). If the teacher sees her making mistakes, the old monitor takes over again (**rollback**).
+
+The teacher keeps watching, because rules at school change over time.
+
+</Eli10>
+
+## The technical explanation
+
+### From job to production, stage by stage
+
+1. **Pick the checkpoint.** Each epoch saves a checkpoint. Choose the one with the best validation loss, not always the last.
+2. **Gate: compare with the base model.** Run the same test set through the tuned model and through the base model with the best prompt. Compare quality (groundedness, task accuracy), latency, tokens and cost.
+3. **Deploy to staging.** A fine-tuned model must be **deployed** before use. Give it a clear name and version (for example `contoso-policy-ft-v3`) and run the staging tests.
+4. **Canary in production.** Send a small share of traffic, and keep the previous model deployed. Watch the guardrails.
+5. **Ramp up.** Raise the share in steps. Keep a rollback ready.
+
+### What to monitor
+
+| Signal | Source | Why |
+| --- | --- | --- |
+| Groundedness, relevance, format accuracy | Continuous evaluation of sampled production traffic | Catches quality drift |
+| Latency and tokens per request | Foundry monitoring and Azure Monitor metrics | Fine-tuned prompts are often shorter, so check you gained |
+| Error and throttling rates | Azure Monitor | Capacity problems |
+| Cost | Token metrics and Microsoft Cost Management | A fine-tuned deployment has an **hourly hosting charge** as well as token charges |
+| Safety signals | Content safety evaluators and guardrails | Tuning can change behaviour in unexpected ways |
+
+Set **alert rules** with a threshold and a time window ("groundedness under 4.0 for three days"), and attach an **action group** so the alert starts a rollback or opens a ticket.
+
+### Drift and retraining
+
+A tuned model drifts when the **documents** change, when **user questions** change, or when an upstream **base model version** is retired. The loop is:
+
+1. Alert fires.
+2. Roll back to the previous model.
+3. Refresh the training data (new documents, new real examples, filtered synthetic data).
+4. Fine-tune again and send the result through the **same gates**.
+
+You can start the retraining from a **schedule** or from an event, and run the gates in a pipeline or a GitHub Actions workflow, so a human approves only the final promotion.
+
+### Cost control
+
+- **Delete deployments** you no longer use. Idle fine-tuned deployments still cost money, and unused ones can be removed automatically after a period of inactivity, so check the current rule in the documentation.
+- Compare the **total cost per answered question**: shorter prompts from tuning can offset hosting.
+- Don't keep every old version deployed. Keep the current one and the previous one for rollback.
+
+```text
+dev  --gate(beats base)-->  staging  --tests-->  prod canary 10%  --ramp-->  prod 100%
+                                                   |
+                                         monitor: drift or cost alert
+                                                   |
+                                         rollback to previous model
+```
+
+<TryIt labs="mlo-optimize-ft-promotion" text="Compare the tuned model with the base, spot the drift, promote to staging, run a canary and roll back." />
+
+<Callout type="exam">
+"Release a new model with low risk" means **staging and a canary**, with the previous model ready. "Answers get worse over weeks" means **continuous evaluation, an alert and retraining**. "Is the fine-tune worth it?" means **compare with the base model**. "Unexpected cost" often means an **idle fine-tuned deployment**.
+</Callout>
+
+<DeepDive title="Why the gate compares with the base model, not with nothing">
+
+A tuned model that scores 4.3 on groundedness sounds good until you learn the base model with a tidy prompt scores 4.2. The extra 0.1 may not cover training, hosting and the work of retraining. The gate asks the real question: **is this better than the cheapest alternative?** Sometimes the answer is yes by a wide margin (format accuracy from 71 to 94 percent). Sometimes it's no, and the best release is to not ship the tuned model.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Insurance (fictional)"
+  industry="Insurance"
+  problem="A tuned policy model went to production in one step. After a policy update, groundedness fell for two weeks before anyone noticed, and an unused test deployment was still being billed."
+  service="Foundry fine-tuning checkpoints, a base-model comparison gate, a staging deployment, a 10 percent canary, continuous evaluation with an alert, and a monthly cleanup of unused deployments."
+  why="The gate gave evidence, the canary limited the blast radius, the alert shortened the time to notice, and the cleanup removed waste."
+  outcome="The next policy update triggered an alert in three days, the team rolled back in minutes, and retraining finished before the next release."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'A fine-tuned model serves real users and its quality matters.',
+    'Your source documents or user questions change over time.',
+    'You need evidence that tuning beats the base model on quality, speed or cost.',
+  ]}
+  avoid={[
+    'The tuned model hasn\'t beaten the base model on your test set.',
+    'There is no way to evaluate production traffic. Fix monitoring first.',
+    'You plan to keep many old deployments running "just in case".',
+  ]}
+  alternatives={[
+    '<strong>The base model with a better prompt</strong> when tuning doesn\'t clearly win.',
+    '<strong>RAG</strong> for knowledge that changes often.',
+    '<strong>Provisioned throughput</strong> when the main issue is predictable capacity and latency.',
+  ]}
+/>

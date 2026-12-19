@@ -29,11 +29,18 @@ export const NEXT_EXAMS: Record<string, NextExam[]> = {
   'ai-103': [
     { slug: 'ai-500', why: 'Go expert: design and run whole teams of agents.' },
     { slug: 'ai-200', why: 'Build the cloud backend your agents run on.' },
+    { slug: 'ai-300', why: 'Run models and GenAI apps in production: deploy, evaluate, monitor.' },
     { slug: 'gh-300', why: 'Use GitHub Copilot to build agents faster.' },
   ],
   'ai-500': [
+    { slug: 'ai-300', why: 'Own evaluation, monitoring and fine-tuning in production.' },
     { slug: 'ai-200', why: 'Build the cloud backend your agent teams run on.' },
     { slug: 'gh-300', why: 'Use GitHub Copilot to build and review agents faster.' },
+  ],
+  'ai-300': [
+    { slug: 'ai-500', why: 'Go expert: design and run whole teams of agents.' },
+    { slug: 'ai-103', why: 'Build the AI apps and agents you now know how to run.' },
+    { slug: 'gh-300', why: 'Automate more of your pipelines with GitHub Copilot.' },
   ],
   'gh-300': [
     { slug: 'ai-103', why: 'Go from using AI to building AI apps and agents.' },

@@ -1,0 +1,209 @@
+---
+title: 'Foundry Identity and Access: Managed Identities and RBAC'
+seoTitle: 'Foundry Managed Identity and RBAC Roles | AI-300'
+description: 'Let apps call Microsoft Foundry with a managed identity and the least role that works, scope access to dev, test and prod, and turn off keys.'
+answer: >-
+  Let an app sign in to Foundry as a **managed identity** and give that identity the **narrowest role** at the right **scope**: **Foundry User** (formerly Azure AI User) for calling models and building in a project, **Foundry Project Manager** or **Account Owner** only for the people who manage projects and accounts. Turn **local authentication (keys)** off so Microsoft Entra ID is the only way in. An identity with no role gets a 403.
+updated: 2026-12-18
+readingMinutes: 10
+keyTerms:
+  - term: Managed identity
+    definition: >-
+      An identity in Microsoft Entra ID that Azure creates and manages for a resource, so code can get tokens with no stored secret.
+  - term: Azure RBAC
+    definition: >-
+      Role-based access control: a role (what), a principal (who) and a scope (where) make a role assignment.
+  - term: Foundry User
+    definition: >-
+      The least-privilege built-in role for developers and apps that build with and call a Foundry project. Formerly named Azure AI User.
+  - term: Local authentication
+    definition: >-
+      Access with the resource keys. It can be disabled so only Microsoft Entra ID works.
+  - term: Scope
+    definition: >-
+      The level a role assignment applies to: management group, subscription, resource group, resource or project.
+interview:
+  - level: beginner
+    q: 'Why use a managed identity instead of an API key?'
+    a: >-
+      A key is a secret that can be copied, leaked and shared, and it doesn't say who used it. A managed identity gets short-lived tokens from Microsoft Entra ID, there's nothing to store, and every call is tied to an identity you can audit.
+    followUps: []
+  - level: intermediate
+    q: 'Which role would you give an application that only calls models?'
+    a: >-
+      Foundry User, scoped to the project or resource it calls. It allows the data actions for building with a project and doesn't allow managing or deleting the resource. I wouldn't use Owner or Contributor for an app.
+    followUps: []
+  - level: experienced
+    q: 'How do you enforce Entra-only access across many Foundry resources?'
+    a: >-
+      Disable local authentication in the template (disableLocalAuth), and add an Azure Policy that denies or audits resources that allow it. Then apps and people use roles, and I can see assignments in one place.
+    followUps: []
+  - level: scenario
+    q: 'The app has a managed identity but gets a 403. What do you check?'
+    a: >-
+      Whether a role is assigned to that identity, at a scope that includes the resource or project it calls, and whether the assignment has finished propagating. An identity with no role has no access.
+    followUps: []
+revision:
+  keyPoints:
+    - 'A managed identity gives an app tokens from Entra ID with no stored secret.'
+    - 'A role assignment is a role, a principal and a scope.'
+    - 'Foundry User is the least-privilege role for calling and building with a project.'
+    - 'Disable local authentication and enforce it with policy.'
+    - 'An identity with no role gets a 403.'
+  mistakes:
+    - 'Giving an app Owner or Contributor so it works.'
+    - 'Assigning developers a role at the resource group, which includes prod.'
+    - 'Using Cognitive Services roles or Azure AI Developer for Foundry projects.'
+  examTips:
+    - '"No secret in app settings" points to a **managed identity**.'
+    - '"Only needs to call models" points to **Foundry User**.'
+    - '"Developers must not reach prod" points to a **project-scoped** assignment.'
+  quick:
+    - q: 'What does a managed identity remove?'
+      a: 'The stored secret.'
+    - q: 'What are the three parts of a role assignment?'
+      a: 'Role, principal and scope.'
+    - q: 'What was Foundry User called before?'
+      a: 'Azure AI User.'
+    - q: 'How do you stop keys from working?'
+      a: 'Disable local authentication.'
+    - q: 'What does an identity with no role get?'
+      a: 'A 403.'
+references:
+  - title: 'Role-based access control for Microsoft Foundry'
+    url: https://learn.microsoft.com/azure/ai-foundry/concepts/rbac-azure-ai-foundry
+  - title: 'What are managed identities for Azure resources?'
+    url: https://learn.microsoft.com/entra/identity/managed-identities-azure-resources/overview
+  - title: 'Assign Azure roles using the Azure portal'
+    url: https://learn.microsoft.com/azure/role-based-access-control/role-assignments-portal
+related:
+  - foundry-resources-and-project-environments
+  - foundry-private-networking
+  - deploy-foundry-with-bicep-and-cli
+---
+
+## Start with a question
+
+<Story question="How should an app prove who it is to a model, without holding a password?">
+
+A hotel gives a housekeeper a key card. The card opens the rooms on her floor and nothing else. If she loses it, the hotel cancels that one card. Nobody has to change every lock in the building.
+
+A **managed identity** is that card for an app. A **role** says which doors it opens. The old way, an API key in a settings file, is like one master key that anyone who finds it can copy.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Think of a school where every student has an ID badge. The library reads your badge and decides: you can borrow books, but you can't change the library's computer.
+
+A **managed identity** is the app's badge, and Azure hands it out for you. The **role** is the list of things the badge allows. An **API key** is like writing the library's secret password on a sticky note. If someone finds the note, they get in as anyone.
+
+</Eli10>
+
+## The technical explanation
+
+### Three parts of every permission
+
+A **role assignment** joins three things. Get all three right and access is easy to explain.
+
+| Part | Question | Example |
+| --- | --- | --- |
+| **Principal** | Who is asking? | `id-support-app` (a managed identity), a developer, a group |
+| **Role** | What may they do? | Foundry User |
+| **Scope** | Where does it apply? | The `support-dev` project, the resource, a resource group |
+
+### Managed identities
+
+A managed identity is an identity in **Microsoft Entra ID** that Azure creates and looks after for a resource.
+
+- **System-assigned:** tied to one resource, created and deleted with it.
+- **User-assigned:** created on its own and attached to one or more resources. Good when several apps or environments share one set of permissions.
+
+Code gets a token with `DefaultAzureCredential`, which uses the managed identity in Azure and your own sign-in on your laptop:
+
+```python
+from azure.identity import DefaultAzureCredential
+from azure.ai.projects import AIProjectClient
+
+client = AIProjectClient(
+    endpoint="https://contoso-foundry.services.ai.azure.com/api/projects/support-prod",
+    credential=DefaultAzureCredential(),
+)
+```
+
+No key appears anywhere in that code.
+
+### The Foundry roles
+
+| Role | What it is for |
+| --- | --- |
+| **Foundry User** | Build with and call a project. Least privilege for developers and apps. Formerly named *Azure AI User*. |
+| **Foundry Project Manager** | Manage projects and build in them, and assign Foundry User to others. |
+| **Foundry Account Owner** | Create and manage accounts and projects. Not for building in a project. |
+| **Foundry Owner** | Full access to manage and build. A highly privileged role. |
+| **Foundry Agent Consumer** | Only call agent endpoints. |
+
+You may still see the old names while the rename rolls out, and the role IDs didn't change. Two warnings that appear in the documentation: don't use the roles that start with *Cognitive Services* for Foundry work, and don't use *Azure AI Developer*, which applies to Azure Machine Learning workspaces and hubs.
+
+### Scope and the environments
+
+Assign at the narrowest scope that works:
+
+- Developers: **Foundry User** on `support-dev`.
+- The support app's identity: **Foundry User** on `support-prod`.
+- The platform team: **Contributor** (or a Foundry management role) on `rg-genaiops-prod`.
+
+A role at the resource group would also cover prod, which is exactly what you were avoiding.
+
+### Turn the keys off
+
+Even with identities in place, a Foundry resource has keys unless you disable them. Set **local authentication** to disabled (`disableLocalAuth: true` in Bicep), and add an **Azure Policy** so a new resource can't be created with keys on. Then Microsoft Entra ID is the only door.
+
+```bash
+az cognitiveservices account identity assign -n contoso-foundry -g rg-genaiops-prod --system-assigned
+```
+
+<TryIt labs="mlo-genaiops-identity-network" text="Turn on the identity, then audit a design that uses keys and Owner against one that uses an identity and Foundry User." />
+
+<Callout type="exam">
+Look for the phrase that drives the answer. "No secret in settings" is a **managed identity**. "Only needs to call the model" is the **least-privilege role**, Foundry User. "Must not touch prod" is a **narrow scope**. "Still gets 403" usually means **no role assignment** yet, not a broken identity.
+</Callout>
+
+<DeepDive title="Why an identity is not access">
+
+Creating a managed identity gives you an object in Microsoft Entra ID and nothing else. It can sign in, but Azure RBAC then asks whether any role assignment lets that principal do this action at this scope. If none does, the answer is no. That's why a new identity returns **403 Forbidden**, and why the fix is a role assignment, not a new identity. Role assignments can also take a few minutes to take effect.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="The support app used a resource key that had been copied into three repositories and a shared document. The app also held the Owner role so that deployments would work."
+  service="A managed identity for the app with Foundry User on the prod project, developers with Foundry User on the dev project only, local authentication disabled, and a policy that blocks keys on new resources."
+  why="There is no secret left to leak, an app can't delete a deployment, and the role assignments list shows who can do what."
+  outcome="The key was revoked without an outage, an audit of access took minutes instead of days, and developers could no longer change production."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'The app runs in Azure and can use a managed identity.',
+    'Different people need different access to dev, test and prod.',
+    'You must show who can call or change a Foundry resource.',
+  ]}
+  avoid={[
+    'Keys for production apps. Keep them off wherever Entra ID works.',
+    'Owner or Contributor for an app that only calls models.',
+    'Assigning roles at a scope wider than the environment that needs them.',
+  ]}
+  alternatives={[
+    '<strong>A user-assigned identity</strong> when several apps share permissions.',
+    '<strong>Workload identity federation</strong> for callers outside Azure, such as a CI pipeline.',
+    '<strong>Keys</strong> only for a short test, and then rotate them.',
+  ]}
+/>

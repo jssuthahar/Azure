@@ -1,0 +1,219 @@
+---
+title: 'Training Pipelines Built from Components'
+seoTitle: 'Azure Machine Learning Training Pipelines | AI-300'
+description: 'Connect components into a pipeline job with inputs, outputs, settings and step reuse, then submit and read it, the way AI-300 expects.'
+answer: >-
+  A **pipeline job** connects **components**, the reusable steps such as prepare data, train and evaluate, into one workflow. One step's **output** becomes the next step's **input**. You define the **inputs**, **outputs**, **settings** (such as the default compute and whether to continue on step failure) and **jobs**, then submit it with `az ml job create`. When a step's code and inputs haven't changed, Azure Machine Learning **reuses** its earlier result.
+updated: 2026-12-18
+readingMinutes: 11
+keyTerms:
+  - term: Pipeline job
+    definition: >-
+      A job made of connected steps, where each step runs a component.
+  - term: Component
+    definition: >-
+      A reusable, versioned unit of work with declared inputs, outputs and a command.
+  - term: Step reuse
+    definition: >-
+      Skipping a step and using its earlier output when the code and inputs are unchanged.
+  - term: Pipeline input and output
+    definition: >-
+      Values and data that enter or leave the whole pipeline, referenced by steps as parent inputs or outputs.
+  - term: continue_on_step_failure
+    definition: >-
+      A pipeline setting that decides whether independent steps keep running after one step fails.
+interview:
+  - level: beginner
+    q: 'What is a training pipeline?'
+    a: >-
+      A series of connected steps, such as prepare data, train and evaluate, where each step's output feeds the next. It runs as one job.
+    followUps: []
+  - level: intermediate
+    q: 'How do the steps pass data to each other?'
+    a: >-
+      A step declares outputs, and the next step takes them as inputs through a reference such as ${{parent.jobs.prep.outputs.clean_data}}. Azure Machine Learning works out the order from those links.
+    followUps: []
+  - level: experienced
+    q: 'When is a step reused?'
+    a: >-
+      When its component version, code and inputs are the same as in an earlier run. Then Azure Machine Learning returns the earlier output without running the step again. A step can opt out of reuse if its result isn't deterministic.
+    followUps: []
+  - level: scenario
+    q: 'The train step failed. What happens to evaluate?'
+    a: >-
+      Evaluate depends on train's output, so it doesn't start. With continue_on_step_failure set to false, the pipeline stops, and I fix train and rerun. The prep step is reused.
+    followUps: []
+revision:
+  keyPoints:
+    - 'A pipeline job connects components through inputs and outputs.'
+    - 'Components are reusable, versioned steps.'
+    - 'Settings include default_compute and continue_on_step_failure.'
+    - 'Unchanged steps are reused on a rerun.'
+    - 'Submit with az ml job create -f pipeline.yml.'
+  mistakes:
+    - 'One long script instead of separate components.'
+    - 'Hard-coding paths between steps instead of connecting outputs to inputs.'
+    - 'Expecting dependent steps to run after a failure.'
+  examTips:
+    - '"Skip steps that didn''t change" points to **step reuse**.'
+    - '"Reusable, versioned step" points to a **component**.'
+    - '"Chain prep, train and evaluate" points to a **pipeline job**.'
+  quick:
+    - q: 'What does a pipeline job connect?'
+      a: 'Components.'
+    - q: 'How do steps share data?'
+      a: 'Outputs connect to inputs.'
+    - q: 'When is a step reused?'
+      a: 'When its code and inputs are unchanged.'
+    - q: 'Which setting sets where steps run by default?'
+      a: 'default_compute.'
+    - q: 'Which command submits a pipeline?'
+      a: 'az ml job create -f.'
+references:
+  - title: 'What are Azure Machine Learning pipelines?'
+    url: https://learn.microsoft.com/azure/machine-learning/concept-ml-pipelines
+  - title: 'Create and run ML pipelines with components (CLI)'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-create-component-pipelines-cli
+  - title: 'CLI (v2) pipeline job YAML schema'
+    url: https://learn.microsoft.com/azure/machine-learning/reference-yaml-job-pipeline
+related:
+  - notebooks-and-training-script-jobs
+  - distributed-training-for-deep-learning
+  - hyperparameter-tuning-with-sweep-jobs
+---
+
+## Start with a question
+
+<Story question="Why does the whole training script rerun every time you change one model setting?">
+
+Because it's one long script. It cleans the data, trains, evaluates and saves, and when you change the number of trees, it cleans the data all over again. The cleaning takes 40 minutes, and the result is the same as last time.
+
+A **pipeline** splits the work into steps. Azure Machine Learning notices that the cleaning step has the same code and the same input, so it hands back last time's result and only reruns what changed.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Think of a cake factory with three stations. The first station mixes the batter, the second bakes, the third decorates.
+
+On Monday you make a vanilla cake. On Tuesday you want the same batter but a different oven temperature. The batter station says, "I already made that batter yesterday, here it is." Only baking and decorating run again.
+
+The stations are **components**. The conveyor belt between them is the **pipeline**. Skipping the batter is **step reuse**.
+
+</Eli10>
+
+## The technical explanation
+
+### Components, then a pipeline
+
+A **component** is a reusable unit: a command, an environment, and declared inputs and outputs, saved as a versioned asset in the workspace (or a registry). A **pipeline job** wires components together:
+
+```yaml
+$schema: https://azuremlschemas.azureedge.net/latest/pipelineJob.schema.json
+type: pipeline
+display_name: churn-training-pipeline
+experiment_name: churn-pipeline
+inputs:
+  raw_data:
+    type: uri_folder
+    path: azureml:churn-raw@latest
+  n_estimators: 100
+outputs:
+  trained_model:
+    type: mlflow_model
+settings:
+  default_compute: azureml:cpu-cluster
+  continue_on_step_failure: false
+jobs:
+  prep:
+    type: command
+    component: azureml:churn-prep@latest
+    inputs:
+      raw_data: ${{parent.inputs.raw_data}}
+    outputs:
+      clean_data:
+  train:
+    type: command
+    component: azureml:churn-train@latest
+    inputs:
+      training_data: ${{parent.jobs.prep.outputs.clean_data}}
+      n_estimators: ${{parent.inputs.n_estimators}}
+    outputs:
+      model_output: ${{parent.outputs.trained_model}}
+  evaluate:
+    type: command
+    component: azureml:churn-evaluate@latest
+    inputs:
+      model: ${{parent.jobs.train.outputs.model_output}}
+      test_data: ${{parent.jobs.prep.outputs.clean_data}}
+```
+
+| Part | What it does |
+| --- | --- |
+| `inputs` / `outputs` | What enters and leaves the whole pipeline |
+| `settings` | Pipeline-wide choices, such as `default_compute` and `continue_on_step_failure` |
+| `jobs` | The steps, each running one component |
+| `${{parent.jobs.prep.outputs.clean_data}}` | Connects prep's output to train's input |
+
+The links between steps decide the order. `train` needs `prep`'s output, so it waits. `evaluate` needs `train`'s output, so it waits too.
+
+### Reuse and failure
+
+- **Step reuse.** If a step's component version, code and inputs match an earlier run, Azure Machine Learning reuses the old output. Change `n_estimators` and only `train` and `evaluate` run again. A step whose result isn't repeatable can turn reuse off.
+- **Failure.** If `train` fails, `evaluate` doesn't start. With `continue_on_step_failure: false`, the pipeline stops. If you set it to `true`, steps that don't depend on the failed step keep going.
+
+### Build it two ways
+
+You can write the YAML and submit it with the CLI, or define it in Python with the **SDK v2** (`@dsl.pipeline`) and submit it with `MLClient`. Both produce the same pipeline job. Teams often add a **schedule** or run the pipeline from **GitHub Actions** once it works, which later lessons cover.
+
+```bash
+az ml job create -f train-pipeline-churn.yml --name churn-pipeline-001
+az ml job create -f train-pipeline-churn.yml --name churn-pipeline-002 --set inputs.n_estimators=300
+```
+
+<TryIt labs="mlo-train-pipeline" text="Submit the churn pipeline, change one input and see which step is reused, then break the train step on purpose." />
+
+<Callout type="exam">
+"The prep step takes 40 minutes and its data hasn't changed" points to **step reuse**. "A reusable, versioned step shared between teams" points to a **component**. And remember the failure rule: with **continue_on_step_failure** off, a step that **depends** on a failed step doesn't run.
+</Callout>
+
+<DeepDive title="Pipelines and sweeps fit together">
+
+A pipeline step doesn't have to be a plain command. A step can be a sweep job, so the pipeline tunes hyperparameters between prep and evaluate. Another step can be an AutoML job. Because every step logs to MLflow, the pipeline's run shows the metrics from the steps that produce them.
+
+The trade-off is size. A pipeline with a dozen steps is harder to debug than three. Start small: prep, train, evaluate. Add steps when each one earns its place.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="The churn script cleaned data, trained and evaluated in one run. Every setting change repeated a 40 minute cleaning step, and two teams kept separate copies of the same cleaning code."
+  service="A pipeline job with three registered components: churn-prep, churn-train and churn-evaluate, running on cpu-cluster with step reuse on."
+  why="Unchanged steps are reused, and the components are versioned and shared, so there is one copy of the cleaning code."
+  outcome="Reruns after a setting change take minutes instead of an hour, and both teams use the same prep component."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'The work has distinct stages, such as prep, train and evaluate.',
+    'Some stages are slow and rarely change, so reuse pays off.',
+    'Several people or teams should share the same steps.',
+  ]}
+  avoid={[
+    'A single short script with no separate stages.',
+    'Steps that need hand-edited files between them.',
+    'A pipeline so large that nobody can follow it.',
+  ]}
+  alternatives={[
+    '<strong>A command job</strong> for one script.',
+    '<strong>A sweep job</strong> when only hyperparameters change.',
+    '<strong>A scheduled or GitHub Actions run</strong> of the pipeline once it is stable.',
+  ]}
+/>

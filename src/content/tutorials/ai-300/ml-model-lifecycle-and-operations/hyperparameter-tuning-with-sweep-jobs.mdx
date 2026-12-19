@@ -1,0 +1,216 @@
+---
+title: 'Hyperparameter Tuning with Sweep Jobs'
+seoTitle: 'Hyperparameter Tuning with Sweep Jobs | AI-300'
+description: 'Define a search space, pick grid, random or Bayesian sampling and set an objective and early termination in an Azure ML sweep job for AI-300.'
+answer: >-
+  A **sweep job** runs your training script many times over a **search space** of hyperparameters and keeps the best result. You choose a **sampling algorithm** (**grid**, **random** or **Bayesian**), an **objective** that names the **primary metric** to maximize or minimize, and limits on trials. An **early termination policy** (**Bandit**, **median stopping** or **truncation selection**) stops weak trials to save compute. Bayesian sampling can't be combined with early termination.
+updated: 2026-12-18
+readingMinutes: 12
+keyTerms:
+  - term: Hyperparameter
+    definition: >-
+      A setting you choose before training, such as learning rate or tree depth, as opposed to a value the model learns.
+  - term: Search space
+    definition: >-
+      The set of values each hyperparameter is allowed to take in a sweep.
+  - term: Sampling algorithm
+    definition: >-
+      The rule that picks which combination to try next: grid, random or Bayesian.
+  - term: Primary metric
+    definition: >-
+      The metric the trial logs and the objective optimizes, such as auc.
+  - term: Early termination policy
+    definition: >-
+      A rule that stops trials that are doing worse than the others: Bandit, median stopping or truncation selection.
+interview:
+  - level: beginner
+    q: 'What is a sweep job?'
+    a: >-
+      A job that runs the same training script many times with different hyperparameter values and picks the run with the best metric.
+    followUps: []
+  - level: intermediate
+    q: 'When would you choose Bayesian sampling over random?'
+    a: >-
+      When each trial is expensive and I have a small budget. Bayesian uses earlier results to pick the next trial. I can't use an early termination policy with it, so I accept that trade.
+    followUps: []
+  - level: experienced
+    q: 'How do you set up a Bandit policy?'
+    a: >-
+      I set a slack factor or slack amount, an evaluation interval and a delay before the first check. A trial is stopped when its metric falls outside the slack of the best trial so far.
+    followUps: []
+  - level: scenario
+    q: 'A sweep fails right after starting and says the primary metric was not found. What do you check?'
+    a: >-
+      That the script logs a metric with exactly the name in the objective, using mlflow.log_metric. A spelling difference such as AUC and auc is enough to fail it.
+    followUps: []
+revision:
+  keyPoints:
+    - 'A sweep job wraps a command (the trial) in a search space.'
+    - 'Grid takes discrete values, random takes ranges, Bayesian learns from earlier trials.'
+    - 'The objective names the primary metric and the goal, maximize or minimize.'
+    - 'Early termination policies: Bandit, median stopping, truncation selection.'
+    - 'Bayesian sampling does not support an early termination policy.'
+  mistakes:
+    - 'A metric name in the objective that the script never logs.'
+    - 'Grid sampling over a continuous range.'
+    - 'No limit on trials, so the sweep runs far longer than planned.'
+  examTips:
+    - '"Try every combination" points to **grid**; "continuous range" points to **random**.'
+    - '"Use earlier results to choose the next trial" points to **Bayesian**.'
+    - '"Stop poor trials early" points to **Bandit**, **median stopping** or **truncation selection**.'
+  quick:
+    - q: 'Which sampling is exhaustive?'
+      a: 'Grid.'
+    - q: 'Which sampling learns from earlier trials?'
+      a: 'Bayesian.'
+    - q: 'Which sampling cannot use early termination?'
+      a: 'Bayesian.'
+    - q: 'What must the primary metric match?'
+      a: 'A metric name the trial logs with MLflow.'
+    - q: 'Name one early termination policy.'
+      a: 'Bandit.'
+references:
+  - title: 'Hyperparameter tuning a model with Azure Machine Learning'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-tune-hyperparameters
+  - title: 'CLI (v2) sweep job YAML schema'
+    url: https://learn.microsoft.com/azure/machine-learning/reference-yaml-job-sweep
+  - title: 'Hyperparameter tuning (concept)'
+    url: https://learn.microsoft.com/azure/machine-learning/concept-sweep-in-azure-machine-learning
+related:
+  - notebooks-and-training-script-jobs
+  - automated-ml-in-azure-ml
+  - mlflow-experiment-tracking-and-job-comparison
+---
+
+## Start with a question
+
+<Story question="Which learning rate is best for the churn model, and how would you find out without a month of guessing?">
+
+You could try 0.1, look at the score, try 0.05, look again. That's a manual search, and it eats your afternoon.
+
+A **sweep job** does the searching for you. You say which values are allowed, how to pick the next one, which score matters and when to give up on a bad trial. Then it runs the trials on your cluster and tells you the winner.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine finding the perfect temperature for baking cookies. You can't just guess once.
+
+**Grid** means you bake a batch at every temperature on your list. It's thorough, but it takes forever. **Random** means you pick a few temperatures out of a hat. **Bayesian** means you look at how the last batches turned out and pick the next temperature close to the best one.
+
+A **Bandit** rule is a friend who peeks in the oven and says, "this batch is already burnt, stop wasting the oven."
+
+</Eli10>
+
+## The technical explanation
+
+### The parts of a sweep job
+
+A sweep job wraps a normal command, the **trial**, in a search:
+
+```yaml
+type: sweep
+trial:
+  code: ./src
+  command: >-
+    python train-churn.py
+    --learning-rate ${{search_space.learning_rate}}
+    --max-depth ${{search_space.max_depth}}
+  environment: azureml:churn-sklearn-env@latest
+compute: azureml:cpu-cluster
+sampling_algorithm: random
+search_space:
+  learning_rate:
+    type: choice
+    values: [0.3, 0.1, 0.05, 0.01]
+  max_depth:
+    type: choice
+    values: [3, 5, 7]
+objective:
+  goal: maximize
+  primary_metric: auc
+limits:
+  max_total_trials: 8
+  max_concurrent_trials: 2
+  timeout: 7200
+early_termination:
+  type: bandit
+  slack_factor: 0.05
+  evaluation_interval: 1
+  delay_evaluation: 2
+```
+
+The trial script must **log the primary metric** with `mlflow.log_metric("auc", value)`. The sweep reads that value from each trial.
+
+### Choose a sampling algorithm
+
+| Sampling | How it picks trials | Hyperparameter types | Early termination |
+| --- | --- | --- | --- |
+| **Grid** | Every combination | Discrete values only (`choice`) | Supported |
+| **Random** | Random combinations, up to the trial limit | Discrete and continuous (`uniform`, `loguniform`, `normal` and others) | Supported |
+| **Bayesian** | Uses earlier results to choose the next trial | `choice`, `uniform`, `quniform` | **Not supported** |
+
+Grid grows quickly. Four learning rates and three depths make 12 trials. Add a third setting with five values and you're at 60. Random sampling with a trial limit is a common first pass, and then you narrow the ranges around what worked.
+
+### Stop weak trials early
+
+An **early termination policy** compares each running trial with the others and ends the ones that lag behind:
+
+| Policy | It stops a trial when… |
+| --- | --- |
+| **Bandit** | its metric is outside a slack factor (or slack amount) of the best trial so far |
+| **Median stopping** | its metric is worse than the median of all trials |
+| **Truncation selection** | it falls in the lowest percentage of trials |
+
+Use `evaluation_interval` to say how often to check and `delay_evaluation` to let the first intervals pass before judging.
+
+### Read the result
+
+The sweep is one **parent job** with a **child run per trial**. Open it in the studio to see a chart of the metric per trial and the best trial's settings. Canceled trials are the ones the policy stopped.
+
+<TryIt labs="mlo-train-sweep" text="Run a random sweep with a Bandit policy, find out why Bayesian is refused with it, and see what a wrong metric name does." />
+
+<Callout type="exam">
+Two traps. **"Bayesian sampling with an early termination policy"** isn't allowed. **"Grid sampling over a continuous range"** doesn't fit, because grid takes discrete values. And if the **primary metric** in the objective doesn't match a name the script logs, the sweep has nothing to optimize.
+</Callout>
+
+<DeepDive title="Why early termination can save so much">
+
+Imagine eight trials that each take 30 minutes. If the first three checks show that a trial is clearly behind, you can end it after ten minutes. Over a whole sweep, a Bandit policy can cut the compute noticeably without changing the best result, because the trials it kills were never going to win.
+
+The cost of the idea is that a trial that starts slowly and finishes strongly may be stopped too soon. That's why `delay_evaluation` exists: let each trial warm up before you judge it. Bayesian sampling takes the opposite approach. It uses the finished trials to choose better ones, so it can't also cut trials short.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="The churn model's learning rate and tree depth were guessed once. A full grid of every setting would have cost far more compute than the team had budgeted."
+  service="A sweep job with random sampling, 8 trials, a maximize auc objective and a Bandit early termination policy, running two trials at a time on cpu-cluster."
+  why="Random sampling covers the space cheaply, and the Bandit policy ends trials that fall behind, so the budget goes to the settings that look promising."
+  outcome="The sweep found a better learning rate and depth than the original guess, and used well under the compute of a full grid."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'A script has settings that clearly change the score.',
+    'You want a repeatable, logged search instead of manual tries.',
+    'You can set a trial budget and a primary metric.',
+  ]}
+  avoid={[
+    'A setting has one sensible value and nothing to tune.',
+    'The script doesn\'t log the metric the objective needs.',
+    'You expect a sweep to fix poor data or a poor feature set.',
+  ]}
+  alternatives={[
+    '<strong>Automated ML</strong> when you want Azure to choose the algorithm as well.',
+    '<strong>A command job</strong> for a single run with settings you already trust.',
+    '<strong>A pipeline job</strong> that includes a sweep as one step.',
+  ]}
+/>

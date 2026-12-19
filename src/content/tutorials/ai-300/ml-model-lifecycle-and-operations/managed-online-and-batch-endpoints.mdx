@@ -1,0 +1,232 @@
+---
+title: 'Managed Online Endpoints and Batch Endpoints'
+seoTitle: 'Managed Online and Batch Endpoints in Azure ML | AI-300'
+description: 'Deploy a model to a managed online endpoint for real-time answers or a batch endpoint for bulk scoring, and choose the instance, scaling and output settings.'
+answer: >-
+  A **managed online endpoint** answers each request in real time: the **endpoint** is the stable URL and authentication, and one or more **deployments** hold the model, environment and compute. A **batch endpoint** takes a folder or data asset, runs a job on a **compute cluster** and writes predictions to storage. Use online for low latency and batch for large, scheduled scoring. An MLflow model can be deployed to either without a scoring script.
+updated: 2026-12-18
+readingMinutes: 12
+keyTerms:
+  - term: Endpoint
+    definition: >-
+      The stable URL and authentication in front of one or more deployments. It does no scoring itself.
+  - term: Deployment
+    definition: >-
+      The model, environment, scoring code and compute that sit behind an endpoint and do the scoring.
+  - term: Managed online endpoint
+    definition: >-
+      A real-time endpoint where Azure manages the compute, scaling and monitoring integration.
+  - term: Batch endpoint
+    definition: >-
+      An endpoint that starts a job to score a folder or data asset on a compute cluster and write predictions to storage.
+  - term: Mini-batch
+    definition: >-
+      A group of input files or rows that a batch deployment scores in one call to the scoring logic.
+interview:
+  - level: beginner
+    q: 'What is the difference between an endpoint and a deployment?'
+    a: >-
+      The endpoint is the front door: a URL and authentication that don't change. The deployment is what's behind it: a model, its environment and the machines. You can put several deployments behind one endpoint and split traffic between them.
+    followUps: []
+  - level: intermediate
+    q: 'When would you pick a batch endpoint over an online endpoint?'
+    a: >-
+      When nobody is waiting for a single answer and the volume is large, like scoring every customer overnight. A batch endpoint starts a job on a cluster, writes a predictions file and then the compute scales back down, so I don't pay for idle instances.
+    followUps: []
+  - level: experienced
+    q: 'What goes in a batch deployment definition?'
+    a: >-
+      The model, the compute cluster, the instance count, and settings such as the mini-batch size, maximum concurrency per instance, output action and retry settings. For a non-MLflow model I also supply a scoring script with init and run functions.
+    followUps: []
+  - level: scenario
+    q: 'The call-centre app needs answers in under 200 ms, and analytics wants a score for all customers each night. What do you build?'
+    a: >-
+      One registered model, two endpoints. A managed online endpoint with a blue deployment for the app, and a batch endpoint with a deployment for the nightly job. The model is the same, the access pattern is different.
+    followUps: []
+revision:
+  keyPoints:
+    - 'The endpoint is the URL and authentication; the deployment is the model and compute.'
+    - 'Managed online endpoints use key, aml_token or Microsoft Entra token authentication.'
+    - 'The first online deployment needs traffic routed to it (for example --all-traffic).'
+    - 'Batch endpoints run a job on a cluster and write predictions to storage.'
+    - 'An MLflow model deploys to both without a scoring script.'
+  mistakes:
+    - 'Expecting the endpoint to answer before any deployment has traffic.'
+    - 'Using an online endpoint for a nightly million-row job.'
+    - 'Forgetting a default deployment on a batch endpoint.'
+  examTips:
+    - '"Low latency per request" points to an **online endpoint**.'
+    - '"Large volume, scheduled, results in storage" points to a **batch endpoint**.'
+    - '"Scale with CPU utilization" on an online deployment points to **Azure Monitor autoscale**.'
+  quick:
+    - q: 'What does an endpoint hold?'
+      a: 'The stable URL and authentication.'
+    - q: 'What does --all-traffic do?'
+      a: 'Sends 100 percent of endpoint traffic to the new deployment.'
+    - q: 'What starts when you invoke a batch endpoint?'
+      a: 'A job on a compute cluster.'
+    - q: 'Which output action appends all results to one file?'
+      a: 'append_row.'
+    - q: 'What scales online deployments automatically?'
+      a: 'Azure Monitor autoscale.'
+references:
+  - title: 'Online endpoints for real-time inference'
+    url: https://learn.microsoft.com/azure/machine-learning/concept-endpoints-online
+  - title: 'Deploy a machine learning model by using an online endpoint'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-deploy-online-endpoints
+  - title: 'Deploy models for scoring in batch endpoints'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-use-batch-model-deployments
+related:
+  - register-mlflow-models-with-feature-specs
+  - test-and-troubleshoot-ml-endpoints
+  - safe-rollout-and-rollback-for-ml-endpoints
+---
+
+## Start with a question
+
+<Story question="A pizza shop takes phone orders all evening, and also sends 5,000 flyers every Sunday night. Would you use the same process for both?">
+
+No. The phone orders need one quick answer each: "Your pizza will be ready in 20 minutes." You keep someone by the phone all the time. The flyers are one big job: print the whole pile on Sunday, then switch the printer off.
+
+A trained model has the same two needs. **Online endpoints** are the person by the phone. **Batch endpoints** are the Sunday print run.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+An endpoint is a door with your school's address on it. It never moves, so friends always know where to knock.
+
+Behind the door there's a room with a helper (the **deployment**). The helper has the robot brain and a desk. You can swap the helper any time without changing the door.
+
+Some friends knock and want an answer straight away. Others drop a whole box of homework at the door and come back tomorrow for the marked pile. That's the **batch** way.
+
+</Eli10>
+
+## The technical explanation
+
+### One model, two ways to serve it
+
+| | Managed online endpoint | Batch endpoint |
+| --- | --- | --- |
+| Caller | An app, one request at a time | A schedule, a pipeline or a person starting a job |
+| Latency | Milliseconds to seconds | Minutes to hours |
+| Input | A JSON request body | A folder, file or data asset |
+| Output | The response | Files in storage, such as `predictions.csv` |
+| Compute | Managed instances that stay running | A compute cluster used only during the job |
+| Authentication | Key, `aml_token` or Microsoft Entra token | Microsoft Entra token |
+| Rollout | Several deployments with a traffic split | One default deployment you can switch |
+
+**Managed** means Azure provisions and patches the compute, handles the host OS and integrates with Azure Monitor. The other online option is a **Kubernetes online endpoint** on an attached AKS or Azure Arc cluster, for teams that run Kubernetes themselves. Managed is the default answer unless the question says otherwise.
+
+### Building an online endpoint
+
+Two steps, because the endpoint and the deployment are separate:
+
+```yaml
+# deploy-endpoint.yml
+$schema: https://azuremlschemas.azureedge.net/latest/managedOnlineEndpoint.schema.json
+name: churn-ep
+auth_mode: key
+```
+
+```yaml
+# deploy-blue.yml
+name: blue
+endpoint_name: churn-ep
+model: azureml:churn-model:1
+environment: azureml:churn-env:2
+code_configuration: { code: ./src, scoring_script: score.py }
+instance_type: Standard_DS3_v2
+instance_count: 1
+data_collector:
+  collections:
+    model_inputs: { enabled: 'True' }
+    model_outputs: { enabled: 'True' }
+```
+
+```bash
+az ml online-endpoint create -f deploy-endpoint.yml
+az ml online-deployment create -f deploy-blue.yml --all-traffic
+az ml online-endpoint invoke --name churn-ep --request-file deploy-sample.json
+```
+
+What each setting means:
+
+- **Model, environment and scoring script.** An MLflow model needs none of the last two (no-code deployment). Otherwise your `score.py` has an `init()` that loads the model once and a `run()` that handles each request. A custom container is the third option.
+- **`instance_type` and `instance_count`.** The VM size and how many replicas. You need enough VM **quota** in the region.
+- **`--all-traffic`.** A new deployment gets **0%** of traffic unless you route it. The flag sends 100% to it. For production you usually route with an explicit `--traffic "blue=100"`.
+- **`data_collector`.** Saves model inputs and outputs, which monitoring needs later.
+- **Autoscale.** Managed endpoints scale through **Azure Monitor autoscale**, by a metric such as CPU above 70% or by a schedule such as business hours.
+
+### Building a batch endpoint
+
+```yaml
+# deploy-batch-deployment.yml
+name: churn-batch-v1
+endpoint_name: churn-batch
+model: azureml:churn-model:1
+compute: azureml:cpu-cluster
+resources: { instance_count: 2 }
+settings:
+  max_concurrency_per_instance: 2
+  mini_batch_size: 10
+  output_action: append_row
+  output_file_name: predictions.csv
+  retry_settings: { max_retries: 3, timeout: 300 }
+```
+
+```bash
+az ml batch-endpoint create -f deploy-batch-endpoint.yml
+az ml batch-deployment create -f deploy-batch-deployment.yml --endpoint-name churn-batch --set-default
+az ml batch-endpoint invoke --name churn-batch --input azureml://datastores/workspaceblobstore/paths/customers/ --input-type uri_folder
+```
+
+- **`mini_batch_size`** is how many files (or rows, for tabular input) one call to the scoring logic gets. **`max_concurrency_per_instance`** is how many of those run in parallel on each node.
+- **`output_action: append_row`** writes all results to one file. The other option, `summary_only`, leaves writing to your own scoring code.
+- **`--set-default`** makes this deployment the one that runs when callers don't name one. Switching the default is how you release a new batch model.
+- **Invoking** starts a **job**. The cluster scales up, scores, writes the output and scales back down. You can override settings per call, such as `--mini-batch-size` and `--instance-count`.
+
+<TryIt labs="mlo-deploy-endpoints" text="Create churn-ep with a blue deployment, send a request, then create the batch endpoint and start a job." />
+
+<Callout type="exam">
+Read for the waiting person. "A web app needs a prediction for each click" is **online**. "Score two million records every night and store the results" is **batch**. "No scoring script, model saved with MLflow" is a **no-code deployment**. "Scale out when CPU passes 70%" is **autoscale**, and "the endpoint exists but returns nothing" means **no deployment has traffic**.
+</Callout>
+
+<DeepDive title="Why the first deployment gets no traffic by default">
+
+An endpoint can hold several deployments, and the traffic dictionary says what share each one gets. If a new deployment took traffic the moment it was created, you couldn't test it first. So a deployment starts at 0%, and you decide when to route. `--all-traffic` is a shortcut for development. In production you create the deployment, test it by name, then change the traffic as a separate, reviewable step. That habit is what the safe rollout lesson builds on.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Telecom (fictional)"
+  industry="Telecommunications"
+  problem="The call-centre app needed a churn score while an agent was on the phone, and marketing wanted every customer scored each night. A single always-on service was too slow for the first and wasteful for the second."
+  service="One registered churn-model, a managed online endpoint (churn-ep, blue deployment) for the app, and a batch endpoint (churn-batch) running on a cluster that scales to zero."
+  why="Each endpoint matches how its callers use the answer, and the batch cluster only costs money while the job runs."
+  outcome="Agents saw a score in about 40 ms, the nightly file was ready before 6 a.m., and idle compute dropped."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'A person or app needs a prediction in real time: use an online endpoint.',
+    'You score large datasets on a schedule: use a batch endpoint.',
+    'You want Azure to handle the compute, patching and scaling: use managed endpoints.',
+  ]}
+  avoid={[
+    'A nightly job on an always-on online endpoint. You pay for idle instances.',
+    'A batch endpoint for anything that must answer in a second.',
+    'A production endpoint for a one-off analysis nobody will repeat.',
+  ]}
+  alternatives={[
+    '<strong>Kubernetes online endpoints</strong> if you already run AKS or Azure Arc and want that control.',
+    '<strong>A custom container</strong> when the model needs its own serving stack.',
+    '<strong>Scoring in a pipeline</strong> when the prediction is just one step of a larger job.',
+  ]}
+/>

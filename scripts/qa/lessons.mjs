@@ -1,7 +1,7 @@
 /**
  * Lesson-flow audit (every lesson, every exam):
  *   30-second answer → Simulations (3D | Azure Portal | Practice Lab tabs) → explanation → exam tip → quiz → prev/next
- * Fails on: wrong order, a missing simulation tab, or a link that takes the learner away mid-lesson (same tab).
+ * Fails on: wrong order, a missing simulation tab, a portal tour step whose click target isn't on the screen, or a link that takes the learner away mid-lesson (same tab).
  */
 import { launch, BASE, lessonUrls, watch, finish } from './lib.mjs';
 
@@ -27,12 +27,22 @@ for (const url of urls) {
       const h = a.getAttribute('href');
       if (inside && !h.startsWith('#') && a.target !== '_blank' && !a.closest('#references')) away.push(h);
     }
-    return { order, d3: !!sim?.querySelector('figure.d3'), portal: !!sim?.querySelector('figure.pt-root'), lab: !!sim?.querySelector('.lsims-frame'), away, updated: !!document.querySelector('.lesson-updated time') };
+    const dead = [];
+    const pt = sim?.querySelector('figure.pt-root');
+    if (pt) {
+      const steps = JSON.parse(pt.dataset.tour);
+      steps.forEach((st, i) => {
+        if (i) pt.querySelector('.pt-next').click();
+        if (st.t && !pt.querySelector('.pt-hl')) dead.push(`step ${i + 1} (${st.t})`);
+      });
+    }
+    return { dead, order, d3: !!sim?.querySelector('figure.d3'), portal: !!sim?.querySelector('figure.pt-root'), lab: !!sim?.querySelector('.lsims-frame'), away, updated: !!document.querySelector('.lesson-updated time') };
   });
   const found = r.order.filter((x) => x >= 0);
   if (r.order.slice(0, 4).some((x) => x < 0) || found.join() !== [...found].sort((a, b) => a - b).join()) fail.push(`${url} lesson flow out of order ${JSON.stringify(r.order)}`);
   if (!r.d3) fail.push(`${url} has no 3D View`);
   if (!r.portal) fail.push(`${url} has no Azure Portal tour`);
+  if (r.dead.length) fail.push(`${url} portal tour has nothing to click at ${r.dead.join(', ')}`);
   if (!r.lab) fail.push(`${url} has no Practice Lab`);
   if (!r.updated) fail.push(`${url} has no visible updated date`);
   if (r.away.length) fail.push(`${url} sends the learner away mid-lesson → ${[...new Set(r.away)].join(', ')}`);

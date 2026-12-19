@@ -1,0 +1,188 @@
+---
+title: 'Track and Cut Token Consumption and Cost'
+seoTitle: 'Token Consumption and Cost Tracking | AI-300'
+description: 'Track token use and cost for a generative AI app: prompt and completion tokens, usage by team, trimming, output caps, caching and budgets.'
+answer: >-
+  Generative AI cost follows **tokens**: **prompt tokens** you send and **completion tokens** the model writes, usually at a higher price. **Measure** them per call, **tag** usage by team or app so someone owns the number, then cut waste: **trim the prompt** (retrieve a few passages, not whole documents), **cap max tokens**, **cache** repeated prefixes and use a **smaller model** for easy steps. Set a **Cost Management budget** with alerts on actual and forecasted spend, and re-run your evaluation after each change.
+updated: 2026-12-18
+readingMinutes: 10
+keyTerms:
+  - term: Prompt tokens
+    definition: >-
+      The tokens you send to the model: system prompt, history, retrieved context and the user question.
+  - term: Completion tokens
+    definition: >-
+      The tokens the model generates in its reply. They are often priced higher than prompt tokens.
+  - term: Max tokens
+    definition: >-
+      A limit on how many tokens the model may generate in one reply.
+  - term: Prompt caching
+    definition: >-
+      Reusing the processed beginning of a prompt when many requests share it, which can lower cost and latency for repeated input.
+  - term: Budget
+    definition: >-
+      A Cost Management setting that alerts people when actual or forecasted spend crosses a threshold. It doesn't stop spending by itself.
+interview:
+  - level: beginner
+    q: 'What are tokens, and why do they matter for cost?'
+    a: >-
+      Tokens are small pieces of text the model reads and writes. You're billed for the tokens you send and the tokens it generates, so longer prompts and longer answers cost more.
+    followUps: []
+  - level: intermediate
+    q: 'Your bill doubled. How do you find out why?'
+    a: >-
+      I look at token metrics per deployment and per team, then at the average prompt and completion size per call. Usually one app started pasting more context, or a loop is calling the model too often.
+    followUps: []
+  - level: experienced
+    q: 'How do you cut cost without hurting quality?'
+    a: >-
+      I change one thing at a time, such as fewer retrieved passages, a lower output cap or a smaller model for easy steps, and I run the evaluation set after each change. A saving that drops groundedness isn't a saving.
+    followUps: []
+  - level: scenario
+    q: 'A team keeps overspending near the end of each month. What do you set up?'
+    a: >-
+      A tagged budget per team in Cost Management, with an alert on forecasted cost at 100% and on actual cost at 80%, sent to the team's action group, so they hear in week three, not at invoice time.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Cost follows prompt tokens plus completion tokens, often at different prices.'
+    - 'Tag or label usage by team so spend has an owner.'
+    - 'Trim prompts, cap max tokens, cache repeated prefixes and use smaller models for simple steps.'
+    - 'A budget alerts on actual and forecasted cost but does not stop spending.'
+    - 'Re-run evaluation after each optimisation.'
+  mistakes:
+    - 'Pasting whole documents into every prompt.'
+    - 'Cutting max tokens so low that answers are truncated.'
+    - 'Assuming a budget will shut a deployment off.'
+  examTips:
+    - '"Large document included in every call" points to **retrieving fewer passages**.'
+    - '"Which team uses the most" points to **tags or a header** for attribution.'
+    - '"Warn before the limit is reached" points to a **budget with a forecast alert**.'
+  quick:
+    - q: 'What two kinds of tokens drive cost?'
+      a: 'Prompt tokens and completion tokens.'
+    - q: 'What limits the length of a reply?'
+      a: 'The max tokens setting.'
+    - q: 'How can usage be split by owner?'
+      a: 'Tag or label calls by team, for example with a gateway header.'
+    - q: 'Does a Cost Management budget stop spending?'
+      a: 'No. It sends alerts.'
+    - q: 'What should you do after trimming a prompt?'
+      a: 'Run the evaluation again to check quality.'
+references:
+  - title: 'Monitor Azure OpenAI in Foundry Models'
+    url: https://learn.microsoft.com/azure/ai-foundry/openai/how-to/monitor-openai
+  - title: 'Plan to manage costs for Foundry'
+    url: https://learn.microsoft.com/azure/ai-foundry/how-to/costs-plan-manage
+  - title: 'Tutorial: Create and manage Azure budgets'
+    url: https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets
+related:
+  - genai-continuous-monitoring-and-performance
+  - genai-logging-tracing-and-debugging
+  - genai-test-datasets-and-quality-metrics
+---
+
+## Start with a question
+
+<Story question="Why did the phone bill double when you only made the same calls?">
+
+Because the calls got longer. You paid by the minute, and a few long chats ate most of it. The fix wasn't to stop calling. It was to know which calls were long, who made them and whether they needed to be.
+
+AI apps bill by the **token**, a small piece of text. Every request pays for what you send in and what comes back. If each request carries a whole policy document, you pay for that document thousands of times a day.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine a taxi that charges for every word you say to the driver, and for every word the driver says back.
+
+If you read the whole map aloud on every trip, you pay a lot. If you just say "Station, please", you pay little. And if the driver likes talking, you can ask for short answers.
+
+Tokens are the words. Trimming your prompt is saying less. Capping the answer is asking for short replies.
+
+</Eli10>
+
+## The technical explanation
+
+### Where cost comes from
+
+For a model deployment billed per token (a **standard** deployment), spend is roughly:
+
+`prompt tokens × input price + completion tokens × output price`
+
+Output tokens commonly cost more per token than input tokens, but prompts are usually much **longer**, so they often dominate the volume. A typical chat call carries a system prompt, the conversation history, retrieved passages and the question. With **provisioned throughput** you pay for reserved capacity instead, so the lever becomes utilisation: how much of what you reserved you actually use. Prices change, so use the pricing page and the Azure pricing calculator, which show amounts in your currency.
+
+### Measure first
+
+Every response includes a **usage** block with prompt and completion token counts. Platform metrics on the Foundry resource, such as processed prompt tokens, generated completion tokens and requests, give the totals over time, and traces carry per-request counts as attributes. Then answer three questions:
+
+1. **Who?** Which team or app uses the tokens? Add a **tag or header** (for example `x-team`) at your gateway, and an Azure API Management policy can emit token metrics with that dimension.
+2. **What?** Which deployment and model, and how big are the average prompt and completion?
+3. **Why?** Is it more calls, or bigger calls?
+
+```text
+prompt tokens per call:      5,800     (the whole returns policy, pasted in)
+completion tokens per call:    640
+```
+
+### The levers
+
+| Lever | What changes | Watch out for |
+| --- | --- | --- |
+| **Trim the prompt** | Retrieve three relevant passages, not the whole document; shorten the system prompt; summarise old history | Dropping the passage the answer needed |
+| **Cap max tokens** | Limits the length of each reply | Truncated answers if the cap is too low |
+| **Cache repeated prefixes** | Put the stable part (system prompt, tool list) first so it can be reused | The prefix must be identical and long enough to qualify |
+| **Match the model to the task** | A small model for routing or classification | Confirm quality with an evaluation |
+| **Batch non-urgent work** | A batch deployment type can cost less for offline jobs | Results arrive later |
+| **Stop wasted calls** | Cap loop rounds, cache answers to repeated questions | Stale cached answers |
+
+Change **one** thing at a time and run your test dataset after each change. A saving that lowers groundedness is a cost shifted onto your customers.
+
+### Budgets and alerts
+
+In **Microsoft Cost Management**, a **budget** has a scope (a subscription, resource group or filter such as the team tag), a monthly amount and alert conditions. Alert on **actual** cost, for example at 80%, and on **forecasted** cost at 100%, so you hear in week three. Send alerts to an **action group**. A budget notifies. It doesn't switch anything off, so combine it with quota limits on each team's deployment, or a token limit at the gateway, when you need a hard cap.
+
+<TryIt labs="mlo-quality-token-cost" text="Read a token report by team and deployment, apply trim, cap and cache to one call, then set a budget with an alert." />
+
+<Callout type="exam">
+Pick the lever that matches the cause. "A big document is in every call" means **retrieve fewer passages**. "Replies are very long" means **cap max tokens**. "Repeated identical prefix" means **caching**. "Which team spends the most" needs **tags**. "Warn before the month ends" means a **budget with a forecast alert**, and remember it doesn't stop spending.
+</Callout>
+
+<DeepDive title="Cost, quality and latency pull against each other">
+
+A shorter prompt is cheaper and faster, but it may leave out the fact the answer needed. A smaller model is cheaper, but it may reason less well. A low output cap saves money, but it may cut a useful answer short. That's why optimisation is a loop: change one thing, run the evaluation set, compare quality, latency and cost together, and keep the change only if all three are acceptable.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Online retail"
+  problem="The support assistant's monthly bill doubled. Nobody knew which team caused it, and each call carried the whole returns policy. Finance learned about the overspend from the invoice."
+  service="Token metrics split by a team header at an API Management gateway, retrieval of three passages instead of the full policy, a max tokens cap, prompt caching for the stable system prompt, and a tagged Cost Management budget with actual and forecast alerts."
+  why="The report showed one team and one oversized prompt, so the team fixed the largest cause first and checked groundedness after each change."
+  outcome="Tokens per call fell by more than half, groundedness held within its threshold, and the owning team now hears about spend in week three."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Usage is growing and nobody owns the bill.',
+    'Prompts carry large documents or long histories.',
+    'Several teams share one Foundry resource or deployment.',
+  ]}
+  avoid={[
+    'You cut tokens without re-running the evaluation.',
+    'You rely on a budget as a hard stop.',
+    'You optimise a call that is only a small share of spend.',
+  ]}
+  alternatives={[
+    '<strong>Provisioned throughput</strong> for steady high-volume load with predictable cost.',
+    '<strong>Batch deployments</strong> for offline jobs that can wait.',
+    '<strong>Gateway token limits</strong> for a hard cap per team.',
+  ]}
+/>

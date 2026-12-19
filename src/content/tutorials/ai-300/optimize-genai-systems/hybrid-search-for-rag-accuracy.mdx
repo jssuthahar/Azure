@@ -1,0 +1,194 @@
+---
+title: 'Hybrid Search: Combine Keyword and Semantic Retrieval'
+seoTitle: 'Hybrid Search for RAG Accuracy | AI-300'
+description: 'Combine keyword and vector search in one Azure AI Search request, merge with Reciprocal Rank Fusion and re-rank with the semantic ranker to lift RAG accuracy.'
+answer: >-
+  **Hybrid search** runs a **keyword (BM25)** query and a **vector** query in the same request and merges the two ranked lists with **Reciprocal Rank Fusion (RRF)**. Keyword search wins on exact ids and terms, vector search wins on meaning, and together they cover both. Add the **semantic ranker** to re-order the top results by meaning. It improves the order of what was found, but it can't add documents the first stage missed.
+updated: 2026-12-18
+readingMinutes: 10
+keyTerms:
+  - term: Keyword search (BM25)
+    definition: >-
+      Full-text search that scores documents by how often and how rarely the query terms appear.
+  - term: Vector search
+    definition: >-
+      Search that compares the embedding of the query with the embeddings of the chunks to find the closest meaning.
+  - term: Hybrid search
+    definition: >-
+      A single request that runs keyword and vector queries together and merges the results into one ranked list.
+  - term: Reciprocal Rank Fusion (RRF)
+    definition: >-
+      A way to merge ranked lists that scores each document by its rank position in each list, not by raw scores.
+  - term: Semantic ranker
+    definition: >-
+      A second-stage model in Azure AI Search that re-ranks the top results by meaning and returns a reranker score.
+interview:
+  - level: beginner
+    q: 'Why not use only vector search?'
+    a: >-
+      Vector search can bury exact identifiers such as a policy id or an error code, because the vector describes meaning rather than letters. Keyword search finds those instantly, so you want both.
+    followUps: []
+  - level: intermediate
+    q: 'How does RRF combine two lists whose scores are on different scales?'
+    a: >-
+      It ignores the raw scores and uses only rank positions. A document ranked high in either list gets a high fused score, so you don't have to normalise BM25 and cosine scores.
+    followUps: []
+  - level: experienced
+    q: 'Where does the semantic ranker fit, and what are its limits?'
+    a: >-
+      It runs after retrieval and re-orders a limited set of top results, so it improves precision at the top. It can't find a document the first stage didn't return, so recall still depends on keyword, vector and hybrid coverage.
+    followUps: []
+  - level: scenario
+    q: 'Users search "P-4471 excess" and get the wrong policy first. What do you add?'
+    a: >-
+      A keyword query beside the vector query, so the exact id counts. That means hybrid search. If the right document is in the list but not first, I'd then add the semantic ranker.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Hybrid = keyword + vector in one request, merged with RRF.'
+    - 'RRF uses rank positions, not raw scores.'
+    - 'The semantic ranker re-orders results and adds no new documents.'
+    - 'Keyword helps with ids and rare terms, vector with paraphrases.'
+    - 'Weights and filters can be applied to tune the mix.'
+  mistakes:
+    - 'Expecting the semantic ranker to fix a recall problem.'
+    - 'Running keyword and vector as two separate calls and merging by hand.'
+    - 'Skipping measurement because hybrid is "usually better".'
+  examTips:
+    - '"Exact codes and natural-language questions" points to **hybrid search**.'
+    - '"Merge ranked lists from different scoring methods" points to **RRF**.'
+    - '"Re-order the top results by meaning" points to the **semantic ranker**.'
+  quick:
+    - q: 'What does hybrid search combine?'
+      a: 'Keyword and vector queries.'
+    - q: 'How does RRF score a document?'
+      a: 'From its rank in each list.'
+    - q: 'What can the semantic ranker not do?'
+      a: 'Add documents the first stage skipped.'
+    - q: 'Which approach is best for exact ids?'
+      a: 'Keyword search.'
+    - q: 'Which approach is best for paraphrases?'
+      a: 'Vector search.'
+references:
+  - title: 'Hybrid search using vectors and full text in Azure AI Search'
+    url: https://learn.microsoft.com/azure/search/hybrid-search-overview
+  - title: 'Relevance scoring in hybrid search using Reciprocal Rank Fusion (RRF)'
+    url: https://learn.microsoft.com/azure/search/hybrid-search-ranking
+  - title: 'Semantic ranking in Azure AI Search'
+    url: https://learn.microsoft.com/azure/search/semantic-search-overview
+related:
+  - rag-chunking-thresholds-and-retrieval-tuning
+  - embedding-model-selection-and-tuning
+  - rag-relevance-metrics-and-ab-testing
+---
+
+## Start with a question
+
+<Story question="Why does one search box find 'P-4471' perfectly and then fail on 'can a stand-in doctor be covered?'">
+
+Picture two helpers at the Contoso help desk. The first, **Kiran**, is great with exact words: give him a policy number and he finds it instantly, but he can't guess what you mean if you use other words. The second, **Meera**, understands meaning: ask in your own words and she finds the right page, but she mixes up policy numbers that look alike.
+
+Ask both at once and take the best of each list. That's **hybrid search**.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Two kids race to find the right page in a big book.
+
+One kid looks for the **exact words** you said. The other kid thinks about what you **mean**. Each hands you a list. If a page is near the top of either list, it's probably a good one, so you put the pages that both kids liked first.
+
+A third kid, the **referee**, reads the top few pages again and puts the very best one on top.
+
+</Eli10>
+
+## The technical explanation
+
+### Three ways to search
+
+| Method | How it matches | Strong at | Weak at |
+| --- | --- | --- | --- |
+| **Keyword (BM25)** | Words in the text | Ids, codes, rare terms, names | Paraphrases, synonyms |
+| **Vector** | Closeness of embeddings | Meaning, different wording, other languages | Exact ids, rare strings |
+| **Hybrid** | Both, merged | Most real questions | Needs an index with both text and vector fields |
+
+In **Azure AI Search**, a hybrid query is one request that contains the search text and one or more vector queries. The service runs them in parallel and merges the lists.
+
+```json
+{
+  "search": "policy P-4471 excess for contractor damage",
+  "vectorQueries": [
+    { "kind": "text", "text": "policy P-4471 excess for contractor damage", "fields": "contentVector", "k": 50 }
+  ],
+  "queryType": "semantic",
+  "semanticConfiguration": "policy-semantic",
+  "top": 5
+}
+```
+
+### Reciprocal Rank Fusion
+
+BM25 scores and vector similarity scores live on different scales, so adding them would be meaningless. **RRF** ignores the raw scores. A document's fused score adds up `1 / (rank + constant)` for each list it appears in. A page ranked 1st by keyword and 6th by vector still scores well, and a page near the top of both scores best.
+
+### The semantic ranker
+
+After retrieval, the **semantic ranker** takes the top results and re-ranks them with a language model that reads the query and each passage. It returns a **reranker score** (0 to 4) separate from the RRF score. It needs a **semantic configuration** that says which fields hold the title and content, and it must be enabled on the search service.
+
+Two limits matter for the exam:
+
+- It re-orders a limited set of top results. It **does not add** documents the first stage missed.
+- It costs extra per query, so measure whether the gain is worth it.
+
+### Tuning the mix
+
+- **Weights**: a vector query can carry a weight so it counts more or less than the text query.
+- **Filters**: apply OData filters (tenant, year, product line) before scoring.
+- **k**: the number of nearest neighbours the vector query returns before merging. Use a larger k than your final `top`.
+- **Profiles**: scoring profiles can boost recent or tagged documents.
+
+Always confirm with metrics. Hybrid usually beats either method alone, but your data decides.
+
+<TryIt labs="mlo-optimize-hybrid-metrics" text="Run keyword, vector, hybrid and semantic searches and see which questions each one fails." />
+
+<Callout type="exam">
+"Users search by product code **and** by describing a problem" is **hybrid search**. "Combine ranked lists without normalising scores" is **RRF**. "Improve the order of the top results" is the **semantic ranker**. "Recall is low because the right document is never returned" is **not** fixed by the semantic ranker.
+</Callout>
+
+<DeepDive title="Why the semantic ranker can't rescue a missed document">
+
+The ranker scores a short list: the top results from the first stage. If the right page was ranked 300th by both keyword and vector search, it never enters that list, so it can't be promoted. That's why you improve **recall** with chunking, embeddings and hybrid, and you improve the **top of the list** with the semantic ranker.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Insurance (fictional)"
+  industry="Insurance"
+  problem="Agents typed policy ids and also asked plain questions. Vector search buried the ids, and keyword search missed the plain questions."
+  service="Azure AI Search with hybrid queries (text plus vector) merged by RRF, and the semantic ranker over the top 50."
+  why="Both kinds of question hit at least one strong list, and the ranker put the best passage at the top."
+  outcome="In the test set, recall at 5 rose from about 0.72 with vector only to about 0.90 with hybrid and the semantic ranker."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Users mix exact terms (ids, codes, names) with natural-language questions.',
+    'Vector-only or keyword-only search has a known blind spot.',
+    'The right passage is retrieved but not near the top (add the semantic ranker).',
+  ]}
+  avoid={[
+    'Content is tiny, and a filter finds everything.',
+    'You can\'t add text and vector fields to the same index.',
+    'You expect the semantic ranker to fix missing documents.',
+  ]}
+  alternatives={[
+    '<strong>Keyword only</strong> for pure lookups by id.',
+    '<strong>Vector only</strong> when queries are always natural language.',
+    '<strong>Better chunking or embeddings</strong> when recall is the problem.',
+  ]}
+/>

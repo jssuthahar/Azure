@@ -1,0 +1,181 @@
+{
+ "cert": "ai-300",
+ "domain": 2,
+ "topic": "test-and-troubleshoot-ml-endpoints",
+ "questions": [
+  {
+   "id": "mlo-d-tatme34-1",
+   "type": "single",
+   "scenario": "A new deployment named green shows a failed state with the error ResourceNotReady.",
+   "question": "What is the most direct way to find the cause?",
+   "options": [
+    {
+     "text": "Read the container logs with az ml online-deployment get-logs",
+     "why": "Correct. The logs show the failing import, syntax error or init problem inside the container."
+    },
+    {
+     "text": "Increase the endpoint instance count",
+     "why": "More instances do not fix a container that crashes on start."
+    },
+    {
+     "text": "Archive the registered model",
+     "why": "Archiving hides a version and has no effect on a crashing container."
+    },
+    {
+     "text": "Delete the workspace and recreate it",
+     "why": "This is destructive and unrelated to a scoring script error."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "ResourceNotReady means the container crashed or never became ready, and the container logs explain why.",
+   "objective": "2.3.2"
+  },
+  {
+   "id": "mlo-d-tatme34-2",
+   "type": "single",
+   "scenario": "get-logs returns nothing for a failed deployment. The team suspects the container never starts, and each cloud attempt takes many minutes.",
+   "question": "Which approach lets the team debug fastest?",
+   "options": [
+    {
+     "text": "Create a local endpoint with --local and read its logs",
+     "why": "Correct. A local endpoint runs the same container on the developer machine for fast iteration."
+    },
+    {
+     "text": "Wait and retry the cloud deployment several times",
+     "why": "Retrying without new information wastes time."
+    },
+    {
+     "text": "Switch the endpoint to batch",
+     "why": "Batch endpoints do not remove a startup failure in the scoring code."
+    },
+    {
+     "text": "Remove authentication from the endpoint",
+     "why": "Authentication is unrelated to a container that does not start."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Local deployment uses Docker on your machine so you can reproduce and fix startup problems quickly.",
+   "objective": "2.3.2"
+  },
+  {
+   "id": "mlo-d-tatme34-3",
+   "type": "single",
+   "scenario": "A client posts a request that omits a required input column. The endpoint answers with HTTP 424.",
+   "question": "What does this status code indicate?",
+   "options": [
+    {
+     "text": "The request reached the model container and the model returned an error",
+     "why": "Correct. A 424 is a model error returned by the model container."
+    },
+    {
+     "text": "The authentication key is expired",
+     "why": "An expired key causes a 401, not a 424."
+    },
+    {
+     "text": "The endpoint has no deployment with positive traffic",
+     "why": "That condition returns a 404."
+    },
+    {
+     "text": "The endpoint reached its rate limit",
+     "why": "Rate limiting returns a 429."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "424 means the model container returned a non-200 response. Compare the request with the model signature.",
+   "objective": "2.3.2"
+  },
+  {
+   "id": "mlo-d-tatme34-4",
+   "type": "single",
+   "scenario": "Before routing any live traffic to green, a team wants to confirm that it answers a sample request correctly.",
+   "question": "Which command achieves this?",
+   "options": [
+    {
+     "text": "az ml online-endpoint invoke with --deployment-name green",
+     "why": "Correct. Naming the deployment sends the request to it even though it has 0 percent of the traffic."
+    },
+    {
+     "text": "az ml online-endpoint update --traffic \"green=100\"",
+     "why": "This routes all live traffic to green before it has been tested."
+    },
+    {
+     "text": "az ml model archive",
+     "why": "Archiving a model does not test a deployment."
+    },
+    {
+     "text": "az ml batch-endpoint invoke",
+     "why": "Batch invocation starts a job on a batch endpoint and does not test an online deployment."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "Invoke with --deployment-name tests one deployment directly, before it receives live traffic.",
+   "objective": "2.3.2"
+  },
+  {
+   "id": "mlo-d-tatme34-5",
+   "type": "multi",
+   "question": "A client receives HTTP 401 from a managed online endpoint that uses key authentication. Which actions are appropriate? (Select two.)",
+   "options": [
+    {
+     "text": "Retrieve the current key with az ml online-endpoint get-credentials",
+     "why": "Correct. A 401 points to a missing, wrong or expired credential."
+    },
+    {
+     "text": "Confirm the request sends the key in the Authorization header as a bearer token",
+     "why": "Correct. The header format is a common cause of 401."
+    },
+    {
+     "text": "Increase the VM size of the deployment",
+     "why": "A larger VM does not fix authentication."
+    },
+    {
+     "text": "Archive the model version",
+     "why": "Archiving has no effect on authentication."
+    }
+   ],
+   "answer": [
+    0,
+    1
+   ],
+   "explanation": "A 401 is about credentials, so check the key and how it is sent.",
+   "objective": "2.3.2"
+  },
+  {
+   "id": "mlo-d-tatme34-6",
+   "type": "single",
+   "scenario": "During a marketing campaign, clients receive HTTP 429 from a managed online endpoint with two instances.",
+   "question": "Which combination of actions is most appropriate?",
+   "options": [
+    {
+     "text": "Add instances or configure autoscale, and have clients retry with exponential backoff",
+     "why": "Correct. The endpoint allows a limited number of pending requests per instance, and autoscale needs time to react."
+    },
+    {
+     "text": "Remove the data collector",
+     "why": "The collector is unrelated to request capacity."
+    },
+    {
+     "text": "Change the model type to custom_model",
+     "why": "The model type does not change request capacity."
+    },
+    {
+     "text": "Archive green",
+     "why": "Archiving a model version does not add capacity."
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explanation": "A 429 means more requests than the deployment can process. Add capacity and ask clients to back off.",
+   "objective": "2.3.2"
+  }
+ ]
+}

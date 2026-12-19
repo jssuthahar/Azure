@@ -1,0 +1,214 @@
+---
+title: 'Network Isolation for Azure Machine Learning Workspaces'
+seoTitle: 'Azure ML Network Isolation and Private Endpoints | AI-300'
+description: 'Restrict network access to an Azure ML workspace: disable public access, add a private endpoint and use a managed virtual network with approved outbound rules.'
+answer: >-
+  Restrict a workspace in two directions. **Inbound**: set **public network access** to Disabled and reach the workspace through a **private endpoint** in your virtual network. **Outbound**: use a **managed virtual network** in **allow only approved outbound** mode and add **rules** (FQDN, private endpoint or service tag) for what jobs need. Turn on **No Public IP** for compute yourself.
+updated: 2026-12-18
+readingMinutes: 10
+keyTerms:
+  - term: Public network access
+    definition: >-
+      A workspace setting that allows or blocks connections to its public endpoint from the internet.
+  - term: Private endpoint
+    definition: >-
+      A network interface with a private IP address in your virtual network that connects privately to an Azure service.
+  - term: Managed virtual network
+    definition: >-
+      A virtual network that Azure Machine Learning creates and manages for a workspace's compute and outbound traffic.
+  - term: Outbound rule
+    definition: >-
+      An allowed destination for a managed network, such as an FQDN, a private endpoint or a service tag.
+  - term: Data exfiltration
+    definition: >-
+      Data leaving an organisation to a place it shouldn't go, which approved-outbound mode helps block.
+interview:
+  - level: beginner
+    q: 'What does disabling public network access do?'
+    a: >-
+      It closes the workspace's public endpoint, so the internet can't reach it. People then connect through a private endpoint inside a network they're already on.
+    followUps: []
+  - level: intermediate
+    q: 'What is the difference between allow internet outbound and allow only approved outbound?'
+    a: >-
+      With internet outbound, jobs can reach any host. With approved outbound, only the destinations I list as rules work, so a stolen script can't send data to an unknown server.
+    followUps: []
+  - level: experienced
+    q: 'A job fails to install packages after we turned on approved outbound. What do you do?'
+    a: >-
+      I add an outbound rule for the package index, such as an FQDN rule for pypi.org, or point the environment at a private mirror. I don't loosen the mode, because the rule is the intended fix.
+    followUps: []
+  - level: scenario
+    q: 'Security wants private access without a network team running a virtual network for ML. Options?'
+    a: >-
+      Use a managed virtual network. Azure Machine Learning creates and runs the network for compute, I add private endpoints for the services jobs need, and I add a private endpoint for inbound access from the corporate network.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Inbound control is public network access plus private endpoints.'
+    - 'Outbound control is the managed virtual network isolation mode and its rules.'
+    - 'Modes: disabled, allow internet outbound, allow only approved outbound.'
+    - 'Rule types: FQDN, private endpoint and service tag.'
+    - 'Compute joins the managed network automatically. No public IP is a separate setting.'
+  mistakes:
+    - 'Disabling public access and forgetting to add a private endpoint.'
+    - 'Using allow internet outbound when the requirement says data must not leave.'
+    - 'Loosening the mode instead of adding a rule when a job is blocked.'
+  examTips:
+    - '"Not reachable from the internet" is **public network access disabled**.'
+    - '"Team still reaches it privately" is a **private endpoint**.'
+    - '"Jobs can reach only approved destinations" is **allow only approved outbound**.'
+  quick:
+    - q: 'Which setting closes the public endpoint?'
+      a: 'Public network access set to Disabled.'
+    - q: 'What gives a workspace a private IP in your network?'
+      a: 'A private endpoint.'
+    - q: 'Which mode blocks unknown outbound hosts?'
+      a: 'Allow only approved outbound.'
+    - q: 'Name two outbound rule types.'
+      a: 'FQDN and private endpoint (service tag is the third).'
+    - q: 'Does a managed network remove the public IP from compute?'
+      a: 'Not by itself. Turn on No Public IP when you create the compute.'
+references:
+  - title: 'Workspace managed virtual network isolation'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-managed-network
+  - title: 'Plan for network isolation'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-network-isolation-planning
+  - title: 'Configure a private endpoint for a workspace'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-configure-private-link
+related:
+  - azure-ml-workspace-identity-and-access
+  - azure-ml-compute-targets
+  - deploy-azure-ml-with-bicep-and-cli
+---
+
+## Start with a question
+
+<Story question="The security team asks: can anyone on the internet reach our churn workspace, and can a job send customer data anywhere?">
+
+Picture an office building. The front door can be locked so only staff with a badge from inside the corporate network get in. That's one question: who can come **in**.
+
+The second question is about the loading dock at the back: what is allowed to go **out**, and where to. A secure building checks both. A workspace has the same two doors.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A treehouse has a front door and a postbox.
+
+The front door has a lock, and only kids from your street know the way in. A stranger walking by can't even find the ladder. That's **public access off** with a **private entrance**.
+
+The postbox is for sending letters out. Mum says you can only post letters to Grandma and the library. If you try to post one to a stranger, it's stopped. That's **approved outbound**.
+
+</Eli10>
+
+## The technical explanation
+
+### Inbound: who can reach the workspace
+
+By default a workspace has a **public endpoint**. Sign-in is still required, but the endpoint is reachable from the internet. To restrict it:
+
+1. Set **public network access** to **Disabled**.
+2. Create a **private endpoint** for the workspace in a virtual network your team can reach (by VPN, ExpressRoute or a jump host), with a **private DNS zone** so the name resolves to the private IP.
+
+```bash
+az ml workspace update -n mlw-churn-prod -g rg-mlops-prod --public-network-access Disabled
+```
+
+If you turn public access off and add no private endpoint, nobody can reach the workspace, including you. The private endpoint (created with `az network private-endpoint create`) is the other half.
+
+### Outbound: what jobs can reach
+
+Compute and jobs make outbound calls: package installs, databases, other Azure services. A **managed virtual network** is a network that Azure Machine Learning creates and operates for the workspace's compute. You pick an **isolation mode**.
+
+| Mode | Outbound behavior |
+| --- | --- |
+| **Disabled** | No managed network. You may use your own virtual network |
+| **Allow internet outbound** | Jobs can reach the internet. You add rules for private resources |
+| **Allow only approved outbound** | Only destinations with a rule work. Everything else is blocked |
+
+```yaml
+public_network_access: disabled
+managed_network:
+  isolation_mode: allow_only_approved_outbound
+  outbound_rules:
+    - name: allow-pypi
+      type: fqdn
+      destination: pypi.org
+```
+
+```bash
+az ml workspace create -f workspace-managed-vnet.yml -g rg-mlops-prod
+az ml workspace provision-network -n mlw-churn-iso -g rg-mlops-prod
+```
+
+### Outbound rules
+
+| Rule type | Allows | Example |
+| --- | --- | --- |
+| **FQDN** | A named internet host | `pypi.org` for pip installs |
+| **Private endpoint** | A private connection to an Azure resource | A SQL server or a storage account |
+| **Service tag** | A group of Azure service addresses | Storage in a region |
+
+```bash
+az ml workspace outbound-rule set --rule allow-sql --type private_endpoint \
+  --service-resource-id <sql-server-resource-id> --subresource-target sqlServer \
+  -w mlw-churn-iso -g rg-mlops-prod
+```
+
+FQDN rules in a managed network use a firewall that Azure Machine Learning provisions, and that adds cost. Private endpoint rules are the lower-cost route for Azure resources.
+
+### Compute inside the network
+
+Compute clusters and instances join the managed virtual network automatically. The public IP is a separate setting, and it's **on by default**. Turn it off when you create the compute.
+
+```bash
+az ml compute create -n cpu-cluster --type amlcompute --size Standard_DS3_v2 \
+  --max-instances 4 --enable-node-public-ip false -w mlw-churn-iso -g rg-mlops-prod
+```
+
+When a job is blocked in approved-outbound mode, the usual cause is a missing rule. Add the rule. Don't relax the mode.
+
+<TryIt labs="mlo-infra-network" text="Check an open workspace, close it, build an isolated one, add rules and run the posture check." />
+
+<Callout type="exam">
+Separate the directions. "Unreachable from the internet" is **public network access disabled** with a **private endpoint** for the team. "Jobs must not send data to unknown hosts" is **allow only approved outbound**. "A blocked package install" needs an **FQDN rule**, "private access to SQL" a **private endpoint rule**.
+</Callout>
+
+<DeepDive title="Managed network or your own virtual network?">
+
+A **managed virtual network** is the easier route: Azure Machine Learning creates it, you don't plan subnets for compute, and the platform keeps required rules in place. A **customer-managed virtual network** gives you full control over subnets, firewalls and routing, at the price of designing and running them, and it needs a **private endpoint** for each dependent service. Many teams pick the managed network unless a central network team requires its own design. Whichever you pick, test with a real job early, because the failures show up as blocked calls, not as errors in your code.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="A security review failed the churn workspace: its endpoint was open to the internet and training jobs could call any host, so customer data could have been sent anywhere."
+  service="A workspace with public access disabled, a private endpoint in the hub network, and a managed virtual network in allow only approved outbound mode with rules for pypi.org and the customer SQL server."
+  why="Nothing from the internet reaches the workspace, and jobs can talk only to hosts the team has approved."
+  outcome="The review passed. Data scientists reach the workspace from the VPN, and the one blocked package install was fixed with a single rule."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Training data is sensitive or regulated.',
+    'A security review requires no public exposure.',
+    'You must limit where jobs can send data.',
+  ]}
+  avoid={[
+    'Disabling public access with no private endpoint in place.',
+    'Allow internet outbound when the requirement is to prevent exfiltration.',
+    'Opening a wide rule when a precise FQDN or private endpoint would do.',
+  ]}
+  alternatives={[
+    '<strong>A customer-managed virtual network</strong> when a network team needs full control.',
+    '<strong>Public access with strong sign-in controls such as Conditional Access</strong> for low-risk learning workspaces.',
+  ]}
+/>

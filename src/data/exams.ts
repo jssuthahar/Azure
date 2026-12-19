@@ -81,6 +81,17 @@ import { EXAM_ITEMS as ai103Items } from './ai-103/exam-items';
 import { PROBLEM_SOLUTION as ai103Problems } from './ai-103/problem-solution';
 import { SERVICES as ai103Services } from './ai-103/services';
 import { SORT_SETS as ai103Sort, RIDDLES as ai103Riddles } from './ai-103/games';
+import * as ai300 from './ai-300/syllabus';
+import { COURSE as ai300Course } from './ai-300/course';
+import { SIMS3D_MLOPS as ai300Sims3d } from './ai-300/sims3d';
+import { TOURS_MLOPS as ai300Tours } from './ai-300/portal-tours';
+import { EMBED_LESSON_3D as ai300Embed3d } from './ai-300/embeds';
+import { LESSON_SIMS as ai300Sims } from './ai-300/lesson-sims';
+import { COMPARISONS as ai300Compare } from './ai-300/compare';
+import { EXAM_ITEMS as ai300Items } from './ai-300/exam-items';
+import { PROBLEM_SOLUTION as ai300Problems } from './ai-300/problem-solution';
+import { SERVICES as ai300Services } from './ai-300/services';
+import { SORT_SETS as ai300Sort, RIDDLES as ai300Riddles } from './ai-300/games';
 import * as ai500 from './ai-500/syllabus';
 import { COURSE as ai500Course } from './ai-500/course';
 import { SIMS3D_MULTI as ai500Sims3d } from './ai-500/sims3d';
@@ -292,6 +303,32 @@ const EXAMS: Record<string, Exam> = {
     lesson3d: ai103Embed3d,
     tours: ai103Tours,
     services: ai103Services,
+  },
+  'ai-300': {
+    slug: 'ai-300',
+    code: 'AI-300',
+    name: info('ai-300').name,
+    info: info('ai-300'),
+    accent: '#0f7b6c',
+    modules: ai300.MODULES,
+    skillsMeasuredAsOf: ai300.SKILLS_MEASURED_AS_OF,
+    syllabusVerifiedOn: ai300.SYLLABUS_VERIFIED_ON,
+    studyGuideUrl: ai300.STUDY_GUIDE_URL,
+    courseUrl: 'https://learn.microsoft.com/en-us/training/courses/ai-300t00',
+    facts: ai300.EXAM_FACTS,
+    lessonSims: ai300Sims,
+    comparisons: ai300Compare,
+    whatIfs: [],
+    examItems: ai300Items,
+    visuals: {},
+    problems: ai300Problems,
+    games: { sortSets: ai300Sort, riddles: ai300Riddles },
+    activities: {},
+    course: ai300Course,
+    sims3d: ai300Sims3d,
+    lesson3d: ai300Embed3d,
+    tours: ai300Tours,
+    services: ai300Services,
   },
   'ai-500': {
     slug: 'ai-500',

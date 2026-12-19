@@ -1,0 +1,196 @@
+---
+title: 'Compute Targets: Instances, Clusters, Serverless and Attached Compute'
+seoTitle: 'Azure ML Compute Instance, Cluster, Serverless | AI-300'
+description: 'Choose and create Azure Machine Learning compute: instance, scale-to-zero cluster, low-priority nodes, serverless and attached Kubernetes, with quota in mind.'
+answer: >-
+  Azure Machine Learning has four compute options. A **compute instance** is one person's dev machine, a **compute cluster** scales between a minimum and a maximum number of nodes (set the minimum to **0** to pay nothing when idle), **serverless compute** needs nothing created, and **attached Kubernetes** is a cluster you run yourself. **Low-priority** nodes cost less and can be taken back.
+updated: 2026-12-18
+readingMinutes: 10
+keyTerms:
+  - term: Compute instance
+    definition: >-
+      A managed workstation for one user, used for notebooks and development. It bills while it runs.
+  - term: Compute cluster
+    definition: >-
+      A managed set of VMs that scales between a minimum and a maximum node count for jobs.
+  - term: Serverless compute
+    definition: >-
+      Compute a job requests directly by VM size, with no compute resource created or managed first.
+  - term: Low-priority node
+    definition: >-
+      A cheaper VM in a cluster that can be preempted, so it suits jobs that can restart.
+  - term: Attached compute
+    definition: >-
+      An existing resource, such as an AKS cluster, that you link to the workspace and operate yourself.
+interview:
+  - level: beginner
+    q: 'What is the difference between a compute instance and a compute cluster?'
+    a: >-
+      An instance is one VM for one person, mostly for notebooks. A cluster is a group of VMs that grows when jobs arrive and shrinks when they leave, so it's the right place for training.
+    followUps: []
+  - level: intermediate
+    q: 'How do you stop a cluster from costing money overnight?'
+    a: >-
+      I set the minimum nodes to 0 and a short idle time before scale down. Then nodes go away on their own when the queue is empty. For instances I turn on idle shutdown or a schedule.
+    followUps: []
+  - level: experienced
+    q: 'When would you attach Kubernetes instead of using a cluster?'
+    a: >-
+      When the platform team already runs AKS or Arc-enabled Kubernetes for ML and wants one shared pool. I get the benefit of their operations, and the trade-off is that the cluster and its cost are theirs to run, not Azure Machine Learning's.
+    followUps: []
+  - level: scenario
+    q: 'A GPU cluster request fails with a quota error. What now?'
+    a: >-
+      Quota is per VM family and region, so I either request more quota, pick a smaller size, lower the maximum nodes, or use low-priority nodes if the job can restart and a quota exists for them.
+    followUps: []
+revision:
+  keyPoints:
+    - 'A compute instance is for one user. Stop it or set idle shutdown.'
+    - 'A cluster scales between its minimum and maximum. Minimum 0 means no idle cost.'
+    - 'Low-priority nodes are cheaper but can be preempted.'
+    - 'Serverless compute needs no compute resource to be created first.'
+    - 'Kubernetes compute is attached, and you operate the cluster.'
+  mistakes:
+    - 'Leaving a compute instance running over a weekend.'
+    - 'Setting a cluster minimum above 0 and paying for idle nodes.'
+    - 'Forgetting that quota is per VM family and region.'
+  examTips:
+    - '"Scale to zero when idle" is a **cluster with minimum nodes 0**.'
+    - '"No compute to create or manage" is **serverless**.'
+    - '"Existing AKS cluster" is **attached Kubernetes**.'
+  quick:
+    - q: 'Which compute type is for one user?'
+      a: 'A compute instance.'
+    - q: 'What minimum node count avoids idle cost?'
+      a: '0.'
+    - q: 'Which nodes can be preempted?'
+      a: 'Low-priority nodes.'
+    - q: 'Which option needs no created compute?'
+      a: 'Serverless compute.'
+    - q: 'Who operates attached Kubernetes compute?'
+      a: 'You do. The workspace only schedules jobs on it.'
+references:
+  - title: 'Azure Machine Learning compute targets'
+    url: https://learn.microsoft.com/azure/machine-learning/concept-compute-target
+  - title: 'Create a compute cluster'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-create-attach-compute-cluster
+  - title: 'Manage compute resources with the CLI'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-create-compute-instance
+related:
+  - azure-ml-workspaces-and-datastores
+  - azure-ml-workspace-identity-and-access
+  - azure-ml-network-isolation
+---
+
+## Start with a question
+
+<Story question="Why does a team's training bill spike on a weekend when nobody is working?">
+
+Imagine renting a taxi. If you book one for yourself and forget to cancel it, the meter runs all weekend. If you call a fleet service that sends cars only when someone requests a ride, you pay for rides and nothing else.
+
+Azure Machine Learning offers both styles. A **compute instance** is the taxi booked for one person. A **compute cluster** is the fleet that sends cars when jobs arrive and sends them home afterwards.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A school has a library with study desks, and a big hall for school plays.
+
+A **compute instance** is your own study desk. It's yours and you sit there to read and think. If you leave your things on it all night, that desk stays reserved.
+
+A **compute cluster** is the big hall. It's closed and dark until a play is booked. Then the lights come on, chairs appear, and when the play ends, everything goes back to empty.
+
+</Eli10>
+
+## The technical explanation
+
+### The four options
+
+| Option | Made for | Scales | Who runs the machines |
+| --- | --- | --- | --- |
+| **Compute instance** | One person's notebooks and development | No, one VM | Azure Machine Learning |
+| **Compute cluster** | Training, sweeps and batch jobs | Min to max nodes, can reach 0 | Azure Machine Learning |
+| **Serverless compute** | A job without any set-up | Per job | Azure Machine Learning |
+| **Kubernetes compute** | Teams that already run AKS or Arc | Your autoscaler | You |
+
+Online endpoints use their own managed compute, which you choose when you deploy. That belongs to the deployment lessons.
+
+### Create a cluster that scales to zero
+
+```bash
+az ml compute create -n cpu-cluster --type amlcompute \
+  --size Standard_DS3_v2 --min-instances 0 --max-instances 4 \
+  --idle-time-before-scale-down 120 -w mlw-churn-prod -g rg-mlops-prod
+```
+
+Three numbers matter. **Minimum** is the node count the cluster keeps even when idle (use 0). **Maximum** caps spend. **Idle time before scale down** is how many seconds an empty node waits before it goes away. A cluster name is 2 to 16 characters, and an instance name is 3 to 24.
+
+### Dedicated, low-priority and quota
+
+**Dedicated** nodes are yours until the job ends. **Low-priority** nodes use spare capacity at a lower price and can be taken back, so use them for jobs that checkpoint and can restart. Each VM family has its own **core quota** per region, and dedicated and low-priority quota are counted separately. GPU families often have small quotas, so a request such as four GPU nodes can fail with `QuotaExceeded`. The fix is to request more quota, lower the maximum, or choose a smaller size.
+
+```bash
+az ml compute create -n gpu-spot --type amlcompute --size Standard_NC6s_v3 \
+  --min-instances 0 --max-instances 2 --tier low_priority -w mlw-churn-prod -g rg-mlops-prod
+```
+
+### Instances, serverless and attached compute
+
+A **compute instance** needs a unique name in the region, belongs to one user, and keeps billing while it runs. Stop it when you're done, or turn on idle shutdown or a schedule.
+
+```bash
+az ml compute create -n ci-meera --type computeinstance --size Standard_DS3_v2 -w mlw-churn-prod -g rg-mlops-prod
+az ml compute stop -n ci-meera -w mlw-churn-prod -g rg-mlops-prod
+```
+
+With **serverless compute** you create nothing. A job states the VM size, and Azure Machine Learning provisions and releases the machines. You still use quota for that size.
+
+**Attached compute** links something that already exists. For Kubernetes you attach an AKS or Arc-enabled cluster with a YAML file, and the platform team keeps operating it.
+
+```bash
+az ml compute attach -f aks-ml-prod.yml -w mlw-churn-prod -g rg-mlops-prod
+```
+
+<TryIt labs="mlo-infra-compute" text="Create a scale-to-zero cluster, hit a GPU quota error, switch to low-priority nodes and attach an AKS cluster." />
+
+<Callout type="exam">
+Match the sentence to the option. "Scales to zero when idle" is a **cluster with a minimum of 0**. "One data scientist, notebooks" is a **compute instance**. "Run without creating compute" is **serverless**. "Reuse the platform team's AKS cluster" is **attached Kubernetes**. "Cheaper and can be reclaimed" is **low priority**.
+</Callout>
+
+<DeepDive title="Why the minimum matters more than the maximum for cost">
+
+The maximum only limits how large the bill can get. The **minimum** decides what you pay when nothing is happening. A cluster with a minimum of 2 runs two nodes all night even if the queue is empty. Many surprise bills come from a minimum of 1 or 2 that someone set "to make jobs start faster". If start time matters, accept a few minutes for nodes to appear, or run a scheduled automation step that raises the minimum only during working hours.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="Three data scientists shared one big GPU virtual machine. Training queued for hours in the week, and the VM ran all weekend after a demo."
+  service="A CPU cluster with minimum 0 and maximum 4, a low-priority GPU cluster for restartable training, and a compute instance per person with idle shutdown."
+  why="Jobs scale out and release the nodes when done, and idle notebook machines stop themselves, so cost follows work."
+  outcome="Queues dropped from hours to minutes, and the weekend charge for idle machines disappeared."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Training and batch jobs that should scale out and go back to zero.',
+    'Notebook work that needs a managed machine for one person.',
+    'A shared AKS pool that the platform team already runs.',
+  ]}
+  avoid={[
+    'A cluster with a minimum above 0 that nobody reviews.',
+    'Low-priority nodes for a job that can\'t restart or checkpoint.',
+    'Using one compute instance as the team\'s shared training server.',
+  ]}
+  alternatives={[
+    '<strong>Serverless compute</strong> for occasional jobs where creating a cluster is more work than the job.',
+    '<strong>Attached Kubernetes</strong> when governance requires the company\'s own cluster.',
+  ]}
+/>

@@ -1,0 +1,190 @@
+---
+title: 'Choose and Fine-Tune Embedding Models for Your Domain'
+seoTitle: 'Embedding Model Selection and Tuning | AI-300'
+description: 'Compare embedding models on your own questions, shorten vector dimensions to save storage, and know when a domain-tuned embedding model is worth it.'
+answer: >-
+  **Pick an embedding model by testing it on your own questions**, not by reputation. A larger model usually finds meaning better but costs more and makes bigger vectors. The **text-embedding-3** models can return **shorter vectors** (a smaller `dimensions` value) to cut storage and speed up search at a small cost in recall. When your **jargon** is the problem, a **domain-tuned** embedding model can help. After any switch, **re-embed every chunk** and use the same model for queries.
+updated: 2026-12-18
+readingMinutes: 10
+keyTerms:
+  - term: Embedding model
+    definition: >-
+      A model that turns text into a vector of numbers so that texts with similar meaning sit close together.
+  - term: Dimensions
+    definition: >-
+      The length of the vector. More dimensions can hold more detail but cost more storage and search time.
+  - term: Domain-tuned embedding
+    definition: >-
+      An embedding model further trained on your own question and passage pairs so it understands your jargon.
+  - term: Re-embedding
+    definition: >-
+      Computing new vectors for every chunk with the new model. Vectors from different models can't be compared.
+  - term: Recall at k
+    definition: >-
+      The share of relevant chunks that appear in the top k results. It is the main score for comparing embedding models.
+interview:
+  - level: beginner
+    q: 'Why can''t you mix vectors from two different embedding models?'
+    a: >-
+      Each model builds its own "map of meaning". A point on one map means nothing on another, so distances between them are meaningless. Chunks and queries must come from the same model.
+    followUps: []
+  - level: intermediate
+    q: 'What do you give up when you shorten the dimensions?'
+    a: >-
+      You lose a little recall in return for a smaller index and faster queries. With the text-embedding-3 models the loss is often small, but I'd measure it on my own question set.
+    followUps: []
+  - level: experienced
+    q: 'When is fine-tuning an embedding model worth the effort?'
+    a: >-
+      When recall is stuck because of domain vocabulary, abbreviations or product codes that a general model doesn't capture, and I have a few thousand real question and passage pairs. If better chunking or hybrid search already closes the gap, I skip it.
+    followUps: []
+  - level: scenario
+    q: 'You switch to a new embedding model and every search returns nonsense. What happened?'
+    a: >-
+      The index still holds vectors from the old model while queries use the new one, or the dimensions in the index field don't match. Re-embed all chunks with the new model and make sure the query uses it too.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Compare candidate models on your own questions and the same chunks.'
+    - 'Chunks and queries must use the same model and dimensions.'
+    - 'text-embedding-3 models can return shorter vectors.'
+    - 'A domain-tuned model helps most with jargon.'
+    - 'Switching models means re-embedding everything.'
+  mistakes:
+    - 'Embedding queries with a different model from the chunks.'
+    - 'Changing dimensions in code but not in the index field.'
+    - 'Fine-tuning an embedding model before trying hybrid search.'
+  examTips:
+    - '"Reduce vector storage with minimal accuracy loss" points to **a smaller dimensions value** on a text-embedding-3 model.'
+    - '"Domain vocabulary is missed" points to a **domain-tuned embedding model**.'
+    - '"Results are nonsense after a model switch" points to **mixed models or mismatched dimensions**.'
+  quick:
+    - q: 'What does an embedding model produce?'
+      a: 'A vector that represents the meaning of a text.'
+    - q: 'Can you compare vectors from two different models?'
+      a: 'No.'
+    - q: 'How do you cut vector storage?'
+      a: 'Use fewer dimensions.'
+    - q: 'What must you do after switching models?'
+      a: 'Re-embed every chunk.'
+    - q: 'Which metric compares embedding models?'
+      a: 'Recall at k on your own questions.'
+references:
+  - title: 'Embeddings with Azure OpenAI in Microsoft Foundry Models'
+    url: https://learn.microsoft.com/azure/ai-foundry/openai/how-to/embeddings
+  - title: 'Develop a RAG solution: generate embeddings phase'
+    url: https://learn.microsoft.com/azure/architecture/ai-ml/guide/rag/rag-generate-embeddings
+  - title: 'Vector search in Azure AI Search'
+    url: https://learn.microsoft.com/azure/search/vector-search-overview
+related:
+  - rag-chunking-thresholds-and-retrieval-tuning
+  - hybrid-search-for-rag-accuracy
+  - rag-relevance-metrics-and-ab-testing
+---
+
+## Start with a question
+
+<Story question="Why does a search for a stand-in doctor not find the page about a locum?">
+
+A new clerk joins a Contoso insurance office. She's bright, but nobody told her that "locum" means a doctor who covers for another. A customer asks about locum cover and she searches for those exact words. She finds nothing, because the policy says "stand-in practitioner".
+
+An **embedding model** is that clerk. A general one knows common words. A model that has seen your own documents knows your words too. Choosing and tuning it decides whether meaning-based search works for your company.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine every sentence gets a spot on a giant treasure map. Sentences that mean the same thing get spots close together, even if they use different words.
+
+A **map-maker** (the embedding model) decides where each spot goes. A big map-maker draws very detailed maps, but the maps are huge. You can ask for a smaller, simpler map and lose only a bit of detail.
+
+And a map-maker who studied your town draws your streets better than one who only knows the world.
+
+</Eli10>
+
+## The technical explanation
+
+### What the model does in a RAG app
+
+Every chunk is turned into a vector when you build the index. Every user question is turned into a vector at query time with the **same model**. The search then finds the chunk vectors nearest to the question vector. If the model puts "locum" and "stand-in doctor" far apart, the right chunk never makes the list.
+
+### Choosing a model
+
+| Choice | Strength | Cost |
+| --- | --- | --- |
+| Older general model (for example text-embedding-ada-002) | Works for plain language | Fixed 1,536 dimensions, lower quality than newer models |
+| **text-embedding-3-small** | Cheap, fast, good first choice | Lower recall on hard domains |
+| **text-embedding-3-large** | Best general quality of the three | Bigger vectors, higher price |
+| **Domain-tuned model** | Knows your jargon | You train, host and maintain it |
+
+Don't trust a leaderboard alone. Take your **200 questions**, embed the same chunks with each candidate, and compare **recall at 5**. Also compare the price per million tokens, the vector storage and the query latency.
+
+### Shorten the vectors
+
+The **text-embedding-3** models can return a vector shorter than their default (for example 1,024 instead of 3,072) when you set the `dimensions` value. The vector field in **Azure AI Search** must have the same number of dimensions. A smaller vector means a smaller index, lower memory use and faster queries, and the recall drop is often small. Measure it before you commit.
+
+```python
+resp = client.embeddings.create(
+    model="embed-large",          # your deployment name
+    input=chunk_text,
+    dimensions=1024,              # must match the index field
+)
+```
+
+### Fine-tuning an embedding model for a domain
+
+Sometimes the gap is vocabulary: policy codes, abbreviations, product names. Then you can adapt an **embedding model** with pairs of questions and the passages that answer them, so related texts move closer together. Azure OpenAI embedding models are used as they are, so domain tuning usually means fine-tuning an open embedding model from the model catalog, hosting it on a managed endpoint and calling it from your app. Check which models Foundry offers for tuning at the time you build.
+
+Before you go that far, rule out cheaper fixes: better chunks, **hybrid search** for exact terms, and a **synonym map** for known abbreviations.
+
+### After you switch
+
+1. Create the new vector field or index with the new dimensions.
+2. Re-embed every chunk with the new model.
+3. Use the same model and dimensions for every query.
+4. Score the new index on the same eval set, then switch the app with an alias.
+
+<TryIt labs="mlo-optimize-rag-tuning" text="Compare text-embedding-3-large at full size, shortened to 1024, and a domain-tuned model." />
+
+<Callout type="exam">
+"Reduce vector storage with minimal accuracy loss" means **fewer dimensions** on a text-embedding-3 model. "Search returns unrelated results after changing the model" means **old vectors with new queries, or mismatched dimensions**. "Jargon and abbreviations are missed" means a **domain-tuned embedding model**, after you've tried hybrid search.
+</Callout>
+
+<DeepDive title="Why cheaper isn't always cheaper">
+
+A small model costs less per token, but if its recall is lower you may have to send more chunks to the chat model to make up for it. Chat model tokens usually cost more than embedding tokens, so a better embedding model can lower the **total** bill. Compare the whole pipeline cost per answered question, not just the embedding price.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Insurance (fictional)"
+  industry="Insurance"
+  problem="Searches for 'locum', 'excess' and 'indemnity' missed the right clauses, and the 3,072-dimension index was growing past the memory budget."
+  service="Azure AI Search with text-embedding-3-large shortened to 1,024 dimensions, compared against text-embedding-3-small and a domain-tuned open embedding model on a 200-question set."
+  why="The shortened large model kept most of the recall at a third of the storage. The tuned model won on jargon, but needed its own endpoint, so the team only adopted it for the claims index."
+  outcome="Recall at 5 moved from about 0.71 to 0.84 with the shortened large model, and index memory fell by about two thirds."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Meaning-based search misses questions that use different words from the documents.',
+    'The vector index is too large or too slow.',
+    'You have real question and passage pairs to evaluate or tune with.',
+  ]}
+  avoid={[
+    'Exact identifiers are the issue. Add keyword search with hybrid instead.',
+    'You haven\'t tried better chunking yet.',
+    'You can\'t host and maintain a custom embedding model.',
+  ]}
+  alternatives={[
+    '<strong>Hybrid search</strong> to cover exact terms.',
+    '<strong>Synonym maps</strong> for a short list of known abbreviations.',
+    '<strong>A larger general model</strong> when you don\'t have training pairs.',
+  ]}
+/>

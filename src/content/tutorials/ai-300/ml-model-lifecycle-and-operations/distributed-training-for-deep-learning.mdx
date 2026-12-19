@@ -1,0 +1,204 @@
+---
+title: 'Distributed Training for Large and Deep Learning Models'
+seoTitle: 'Distributed Training in Azure Machine Learning | AI-300'
+description: 'Run PyTorch, TensorFlow or MPI distributed training as a command job: nodes, processes per node, world size, GPU clusters and checkpoints for AI-300.'
+answer: >-
+  For a large or deep learning model that is too slow on one GPU, add a **distribution** to a **command job**: `type: pytorch` (or `tensorflow` or `mpi`), `process_count_per_instance` for the processes on each node (usually one per GPU), and `instance_count` for the number of nodes. The **world size** is nodes times processes. Run it on a **GPU compute cluster**, and save **checkpoints** so a preempted node can resume.
+updated: 2026-12-18
+readingMinutes: 12
+keyTerms:
+  - term: Distributed training
+    definition: >-
+      Training one model across several processes, GPUs or nodes at the same time.
+  - term: Data parallelism
+    definition: >-
+      Every process holds a full copy of the model and trains on its own slice of the data, then they combine their updates.
+  - term: World size
+    definition: >-
+      The total number of processes in the job: nodes times processes per node.
+  - term: Rank
+    definition: >-
+      The number that identifies one process in the job, from 0 to world size minus 1.
+  - term: Checkpoint
+    definition: >-
+      A saved copy of the model state during training, used to resume after an interruption.
+interview:
+  - level: beginner
+    q: 'Why distribute training?'
+    a: >-
+      One GPU may be too slow, or too small for the model. Splitting the work across several GPUs or nodes shortens the training time or lets a bigger model fit.
+    followUps: []
+  - level: intermediate
+    q: 'What do instance_count and process_count_per_instance set?'
+    a: >-
+      instance_count is the number of nodes. process_count_per_instance is how many processes run on each node, normally one per GPU. Multiply them for the world size.
+    followUps: []
+  - level: experienced
+    q: 'What does Azure Machine Learning set up for a PyTorch distribution?'
+    a: >-
+      It sets the environment variables PyTorch needs, such as MASTER_ADDR, MASTER_PORT, WORLD_SIZE, RANK and LOCAL_RANK, and launches the processes on every node. The script uses them to join the process group.
+    followUps: []
+  - level: scenario
+    q: 'A low-priority node is preempted at epoch 12 of 20. How do you avoid losing the run?'
+    a: >-
+      The script writes checkpoints to the job outputs every few epochs and loads the latest one on start. The restarted job then resumes from epoch 10 instead of from zero.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Distribution types: pytorch, tensorflow and mpi.'
+    - 'World size equals instance_count times process_count_per_instance.'
+    - 'Use one process per GPU on each node.'
+    - 'Azure Machine Learning sets RANK, LOCAL_RANK and WORLD_SIZE.'
+    - 'Save checkpoints to outputs so a preempted job can resume.'
+  mistakes:
+    - 'More processes per node than GPUs.'
+    - 'Asking for more GPUs than your quota or the cluster maximum allows.'
+    - 'No checkpoints on low-priority nodes.'
+  examTips:
+    - '"Too slow on one GPU" points to **distributed training** with `distribution` and `instance_count`.'
+    - '"How many processes?" is **nodes x processes per node**.'
+    - '"Resume after preemption" points to **checkpoints**.'
+  quick:
+    - q: 'Which job type carries a distribution?'
+      a: 'A command job.'
+    - q: 'Name the three distribution types.'
+      a: 'PyTorch, TensorFlow and MPI.'
+    - q: 'What is world size?'
+      a: 'Nodes times processes per node.'
+    - q: 'Which variables does Azure set for PyTorch?'
+      a: 'RANK, LOCAL_RANK, WORLD_SIZE, MASTER_ADDR and MASTER_PORT.'
+    - q: 'How do you survive preemption?'
+      a: 'Save and reload checkpoints.'
+references:
+  - title: 'Distributed training with Azure Machine Learning'
+    url: https://learn.microsoft.com/azure/machine-learning/concept-distributed-training
+  - title: 'Distributed GPU training guide (SDK v2)'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-train-distributed-gpu
+  - title: 'CLI (v2) command job YAML schema'
+    url: https://learn.microsoft.com/azure/machine-learning/reference-yaml-job-command
+related:
+  - azure-ml-training-pipelines
+  - hyperparameter-tuning-with-sweep-jobs
+  - notebooks-and-training-script-jobs
+---
+
+## Start with a question
+
+<Story question="A neural network takes eight hours to train on one GPU. How do you try more than one idea a day?">
+
+Buy a faster GPU and you might get it down to six hours. Use eight GPUs together and it can drop to about an hour.
+
+That's **distributed training**. The job starts several processes, each on its own GPU, and they train the same model on different slices of the data. Azure Machine Learning handles the starting, the wiring and the cleanup. You choose how many nodes and how many processes.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+You have a huge pile of homework: 800 maths problems. Alone, it takes all night.
+
+So you call seven friends. Each takes 100 problems and works at the same time. Every so often you all compare notes so everyone learns the same tricks. The pile is done in about an hour.
+
+Your friends are the **GPUs**. The number of people working, you included, is the **world size**. Someone has to keep a copy of the notes in case the lights go out, and that's your **checkpoint**.
+
+</Eli10>
+
+## The technical explanation
+
+### Data parallel and model parallel
+
+- **Data parallelism**: every process holds a full copy of the model and trains on its own part of the data. After each step they combine their updates. This is the common choice, and it's what PyTorch **DistributedDataParallel (DDP)** does.
+- **Model parallelism**: the model itself is too big for one GPU, so its layers or tensors are split across GPUs. Tools such as **DeepSpeed** shard the model, gradients and optimizer state to fit large models.
+
+Both run on Azure Machine Learning as a command job with the right distribution and training script.
+
+### The distribution section
+
+```yaml
+type: command
+code: ./src
+command: python train-churn-nn.py --epochs 20 --checkpoint-dir ${{outputs.checkpoints}}
+environment: azureml:churn-pytorch-gpu-env@latest
+compute: azureml:gpu-cluster
+resources:
+  instance_count: 2            # nodes
+distribution:
+  type: pytorch                # pytorch, tensorflow or mpi
+  process_count_per_instance: 4  # one process per GPU
+outputs:
+  checkpoints:
+    type: uri_folder
+```
+
+| Setting | Meaning | Example |
+| --- | --- | --- |
+| `instance_count` | Number of nodes | 2 |
+| `process_count_per_instance` | Processes on each node, usually one per GPU | 4 |
+| **World size** | Nodes x processes | 2 x 4 = **8** |
+| `type: pytorch` | PyTorch launcher and environment variables | DDP, DeepSpeed |
+| `type: tensorflow` | TensorFlow multi-worker setup, with worker and parameter server counts | TF distributed |
+| `type: mpi` | MPI launch, used by frameworks such as Horovod | Horovod |
+
+Azure Machine Learning sets `MASTER_ADDR`, `MASTER_PORT`, `WORLD_SIZE`, `RANK` and `LOCAL_RANK` for every process, so your script can join the process group without extra configuration.
+
+### What the cluster needs
+
+- **GPU VM sizes.** A cluster of GPU nodes, for example 4 GPUs per node. Fast links between nodes (InfiniBand on supported sizes) help when processes exchange updates often.
+- **Quota.** GPU families have their own quota per region. If the cluster maximum or your quota is lower than the job asks for, the job waits in the queue.
+- **Low-priority or spot nodes** cost less but can be preempted, so use them together with **checkpoints**.
+- **An environment with the right CUDA, framework and drivers**, usually built from a curated GPU image.
+
+### Checkpoints
+
+The script writes the model and optimizer state to the **job outputs** every few epochs and loads the latest checkpoint at start. If a node is lost, the restarted job continues from the last save, not from epoch zero.
+
+```bash
+az ml job create -f train-distributed-job.yml --name churn-nn-001
+az ml job stream -n churn-nn-001
+```
+
+<TryIt labs="mlo-train-distributed" text="Work out a world size, submit a PyTorch distributed job on a GPU cluster, then see what one node with one process means." />
+
+<Callout type="exam">
+Do the multiplication: `instance_count` of **2** with `process_count_per_instance` of **4** is a world size of **8**. "Start one process per GPU" is the rule, so 8 processes on a 4-GPU node is wrong. **Resuming after a preempted node** is answered with **checkpoints** saved to the job outputs.
+</Callout>
+
+<DeepDive title="When more GPUs don't help">
+
+Doubling the GPUs doesn't halve the time. Processes spend part of every step exchanging updates, and slow links make that part bigger. If the data pipeline can't feed the GPUs fast enough, they sit idle.
+
+So measure. Run the job on one node, then two, and compare the time per epoch. If the second node adds little, the bottleneck is likely the network or data loading, not the GPU count. A distributed job with one node and one process isn't distributed at all.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="A neural network for churn took eight hours per run on one GPU, so the team could test only one idea a day. Preempted low-priority nodes sometimes lost a whole run."
+  service="A command job on gpu-cluster with a PyTorch distribution (2 nodes, 4 processes each) and checkpoints saved to the job outputs every 10 epochs."
+  why="Eight processes share the training, so each run is much shorter, and the checkpoints let a preempted node resume instead of restarting."
+  outcome="A run takes about an hour, so the team tests several ideas a day, and lost nodes no longer lose the whole run."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'The model or dataset is large enough that one GPU is too slow.',
+    'The model doesn\'t fit in one GPU\'s memory.',
+    'You need shorter runs so the team can iterate more often.',
+  ]}
+  avoid={[
+    'A small model that trains in minutes on one node.',
+    'A data loader that can\'t keep the GPUs busy, so extra GPUs sit idle.',
+    'Low-priority nodes with no checkpoints in place.',
+  ]}
+  alternatives={[
+    '<strong>A single-node command job</strong> on a bigger GPU size.',
+    '<strong>A sweep job</strong> to run many smaller trials in parallel instead.',
+    '<strong>A pretrained model</strong> that needs only a short fine-tune.',
+  ]}
+/>

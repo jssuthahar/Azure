@@ -1,0 +1,218 @@
+---
+title: 'Notebooks for Exploration and Command Jobs for Training Scripts'
+seoTitle: 'Notebooks and Command Jobs in Azure ML | AI-300'
+description: 'Explore in a notebook on a compute instance, then run the training script as a command job with code, inputs, environment and compute for AI-300.'
+answer: >-
+  Use a **notebook** on a **compute instance** to explore data and try ideas quickly. When the idea works, move it into a **training script** and run it as a **command job**. The job file names the **code**, the **command**, the **inputs**, the **environment** and the **compute**, so anyone can repeat the run on a **compute cluster** with `az ml job create`.
+updated: 2026-12-18
+readingMinutes: 11
+keyTerms:
+  - term: Compute instance
+    definition: >-
+      A managed cloud workstation for one person, used for notebooks, terminals and development.
+  - term: Command job
+    definition: >-
+      A job that runs a command, usually a training script, on compute with a recorded environment and inputs.
+  - term: Training script
+    definition: >-
+      A Python file that takes arguments, trains a model and logs its metrics.
+  - term: Inputs
+    definition: >-
+      Data and values passed to a job, referenced in the command as ${{inputs.name}}.
+  - term: Compute cluster
+    definition: >-
+      A pool of VMs that scales from zero, used to run jobs.
+interview:
+  - level: beginner
+    q: 'What is the difference between running code in a notebook and in a job?'
+    a: >-
+      A notebook cell runs on your compute instance and records nothing about how it ran. A job runs on compute you name, with a recorded environment, inputs and code snapshot, so it can be repeated.
+    followUps: []
+  - level: intermediate
+    q: 'What goes into a command job definition?'
+    a: >-
+      The code folder, the command to run, the inputs, an environment and a compute target. Optionally a display name and an experiment name.
+    followUps: []
+  - level: experienced
+    q: 'How do you run the same script with a different learning rate?'
+    a: >-
+      I make the learning rate an input of the job and override it at submission with --set inputs.learning_rate. The YAML stays unchanged, and the new run is a separate job that I can compare.
+    followUps: []
+  - level: scenario
+    q: 'A notebook trains the model every Friday and only one person can run it. What do you change?'
+    a: >-
+      I move the training code to a script in the repo, define a command job for it, and run it on a cluster. Then it can be scheduled, reviewed and run by anyone with access.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Notebooks on a compute instance are for exploring.'
+    - 'A command job packages code, command, inputs, environment and compute.'
+    - 'Jobs run on a compute cluster that scales from zero.'
+    - 'az ml job create -f file.yml submits a job, and --set overrides a value.'
+    - 'az ml job stream follows a job to the end.'
+  mistakes:
+    - 'Treating a notebook run as repeatable.'
+    - 'Hard-coding values in the script instead of passing them as inputs.'
+    - 'Forgetting to name the environment, so the job uses whatever is installed.'
+  examTips:
+    - '"Repeatable, with a recorded environment" points to a **command job**.'
+    - '"Explore data interactively" points to a **notebook on a compute instance**.'
+    - '"Change one value for a new run" points to **--set** or an **input**.'
+  quick:
+    - q: 'Which compute runs notebooks?'
+      a: 'A compute instance.'
+    - q: 'Which compute usually runs jobs?'
+      a: 'A compute cluster.'
+    - q: 'Which command submits a job from a file?'
+      a: 'az ml job create -f.'
+    - q: 'How do you pass a value into the command?'
+      a: 'As an input, written ${{inputs.name}}.'
+    - q: 'Which command follows a running job?'
+      a: 'az ml job stream.'
+references:
+  - title: 'Run Jupyter notebooks in your workspace'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-run-jupyter-notebooks
+  - title: 'Train models with the Azure Machine Learning CLI'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-train-cli
+  - title: 'CLI (v2) command job YAML schema'
+    url: https://learn.microsoft.com/azure/machine-learning/reference-yaml-job-command
+related:
+  - mlflow-experiment-tracking-and-job-comparison
+  - hyperparameter-tuning-with-sweep-jobs
+  - azure-ml-training-pipelines
+---
+
+## Start with a question
+
+<Story question="Asha's churn model works in her notebook. Why can't anyone else run it?">
+
+Her notebook uses packages she installed by hand, a CSV on her own compute instance, and a learning rate she typed into a cell last Tuesday. None of that is written down.
+
+A **command job** writes it all down. It names the script, the inputs, the environment and the compute. Anyone with access can submit the same job and get the same kind of run.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Think about cooking. A notebook is you in the kitchen, tasting and adding pinches of this and that until the soup is good.
+
+A command job is the recipe card you write afterwards: exact amounts, exact steps, which pot to use. Your friend can follow the card and make the same soup, even when you aren't home.
+
+You need both. First you play in the kitchen. Then you write the card.
+
+</Eli10>
+
+## The technical explanation
+
+### Notebook first, job second
+
+| | Notebook on a compute instance | Command job on a compute cluster |
+| --- | --- | --- |
+| **Good for** | Exploring data, trying ideas, plotting | Training you want to repeat |
+| **Runs on** | Your own compute instance | A cluster that scales from zero |
+| **Records** | The cells you saved | Code snapshot, environment, inputs, metrics |
+| **Who can rerun it** | Mostly you | Anyone with access to the workspace |
+| **Can be scheduled** | Not really | Yes |
+
+You can open notebooks in the studio, or connect **Visual Studio Code** to the compute instance and work in the editor you already know. Either way, the notebook is where you decide what to train. The script is where the training becomes repeatable.
+
+### A training script that takes arguments
+
+The script reads its settings from the command line, so the job can change them:
+
+```python
+parser = argparse.ArgumentParser()
+parser.add_argument("--training-data")
+parser.add_argument("--n-estimators", type=int, default=100)
+args = parser.parse_args()
+
+mlflow.autolog()
+# ... load data, train, then log the metric the team compares on
+mlflow.log_metric("auc", auc)
+```
+
+### The command job file
+
+```yaml
+$schema: https://azuremlschemas.azureedge.net/latest/commandJob.schema.json
+display_name: churn-train
+experiment_name: churn-training
+code: ./src
+command: >-
+  python train-churn.py
+  --training-data ${{inputs.training_data}}
+  --n-estimators ${{inputs.n_estimators}}
+inputs:
+  training_data:
+    type: uri_folder
+    path: azureml:churn-training-data@latest
+  n_estimators: 100
+environment: azureml:churn-sklearn-env@latest
+compute: azureml:cpu-cluster
+```
+
+| Field | What it answers |
+| --- | --- |
+| `code` | Which folder is copied with the job |
+| `command` | What to run, with `${{inputs.x}}` placeholders |
+| `inputs` | The data assets and values to pass in |
+| `environment` | The Docker image and packages to run in |
+| `compute` | Where to run it |
+| `experiment_name` | Which experiment collects the run |
+
+### Submit, follow, repeat
+
+```bash
+az ml job create -f train-churn-job.yml --name churn-train-001
+az ml job stream -n churn-train-001
+az ml job create -f train-churn-job.yml --name churn-train-002 --set inputs.n_estimators=300
+```
+
+The second line streams the logs until the job ends. The third line reuses the same file with one value changed, which makes a new job in the same experiment. Both jobs now show up side by side when you compare runs. The cluster scales up from zero for each job and back down afterwards, so you don't pay for idle nodes.
+
+<TryIt labs="mlo-train-script-job" text="Run the script in the terminal, submit it as a command job, then override one input and compare the two runs." />
+
+<Callout type="exam">
+"The run must be **repeatable** with a known environment and inputs" points to a **command job**. "Explore interactively" points to a **notebook** on a **compute instance**. A question that says "run the same job with a different value" wants a **new input value** (or `--set`), not a copy of the script.
+</Callout>
+
+<DeepDive title="What a job records that a cell doesn't">
+
+When you submit a job, Azure Machine Learning snapshots the code folder, resolves the environment to a specific version, records the input data assets and writes the logs and outputs next to the run. Three months later you can open the job and see exactly what ran.
+
+A notebook cell records its output, but not the package versions, not the data version and not the order you ran your cells in. That is why a model that came out of a notebook is hard to reproduce, and why teams treat the job as the source of truth.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="The churn model was retrained by hand from one analyst's notebook every Friday. When she went on leave, nobody could repeat the run, and the last good settings were lost."
+  service="A training script in the team repo, a command job on cpu-cluster with a registered environment, and inputs for the data and the model settings."
+  why="The job names everything it needs, so any teammate can submit it, and each run is recorded in the churn-training experiment."
+  outcome="Retraining no longer depends on one person, and the team can see how each run differs from the last."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'You want to explore data or try an idea quickly (a notebook).',
+    'A training run must be repeatable and reviewable (a command job).',
+    'The same script should run with different inputs.',
+  ]}
+  avoid={[
+    'Scheduling production training from a notebook.',
+    'Hard-coding data paths and settings inside the script.',
+    'Submitting a job for a five-second experiment you will throw away.',
+  ]}
+  alternatives={[
+    '<strong>A sweep job</strong> when the only thing changing is a set of hyperparameters.',
+    '<strong>A pipeline job</strong> when the work has several steps that should be reused.',
+    '<strong>Automated ML</strong> when you want Azure to choose the algorithm.',
+  ]}
+/>

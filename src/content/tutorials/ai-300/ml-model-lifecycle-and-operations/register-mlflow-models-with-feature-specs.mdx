@@ -1,0 +1,217 @@
+---
+title: 'Register MLflow Models with a Feature Retrieval Specification'
+seoTitle: 'Register MLflow Models and Feature Specs | AI-300'
+description: 'Register an MLflow model in Azure Machine Learning, understand versions and the MLmodel file, and package the feature retrieval specification with the model.'
+answer: >-
+  **Register** a trained model so it gets a name and an immutable **version**. If you save it in **MLflow format**, the folder holds an **MLmodel** file with the flavors and the input/output **signature**, so you can deploy it without a scoring script. When the model was trained on **feature store** features, include a **feature retrieval specification** named `feature_retrieval_spec.yaml` in the model folder, so training, batch inference and online scoring fetch the same features.
+updated: 2026-12-18
+readingMinutes: 10
+keyTerms:
+  - term: MLflow model
+    definition: >-
+      A model saved in the open MLflow format: a folder with an MLmodel file, the model itself and its environment files.
+  - term: Model registration
+    definition: >-
+      Creating a named, versioned model asset in a workspace (or registry) from a job output, a local folder or an MLflow run.
+  - term: MLmodel signature
+    definition: >-
+      The description of a model's expected input columns and output, stored in the MLmodel file.
+  - term: Feature retrieval specification
+    definition: >-
+      A portable file that lists the features a model needs and where they live in the feature store. Packaged with the model as feature_retrieval_spec.yaml.
+  - term: Model version
+    definition: >-
+      A numbered, immutable snapshot of a registered model. A changed model becomes a new version.
+interview:
+  - level: beginner
+    q: 'Why register a model instead of leaving the file in storage?'
+    a: >-
+      Registration gives the model a name, a version number, tags and lineage back to the job that produced it. Deployments then point at churn-model:2, not at a path somebody might overwrite.
+    followUps: []
+  - level: intermediate
+    q: 'What does MLflow format buy you at deployment time?'
+    a: >-
+      The MLmodel file carries the flavors and the signature, and the folder includes the environment files. That is why an MLflow model can be deployed without a scoring script or a hand-built environment.
+    followUps: []
+  - level: experienced
+    q: 'What is the feature retrieval specification for?'
+    a: >-
+      It records which features from which feature sets the model was trained on. Packaged inside the model folder, the same list drives the training pipeline's feature retrieval step and batch inference, so nobody rewrites the join logic and gets it slightly different.
+    followUps: []
+  - level: scenario
+    q: 'A teammate re-registered churn-model version 1 with a fixed model and it failed. What happened and what do you do?'
+    a: >-
+      Registered versions are immutable, so you can't overwrite version 1. Register the fixed model as a new version, tag it as the candidate, and move deployments to it when it's ready.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Registering creates a named, versioned model asset with lineage.'
+    - 'MLflow format means an MLmodel file with flavors and a signature.'
+    - 'A registered version is immutable: a change is a new version.'
+    - 'The feature retrieval spec must be named feature_retrieval_spec.yaml and sit in the model folder.'
+    - 'You register from a job output, a local folder or an MLflow run.'
+  mistakes:
+    - 'Trying to overwrite an existing version.'
+    - 'Naming the spec file anything other than feature_retrieval_spec.yaml.'
+    - 'Registering a model as a custom model when it is an MLflow folder, then needing a scoring script.'
+  examTips:
+    - '"Deploy without writing a scoring script" points to an **MLflow model**.'
+    - '"Same features at training and inference" points to the **feature retrieval specification**.'
+    - '"Fixed model, same name" points to a **new version**, not an overwrite.'
+  quick:
+    - q: 'What file describes an MLflow model''s flavors and signature?'
+      a: 'The MLmodel file.'
+    - q: 'Can you overwrite a registered version?'
+      a: 'No. Register a new version.'
+    - q: 'What must the spec file be called?'
+      a: 'feature_retrieval_spec.yaml.'
+    - q: 'Where does the spec go?'
+      a: 'Inside the model artifact folder.'
+    - q: 'Which CLI command registers a model?'
+      a: 'az ml model create.'
+references:
+  - title: 'Work with models in Azure Machine Learning'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-manage-models
+  - title: 'Tutorial 2: Experiment and train models by using features'
+    url: https://learn.microsoft.com/azure/machine-learning/tutorial-experiment-train-models-using-features
+  - title: 'MLflow models in Azure Machine Learning'
+    url: https://learn.microsoft.com/azure/machine-learning/concept-mlflow-models
+related:
+  - responsible-ai-dashboard-and-model-lifecycle
+  - managed-online-and-batch-endpoints
+  - mlflow-experiment-tracking-and-job-comparison
+---
+
+## Start with a question
+
+<Story question="How does a bakery keep track of which version of the sourdough recipe is in use today?">
+
+You don't write the recipe on a loose napkin and hope. The bakery keeps a recipe book: each recipe has a name, a version number, the date and who changed it. The recipe card also lists the **ingredients** you must buy before you can bake it.
+
+A registered model works the same way. The **registry** is the book, the **version** is the page number, and the **feature retrieval specification** is the shopping list that travels with the recipe.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine you made a robot that guesses which friends might stop coming to your club.
+
+You put the robot in a labelled box and write "Churn robot, version 2" on the lid. Inside the box there's also a note: "To work, I need three facts about each friend: how long they've been here, how many times they complained, what they pay."
+
+Next time anybody opens box 2, they know exactly what the robot is and what to feed it. If you improve the robot, you don't scribble over box 2. You make box 3.
+
+</Eli10>
+
+## The technical explanation
+
+### What an MLflow model is
+
+An **MLflow model** is a folder, not a single file. The files that matter:
+
+| File | What it holds |
+| --- | --- |
+| `MLmodel` | The **flavors** (how to load it, such as `python_function` and `sklearn`) and the **signature** (input columns and output type) |
+| `model.pkl` (or similar) | The trained model itself |
+| `conda.yaml`, `python_env.yaml`, `requirements.txt` | The environment the model needs |
+| `feature_retrieval_spec.yaml` | Optional: the features the model needs from a feature store |
+
+```text
+# MLmodel (shortened)
+flavors:
+  python_function:
+    loader_module: mlflow.sklearn
+  sklearn:
+    sklearn_version: 1.3.2
+signature:
+  inputs: '[{"name": "tenure_months", "type": "long"}, {"name": "monthly_charges", "type": "double"}]'
+  outputs: '[{"type": "tensor", "tensor-spec": {"dtype": "int64", "shape": [-1]}}]'
+```
+
+Log the model with MLflow in your training code (`mlflow.sklearn.log_model`, or autolog) and the folder is produced for you. Azure Machine Learning uses the **signature** to validate requests, and the environment files to build the container, which is why an MLflow model can be deployed with **no scoring script** (a no-code deployment).
+
+### Registering a model
+
+You can register from three places. The CLI v2 command is the same in each case:
+
+```bash
+# from a job output (keeps lineage to the run)
+az ml model create --name churn-model --version 1 --type mlflow_model \
+  --path azureml://jobs/churn-train-0041/outputs/artifacts/paths/model/
+
+# from a local folder
+az ml model create --name churn-model --path ./churn-model-v2 --type mlflow_model
+
+# from a YAML file
+az ml model create -f deploy-model-v2.yml
+```
+
+In the Python SDK v2 you use `ml_client.models.create_or_update(Model(...))`. MLflow's own `mlflow.register_model` also works when the tracking URI points to the workspace.
+
+Rules to remember:
+
+- A **version** is a snapshot. If you leave `--version` out, Azure picks the next number.
+- Versions are **immutable**: you can edit the description and tags, not the files. A fixed model is a new version.
+- Set `--type mlflow_model` so the platform knows the folder follows the MLflow layout. A `custom_model` needs a scoring script when you deploy it.
+- A **registry** (not the workspace) is the place to share a model across workspaces and regions. The commands are the same, with a registry name.
+
+### The feature retrieval specification
+
+If your training data came from a **managed feature store** in Azure Machine Learning, the model only works if it gets the same features at inference time. The **feature retrieval specification** captures that: which feature sets, and which features from each.
+
+1. During experimentation you pick features and save them with `generate_feature_retrieval_spec` into a folder.
+2. The training pipeline's built-in **feature retrieval component** takes the spec and builds the training data.
+3. At registration, the spec is **packaged with the model**. It must be named exactly `feature_retrieval_spec.yaml`, in the root of the model folder, or the platform won't recognise it.
+4. For **batch inference**, the same feature retrieval component takes the registered **model** as input, finds the spec in the artifact and joins the features to the observation data before scoring.
+
+```text
+churn-model-v2/
+  MLmodel
+  model.pkl
+  conda.yaml
+  feature_retrieval_spec.yaml     <- exact name, in the root
+```
+
+<TryIt labs="mlo-deploy-register-models" text="Register churn-model version 1 from a job, then version 2 with a feature retrieval spec, and list the versions." />
+
+<Callout type="exam">
+Spot the clue. "Deploy without a scoring script" means an **MLflow** model. "Ensure the same features are used when the model is trained and when it scores" means a **feature retrieval specification** packaged with the model. "The model was retrained, same name" means a **new version**.
+</Callout>
+
+<DeepDive title="Why the spec travels inside the model folder">
+
+You could keep the feature list in a config file next to the pipeline. The trouble is that the model and the file drift apart: someone adds a feature to the config but the registered model was trained without it. Packaging the spec inside the model means a specific version carries its own list. Batch inference can then say "score with churn-model:2" and the right features come along. If you keep the list somewhere else, you own the job of keeping it in sync.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Telecom (fictional)"
+  industry="Telecommunications"
+  problem="The churn model lived in a storage folder called final_v3. The batch job joined features with hand-written code, and a column rename in the feature store silently broke the nightly scores for a week."
+  service="Azure Machine Learning model registry with MLflow models and a feature retrieval specification packaged in each version."
+  why="Each version names its features, so batch inference and training read the same definition, and nobody has to guess which folder is current."
+  outcome="The next column rename failed loudly at registration review, not silently in production, and the team could say which model version produced any score."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'You want a deployment to point at a stable name and version.',
+    'The model was trained with MLflow, so a no-code deployment is possible.',
+    'The model uses feature store features that must match at inference time.',
+  ]}
+  avoid={[
+    'The file is a throwaway experiment nobody will deploy.',
+    'You plan to overwrite a version in place. Register a new one.',
+    'The model doesn\'t use a feature store, so a feature retrieval spec adds nothing.',
+  ]}
+  alternatives={[
+    '<strong>A registry</strong> when several workspaces or regions need the same model.',
+    '<strong>A custom model with a scoring script</strong> when the model isn\'t MLflow-compatible.',
+    '<strong>Direct feature lookups in code</strong> when you have no managed feature store.',
+  ]}
+/>

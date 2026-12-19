@@ -1,0 +1,197 @@
+---
+title: 'MLflow Experiment Tracking and Comparing Jobs'
+seoTitle: 'MLflow Experiment Tracking and Job Comparison | AI-300'
+description: 'Log parameters, metrics and models to MLflow from Azure Machine Learning jobs, then compare jobs by a metric in the studio or in code for AI-300.'
+answer: >-
+  An Azure Machine Learning workspace is an **MLflow tracking server**. Every job logs to an **experiment**: **mlflow.autolog()** captures parameters, common metrics and the model, and **mlflow.log_metric** stores the number your team judges by. Because every run uses the **same metric name**, you can **compare jobs** in the studio or with **mlflow.search_runs** and pick the best one.
+updated: 2026-12-18
+readingMinutes: 11
+keyTerms:
+  - term: Experiment
+    definition: >-
+      A named group of runs that belong to the same piece of work, such as churn-training.
+  - term: Run
+    definition: >-
+      One execution of training code, with its parameters, metrics, artifacts and model.
+  - term: autolog
+    definition: >-
+      An MLflow feature that records parameters, common metrics and the trained model without a call for each one.
+  - term: log_metric
+    definition: >-
+      The MLflow call that stores a named number, such as auc, on the current run.
+  - term: Tracking URI
+    definition: >-
+      The address of the MLflow tracking server. Inside a job it is already set to the workspace.
+interview:
+  - level: beginner
+    q: 'Why log a metric with MLflow instead of printing it?'
+    a: >-
+      A printed value disappears when the job ends. A logged metric stays on the run, so you can sort and compare runs later.
+    followUps: []
+  - level: intermediate
+    q: 'What do you need to set up to use MLflow tracking from your laptop?'
+    a: >-
+      Install mlflow and azureml-mlflow, then point the tracking URI at the workspace. Inside a job or on a compute instance it is already configured.
+    followUps: []
+  - level: experienced
+    q: 'Autolog or manual logging?'
+    a: >-
+      I switch autolog on for the parameters and the model, then log the one metric the team ranks by with log_metric. That name stays the same in every script, so comparisons line up.
+    followUps: []
+  - level: scenario
+    q: 'Two teammates log "AUC" and "auc". What goes wrong?'
+    a: >-
+      The runs don't line up in a comparison, because MLflow treats the names as different metrics. I'd agree one name, put it in the training template and check it in review.
+    followUps: []
+revision:
+  keyPoints:
+    - 'The workspace is an MLflow tracking server, and jobs log to an experiment.'
+    - 'autolog records parameters, common metrics and the model.'
+    - 'log_metric stores the number the team ranks by, under one agreed name.'
+    - 'Compare jobs in the studio, or in code with mlflow.search_runs.'
+    - 'Outside Azure, set the tracking URI to the workspace first.'
+  mistakes:
+    - 'Printing the score and never logging it.'
+    - 'Using a different metric name in each script.'
+    - 'Comparing runs from different datasets as if they were equal.'
+  examTips:
+    - '"Compare model performance across jobs" points to **Compare** in the studio or **mlflow.search_runs**.'
+    - '"Track from a local script" needs the **tracking URI** set to the workspace.'
+    - '"Log automatically" points to **mlflow.autolog()**.'
+  quick:
+    - q: 'What does autolog save?'
+      a: 'Parameters, common metrics and the model.'
+    - q: 'Which call stores a custom number?'
+      a: 'mlflow.log_metric.'
+    - q: 'Where do you compare jobs?'
+      a: 'In the studio, or with mlflow.search_runs.'
+    - q: 'Why must metric names match?'
+      a: 'Runs only line up when they log the same name.'
+    - q: 'Is the tracking URI set inside a job?'
+      a: 'Yes. It already points to the workspace.'
+references:
+  - title: 'Track ML experiments and models with MLflow'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-use-mlflow-cli-runs
+  - title: 'Manage experiments and runs with MLflow'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-track-experiments-mlflow
+  - title: 'Configure MLflow for Azure Machine Learning'
+    url: https://learn.microsoft.com/azure/machine-learning/how-to-use-mlflow-configure-tracking
+related:
+  - notebooks-and-training-script-jobs
+  - hyperparameter-tuning-with-sweep-jobs
+  - automated-ml-in-azure-ml
+---
+
+## Start with a question
+
+<Story question="Four people trained the same churn model this week. Which one did best?">
+
+Nobody can say. Priya printed her score to the screen, Ravi pasted his into a chat, and Asha kept hers in a spreadsheet with a different column name. The settings that produced each score are in nobody's notes.
+
+**MLflow tracking** fixes this. Each training run writes its **parameters** and **metrics** to the workspace, under an **experiment**. Then you ask the workspace which run had the best score, and it knows.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine a school science fair where every kid grows a bean plant a different way. One uses more water, one uses less sun.
+
+If everyone just says "mine grew tall" and walks away, nobody learns anything. So you hand out one score sheet. Each kid writes the settings and the height on the same lines.
+
+That sheet is **MLflow**. Each plant is a **run**. The whole fair is the **experiment**. Now you can see which settings grew the tallest plant.
+
+</Eli10>
+
+## The technical explanation
+
+### What gets tracked
+
+**MLflow** is an open-source tool for tracking machine learning work. Azure Machine Learning workspaces speak the MLflow API, so the same code logs to the workspace whether it runs in a notebook, a script or a job.
+
+| Piece | What it is | Example |
+| --- | --- | --- |
+| **Experiment** | A named group of related runs | `churn-training` |
+| **Run** | One execution of the training code | `churn-gbm-004` |
+| **Parameter** | A setting you chose, logged once | `n_estimators = 300` |
+| **Metric** | A number measured on the run, logged by name | `auc = 0.914` |
+| **Artifact** | A file the run produces | the model, a plot |
+| **Model** | The trained model in MLflow format | saved with the run |
+
+### Two ways to log
+
+**Autolog** is one line at the top of the script. It records the parameters, common metrics and the trained model for the library you use (scikit-learn, PyTorch, and others).
+
+**Manual logging** records exactly what you name. Use it for the metric your team ranks by:
+
+```python
+import mlflow
+
+mlflow.autolog()                 # parameters, common metrics and the model
+# ... train the model ...
+mlflow.log_metric("auc", auc)    # the number the team compares on
+mlflow.log_metric("f1", f1)
+```
+
+Inside an Azure Machine Learning job, a run is already started and the **tracking URI** already points to the workspace. On a compute instance the same is true. From your own laptop you install `mlflow` and `azureml-mlflow`, then set the tracking URI to the workspace's MLflow URI before you log.
+
+### Comparing jobs
+
+There are two ways to answer "which run was best?".
+
+- **In the studio.** Open **Jobs**, filter to the experiment, tick the jobs and choose **Compare**. You get charts of the metrics and a table of the parameters.
+- **In code.** `mlflow.search_runs` returns the runs as a table that you can sort:
+
+```python
+runs = mlflow.search_runs(experiment_names=["churn-training"],
+                          order_by=["metrics.auc DESC"])
+print(runs[["run_id", "params.n_estimators", "metrics.auc"]])
+```
+
+A comparison only works when the runs are alike. They need the **same metric name**, and they should use the **same test data**. A better score on an easier dataset tells you nothing.
+
+<TryIt labs="mlo-train-compare-runs" text="Read the training script, list the experiment with MLflow and compare four churn runs by auc." />
+
+<Callout type="exam">
+Two phrases to watch for. **"Compare model performance across jobs"** points to the **Compare** button in the studio or **mlflow.search_runs**. **"Track runs from a script on a laptop"** means you must set the **tracking URI** to the workspace. Inside a job, you don't.
+</Callout>
+
+<DeepDive title="Why metric names matter more than they seem">
+
+MLflow stores a metric as a name and a value. If one script logs `auc` and another logs `AUC` or `roc_auc`, MLflow sees three different metrics. A sorted comparison then silently skips the runs that used the other spelling.
+
+Teams fix this with a shared training template that logs the agreed names, and a review step that checks them. It is a small habit, and it saves an afternoon of confusion before every model review.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="Four data scientists trained churn models in separate notebooks. Scores lived in chat messages and spreadsheets, and the chosen model couldn't be traced back to its settings."
+  service="Azure Machine Learning with MLflow tracking: every script calls mlflow.autolog() and logs auc and f1 under the same names, in the experiment churn-training."
+  why="All runs land in one experiment with their parameters, so the team compares them in the studio and can name the exact run behind the model in production."
+  outcome="The model review takes minutes instead of a day, and every deployed model points back to the run that produced it."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Several people or several runs need to be compared on one metric.',
+    'You need to trace a model back to the code, settings and data that produced it.',
+    'The same tracking code should work in a notebook, a script and a job.',
+  ]}
+  avoid={[
+    'A throwaway test you will never look at again.',
+    'Logging huge arrays on every step, which slows the job and fills storage.',
+    'Comparing runs that used different test data as if they were equal.',
+  ]}
+  alternatives={[
+    '<strong>Automated ML</strong> when you want Azure to run and rank the comparisons for you.',
+    '<strong>A sweep job</strong> when the runs differ only by hyperparameters.',
+    '<strong>A shared spreadsheet</strong> for a one-off, if nobody needs to trace it later.',
+  ]}
+/>

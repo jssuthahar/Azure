@@ -1,0 +1,179 @@
+{
+ "cert": "ai-300",
+ "domain": 3,
+ "topic": "foundry-managed-identity-and-rbac",
+ "questions": [
+  {
+   "id": "mlo-gen-iam-1",
+   "type": "single",
+   "scenario": "A support app runs in Azure Container Apps and calls a model in a Foundry project. The security team forbids secrets in application settings.",
+   "question": "Which approach should the team use to authenticate the app?",
+   "options": [
+    {
+     "text": "Store the resource key in a Container Apps secret.",
+     "why": "A stored key is still a secret that can leak."
+    },
+    {
+     "text": "Create a shared service account and give its password to the app.",
+     "why": "A password is a secret, and shared accounts hide who did what."
+    },
+    {
+     "text": "Turn off authentication on the project endpoint.",
+     "why": "Foundry endpoints cannot be used without authentication."
+    },
+    {
+     "text": "Assign a managed identity to the app and grant it a role on the Foundry resource.",
+     "why": "Correct. The app gets tokens from Microsoft Entra ID as its identity, so no secret is stored."
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "A managed identity plus a role assignment gives the app access with no stored secret.",
+   "objective": "3.1.2"
+  },
+  {
+   "id": "mlo-gen-iam-2",
+   "type": "single",
+   "question": "An application only needs to send inference requests to models in a Foundry project. Which role follows the principle of least privilege?",
+   "options": [
+    {
+     "text": "Contributor on the subscription",
+     "why": "Contributor at subscription scope is far broader than the app needs."
+    },
+    {
+     "text": "Foundry Account Owner",
+     "why": "This role manages accounts and projects. It is for administrators, not for calling models."
+    },
+    {
+     "text": "Owner",
+     "why": "Owner allows full management, including deleting the resource."
+    },
+    {
+     "text": "Foundry User",
+     "why": "Correct. It grants data actions for building with and calling a project, and no management rights."
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "Foundry User is the least-privilege role for developers and apps that build with and call a project.",
+   "objective": "3.1.2"
+  },
+  {
+   "id": "mlo-gen-iam-3",
+   "type": "single",
+   "scenario": "Developers should work in the dev project but must not change anything in production.",
+   "question": "Where should the developers' role assignment be scoped?",
+   "options": [
+    {
+     "text": "On the resource group that holds all environments.",
+     "why": "That scope also covers the production project."
+    },
+    {
+     "text": "On the model deployment name.",
+     "why": "Role assignments are scoped to Azure resources, not to a deployment name."
+    },
+    {
+     "text": "On the support-dev project only.",
+     "why": "Correct. Role assignments can be scoped to a project, so access stops at the dev environment."
+    },
+    {
+     "text": "On the subscription.",
+     "why": "The subscription scope covers everything beneath it."
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "Scope decides where a role applies. Assign developers at the dev project and keep prod separate.",
+   "objective": "3.1.2"
+  },
+  {
+   "id": "mlo-gen-iam-4",
+   "type": "multi",
+   "question": "Which two settings help remove key-based access to a Foundry resource? (Select two.)",
+   "options": [
+    {
+     "text": "Disable local authentication on the resource.",
+     "why": "Correct. With local auth disabled, keys are not accepted."
+    },
+    {
+     "text": "Use Azure Policy to deny resources that allow local authentication.",
+     "why": "Correct. Policy can enforce the setting across a subscription."
+    },
+    {
+     "text": "Put the key in a longer environment variable name.",
+     "why": "Naming does not make a key safer."
+    },
+    {
+     "text": "Rotate the key every year.",
+     "why": "Rotation shortens exposure but keys still work."
+    }
+   ],
+   "answer": [
+    0,
+    1
+   ],
+   "explanation": "Disable local authentication and enforce it with policy so Microsoft Entra ID is the only way in.",
+   "objective": "3.1.2"
+  },
+  {
+   "id": "mlo-gen-iam-5",
+   "type": "single",
+   "scenario": "A managed identity was created for the support app and the app now returns HTTP 403 when it calls the model.",
+   "question": "What is the most likely missing step?",
+   "options": [
+    {
+     "text": "Increasing the model deployment capacity.",
+     "why": "Capacity problems return throttling errors, not 403."
+    },
+    {
+     "text": "Adding a tag to the identity.",
+     "why": "A tag does not grant access."
+    },
+    {
+     "text": "Assigning a role to the identity at the resource or project scope.",
+     "why": "Correct. An identity has no access until a role is assigned."
+    },
+    {
+     "text": "Creating a second Foundry resource.",
+     "why": "Another resource would not fix a missing role."
+    }
+   ],
+   "answer": [
+    2
+   ],
+   "explanation": "Having an identity is not the same as having access. A role assignment grants it.",
+   "objective": "3.1.2"
+  },
+  {
+   "id": "mlo-gen-iam-6",
+   "type": "single",
+   "question": "What is the difference between a system-assigned and a user-assigned managed identity?",
+   "options": [
+    {
+     "text": "A system-assigned identity can only sign in from a browser.",
+     "why": "Managed identities are for services, not browsers."
+    },
+    {
+     "text": "A system-assigned identity uses a password and a user-assigned identity uses a certificate.",
+     "why": "Neither type uses a password you manage."
+    },
+    {
+     "text": "A user-assigned identity works only outside Azure.",
+     "why": "Both types are for Azure resources."
+    },
+    {
+     "text": "A system-assigned identity is tied to one resource and deleted with it. A user-assigned identity is created separately and can be shared by several resources.",
+     "why": "Correct. Lifecycle and sharing are the difference."
+    }
+   ],
+   "answer": [
+    3
+   ],
+   "explanation": "System-assigned identities share the life of their resource. User-assigned identities are standalone and reusable.",
+   "objective": "3.1.2"
+  }
+ ]
+}

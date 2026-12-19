@@ -34,8 +34,14 @@ import { masbuild } from './multi/masbuild';
 import { mastools } from './multi/mastools';
 import { maseval } from './multi/maseval';
 import { massecure } from './multi/massecure';
+import { mloinfra } from './mlops/mloinfra';
+import { mlotrain } from './mlops/mlotrain';
+import { mlodeploy } from './mlops/mlodeploy';
+import { mlogenai } from './mlops/mlogenai';
+import { mloquality } from './mlops/mloquality';
+import { mlooptimize } from './mlops/mlooptimize';
 
-const BUILDERS: Record<Mode3D, (c: Ctx) => Ctl> = { datacenter, zones, regions, redundancy, scale, network, governance, identity, responsible, genai, foundry, perception, containers, vectordata, messaging, observe, copilotflow, copilotcontext, copilotagent, copilotgov, adminidentity, adminstorage, admincompute, adminapps, adminnet, adminops, agentplan, agentgen, agentvision, agenttext, agentextract, masarch, masbuild, mastools, maseval, massecure };
+const BUILDERS: Record<Mode3D, (c: Ctx) => Ctl> = { datacenter, zones, regions, redundancy, scale, network, governance, identity, responsible, genai, foundry, perception, containers, vectordata, messaging, observe, copilotflow, copilotcontext, copilotagent, copilotgov, adminidentity, adminstorage, admincompute, adminapps, adminnet, adminops, agentplan, agentgen, agentvision, agenttext, agentextract, masarch, masbuild, mastools, maseval, massecure, mloinfra, mlotrain, mlodeploy, mlogenai, mloquality, mlooptimize };
 
 export function webglOk() {
   try {

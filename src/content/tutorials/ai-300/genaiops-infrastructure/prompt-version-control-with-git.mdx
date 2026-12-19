@@ -1,0 +1,199 @@
+---
+title: 'Version Control for Prompts with Git'
+seoTitle: 'Version Control for Prompts with Git | AI-300'
+description: 'Keep prompts as files in Git: change them on a branch, review the diff with evaluation scores, tag releases, load the tag in the app and roll back by revert.'
+answer: >-
+  Treat a prompt like code. Keep it as a **text file** in a **Git repository**, change it on a **branch**, review the **diff** in a **pull request** with the evaluation scores attached, **merge**, and **tag** the release. The app loads a **tag**, not "latest", so production changes only when you move the tag. To roll back, **revert** the commit. You get history, review and a safe way back.
+updated: 2026-12-18
+readingMinutes: 10
+keyTerms:
+  - term: Branch
+    definition: >-
+      A separate line of work in Git where a change can be made and tested without touching main.
+  - term: Pull request
+    definition: >-
+      A request to merge a branch, showing the diff and discussion so others can review it.
+  - term: Tag
+    definition: >-
+      A fixed name for one commit, such as v1.3, used to mark a release.
+  - term: Revert
+    definition: >-
+      A new commit that undoes an earlier commit and keeps the history.
+  - term: Diff
+    definition: >-
+      The lines added and removed between two versions of a file.
+interview:
+  - level: beginner
+    q: 'Why keep prompts in Git?'
+    a: >-
+      A prompt change can change every answer the app gives. In Git you can see who changed what, review it before it ships, and go back to an earlier version in one step. In a portal text box you can do none of that.
+    followUps: []
+  - level: intermediate
+    q: 'How does the app know which prompt version to use?'
+    a: >-
+      It loads a tag such as v1.3 from the repository, or a build output made from that tag. Tags don't move, so production changes only when we move the tag deliberately.
+    followUps: []
+  - level: experienced
+    q: 'What does a good pull request for a prompt contain?'
+    a: >-
+      The diff, a short reason, and the evaluation scores from a CI run on the test set, compared with the current version. Reviewers approve on evidence, and the run is automated so nobody skips it.
+    followUps: []
+  - level: scenario
+    q: 'v1.3 made answers worse. What now?'
+    a: >-
+      Revert the commit, run the evaluation on the result, and tag it as the next version. I wouldn't force-push, because that rewrites history others have copied. The revert keeps a record of the mistake and the fix.
+    followUps: []
+revision:
+  keyPoints:
+    - 'Store prompts as text files in Git, next to the code.'
+    - 'Change on a branch and merge through a pull request.'
+    - 'Attach evaluation scores to the pull request.'
+    - 'Tag each release and load the tag in the app.'
+    - 'Roll back with a revert, not a force push.'
+  mistakes:
+    - 'Editing the live prompt in a portal text box.'
+    - 'Loading "latest" from main in production.'
+    - 'Committing keys or customer data in a prompt file.'
+  examTips:
+    - '"Review before production" points to a **pull request**.'
+    - '"Exact tested version" points to a **tag**.'
+    - '"Undo a bad release and keep history" points to a **revert**.'
+  quick:
+    - q: 'What isolates a prompt change?'
+      a: 'A branch.'
+    - q: 'What names an exact release?'
+      a: 'A tag.'
+    - q: 'What undoes a commit and keeps history?'
+      a: 'A revert.'
+    - q: 'What shows what changed?'
+      a: 'A diff.'
+    - q: 'What should a PR include besides the diff?'
+      a: 'Evaluation scores.'
+references:
+  - title: 'Prompty: a file format for prompts'
+    url: https://prompty.ai/
+  - title: 'Pro Git: Git branching basics'
+    url: https://git-scm.com/book/en/v2/Git-Branching-Branches-in-a-Nutshell
+  - title: 'Evaluate generative AI apps in CI with GitHub Actions'
+    url: https://learn.microsoft.com/azure/ai-foundry/how-to/evaluation-github-action
+related:
+  - prompt-design-and-variants
+  - deploy-foundry-with-bicep-and-cli
+  - foundation-model-versioning-and-ptu
+---
+
+## Start with a question
+
+<Story question="Who changed the prompt last Tuesday, and what did it say before?">
+
+A newsroom doesn't print a story the moment a reporter finishes typing. An editor reads the changes, marks what was added and removed, and approves it. If a printed story turns out wrong, the paper knows who changed what and can publish a correction.
+
+A prompt needs the same newsroom. It shapes every answer your app gives, so it deserves **history**, **review** and a **way to take it back**. Git gives you all three.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine you're writing a story with friends in a shared notebook. If everyone scribbles on the same page, it turns into a mess and nobody knows who wrote what.
+
+Git is a magic notebook. Every time someone changes the story, it saves a **snapshot**. You can write on your own **branch** (a copy page) and ask a friend to read it before it goes into the real story. You can stick a **label** on a snapshot, like "version 1.3". And if the new page is worse, you can **flip back** to the old one.
+
+</Eli10>
+
+## The technical explanation
+
+### The flow, step by step
+
+| Step | Git feature | What it protects |
+| --- | --- | --- |
+| 1. Try a change | **Branch** (`prompt/refund-wording`) | Production keeps using the old prompt |
+| 2. Ask for review | **Pull request** | Someone else reads the **diff** |
+| 3. Prove it | **CI evaluation run** | Scores on the test set sit next to the diff |
+| 4. Release | **Merge, then tag** (`v1.3`) | A named, fixed version |
+| 5. Use it | The app loads the **tag** | Production changes only when you move the tag |
+| 6. Undo | **Revert** | History stays, behaviour goes back |
+
+### What the repository holds
+
+Keep prompts as plain text next to the code. A Prompty file puts the prompt and its model settings in one file:
+
+```text
+support-prompts/
+  genaiops-support.prompty     # the prompt template
+  tests/questions.jsonl        # the test set
+  .github/workflows/eval.yml   # runs the evaluation on every pull request
+```
+
+Text diffs cleanly, so a reviewer can see exactly what a change did:
+
+```diff
+  Answer only from the Context.
+- Answer in four sentences.
++ Answer in two sentences, then "Source: <policy name>".
+  Never promise a refund.
+```
+
+### The commands you need
+
+```bash
+git -C support-prompts log --oneline                 # history, with tags
+git -C support-prompts diff v1.1 v1.2                # what changed between two releases
+git -C support-prompts checkout -b prompt/restore-grounding   # a safe place to work
+git -C support-prompts revert v1.2                   # undo a release, keep history
+git -C support-prompts tag -a v1.3 -m "Restore grounding rules"   # name the fix
+```
+
+(The `-C support-prompts` part tells Git which folder to work in. In your own terminal you would `cd` there first.)
+
+### Rules that keep it safe
+
+- **Never edit the live prompt.** Every change goes through a branch and a pull request.
+- **No secrets and no customer data** in prompt files. A repository is read by many people.
+- **Pin by tag** in production. "Latest on main" moves whenever anyone merges.
+- **Revert, don't rewrite.** A force push erases history that others already copied.
+- **Run the evaluation in CI.** A check that depends on someone remembering to run it will eventually be skipped.
+
+<TryIt labs="mlo-genaiops-prompts-git" text="Read the history, find the commit that shortened answers too far, revert it on a branch and tag the fix." />
+
+<Callout type="exam">
+Match the Git feature to the need. "Don't affect production while trying" is a **branch**. "Reviewer sees what changed" is a **pull request with a diff**. "Exact version in production" is a **tag**. "Undo and keep history" is a **revert**. "Approve with evidence" is a **CI evaluation attached to the pull request**.
+</Callout>
+
+<DeepDive title="Prompts and the model version travel together">
+
+A prompt is tested against one model and one version. If you move the model to a new version, the same prompt can behave differently. Record the model deployment name and version in the same file or release notes as the prompt tag, and run the evaluation again when either one changes. That way "v1.3" means a prompt on a known model, and a rollback restores both.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="Someone shortened the support prompt in the portal before a sale. Answers stopped citing policies, and nobody could say what the old text was."
+  service="A support-prompts repository in GitHub: branches for changes, pull requests with an automatic evaluation run, tags for releases, and an app that loads the tag from its configuration."
+  why="The diff showed the dropped rule, the evaluation scores showed the groundedness fall, and a revert plus a new tag put the old behaviour back in minutes."
+  outcome="Every prompt in production now has an author, a review and a tag, and a rollback is one commit."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'The prompt affects customers, money or policy answers.',
+    'More than one person edits the prompt.',
+    'You need to prove which prompt version produced an answer.',
+  ]}
+  avoid={[
+    'Editing prompts live with no review in production.',
+    'Putting keys, customer data or personal details in prompt files.',
+    'Loading "latest" from main in a production app.',
+  ]}
+  alternatives={[
+    '<strong>Foundry portal prompt versions</strong> for quick experiments before the prompt moves to Git.',
+    '<strong>A configuration service</strong> that serves a tagged prompt to the app.',
+    '<strong>A prompt registry</strong> if your organisation already runs one.',
+  ]}
+/>

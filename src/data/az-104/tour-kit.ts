@@ -32,7 +32,7 @@ export function wizard(title: string, crumbs: string[], tabs: string[], pages: P
     say: p.say,
   }));
 }
-export const wiz = (title: string, crumbs: string[], tabs: string[], tab: number, groups: Group[], intro?: string): Screen => ({ s: 'create', title, crumbs, tabs, tab, groups, intro, valid: tab === tabs.length - 1 });
+export const wiz = (title: string, crumbs: string[], tabs: string[], tab: number, groups: Group[], intro?: string, go?: string): Screen => ({ s: 'create', title, crumbs, tabs, tab, groups, intro, go, valid: tab === tabs.length - 1 });
 export const done = (name: string, say: string, rg = RG): Step => ({ sc: { s: 'deploy', name, done: true, rg }, t: 'btn:Go to resource', say, toast: '✅ **Deployment succeeded**' });
 export const proj = (rg = RG): Group => ({ h: 'Project details', p: 'Select the subscription to manage deployed resources and costs. Use resource groups like folders to organize and manage all your resources.', f: [['Subscription *', 'Contoso Production'], ['Resource group *', rg, 's', 'Create new']] });
 export const summary = (rows: [string, string][]): Group[] => [{ h: 'Summary', f: rows.map(([k, v]) => [k, v, 'i'] as Field) }];
