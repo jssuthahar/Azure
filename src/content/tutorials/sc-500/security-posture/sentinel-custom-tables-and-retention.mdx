@@ -1,0 +1,204 @@
+---
+title: Custom Log Tables and Data Retention in Sentinel
+seoTitle: Sentinel Custom Tables and Data Retention | SC-500
+description: Create custom _CL log tables for Sentinel, then set analytics and total retention and move low-value data to the lower-cost data lake tier.
+answer: >-
+  A **custom table** stores data that has no built-in table. Its name ends in **`_CL`**, it needs a **TimeGenerated** column, and data is sent through a **data collection rule** and the **Logs Ingestion API**. Sending needs the **Monitoring Metrics Publisher** role. For **retention**, the **Analytics tier** keeps data hot for rules and hunting, and **total retention** can reach **12 years**. Rarely queried data can move to the cheaper **data lake tier**, managed from **Configuration → Tables**.
+updated: 2026-12-21
+readingMinutes: 11
+keyTerms:
+  - term: Custom table
+    definition: A workspace table you create for data that no built-in table fits, with a name ending in _CL.
+  - term: Logs Ingestion API
+    definition: The Azure Monitor API that sends data to a table through a data collection endpoint and a data collection rule.
+  - term: Data collection endpoint
+    definition: The URL your app or script sends data to, which routes it to a data collection rule.
+  - term: Analytics tier
+    definition: The hot tier that supports analytics rules, hunting, workbooks and playbooks.
+  - term: Data lake tier
+    definition: A low-cost tier for long-term data, queried with KQL jobs, search jobs and notebooks, with limited real-time features.
+  - term: Total retention
+    definition: The whole time data is kept, including time in the data lake, up to 12 years.
+  - term: Summary rule
+    definition: A scheduled query that aggregates large volumes of data into a smaller table.
+interview:
+  - level: beginner
+    q: Why create a custom table?
+    a: >-
+      When data doesn't fit a built-in table, like JSON from a partner system. I define the columns once, and every record is then stored and queried like any other log.
+    followUps: []
+  - level: intermediate
+    q: What does a custom table need before data arrives?
+    a: >-
+      The table with a TimeGenerated column and a name ending in _CL, a data collection rule that maps incoming fields to columns, a data collection endpoint, and permission for the sender: Monitoring Metrics Publisher on the DCR. The DCR, endpoint and workspace must be in the same region.
+    followUps: []
+  - level: experienced
+    q: What is the difference between analytics retention and total retention?
+    a: >-
+      Analytics retention is how long data stays in the hot Analytics tier where rules and hunting work. Total retention is the full time it's kept, including the cheaper lake period, up to 12 years. After the analytics period, the data stays queryable through lake features only.
+    followUps: []
+  - level: scenario
+    q: Regulators want seven years of firewall logs, but analysts search only the last 90 days. What do you do?
+    a: >-
+      Keep analytics retention at 90 days so detections work, and set total retention to seven years. Or move the table to the data lake tier if no analytics rule needs it, and use KQL jobs when an investigation needs older data.
+    followUps: []
+  - level: architecture
+    q: Why can't some tables go to the data lake tier?
+    a: >-
+      Some tables feed near-real-time features in Microsoft security services, so they must stay in the Analytics tier. Also, resetting a connector's table to the default 30 days disables the connector in the Azure portal, so I check before I change a table.
+    followUps: []
+revision:
+  keyPoints:
+    - Custom table names end in _CL, and TimeGenerated is required.
+    - Data arrives through a DCR and the Logs Ingestion API using a data collection endpoint.
+    - Sending needs the Monitoring Metrics Publisher role.
+    - DCR, endpoint and workspace must be in the same region.
+    - Analytics tier is hot; data lake tier is low-cost with limited real-time features.
+    - Total retention can reach 12 years.
+  mistakes:
+    - Forgetting the TimeGenerated column.
+    - Moving a table that analytics rules depend on to the lake.
+    - Mixing regions for the DCR, the endpoint and the workspace.
+  examTips:
+    - '"Store JSON from a partner app" = **custom table** (_CL) with a **DCR**.'
+    - '"Keep for years, rarely query" = **long total retention** or **data lake tier**.'
+    - '"Sender must be authorised" = **Monitoring Metrics Publisher**.'
+  quick:
+    - q: What suffix do custom tables use?
+      a: _CL.
+    - q: Which column is mandatory?
+      a: TimeGenerated.
+    - q: What is the maximum total retention?
+      a: 12 years.
+    - q: Which CLI command makes a table?
+      a: az monitor log-analytics workspace table create.
+    - q: Where do you manage a table in Sentinel?
+      a: Configuration, Tables, Manage table.
+references:
+  - title: Create a custom table in Azure Monitor Logs
+    url: https://learn.microsoft.com/azure/azure-monitor/logs/create-custom-table
+  - title: Logs Ingestion API in Azure Monitor
+    url: https://learn.microsoft.com/azure/azure-monitor/logs/logs-ingestion-api-overview
+  - title: Manage data retention in a Log Analytics workspace
+    url: https://learn.microsoft.com/azure/azure-monitor/logs/data-retention-configure
+  - title: Manage data tiers and retention in Microsoft Sentinel
+    url: https://learn.microsoft.com/azure/sentinel/manage-data-overview
+related:
+  - sentinel-syslog-cef-windows-events
+  - sentinel-automation-and-playbooks
+---
+
+## Start with a question
+
+<Story question="Seven years of logs, but analysts only look at last week's. Why pay hot-storage prices for all of it?">
+
+You shouldn't. Detection rules and hunting queries need recent data to be fast. Old data is mostly for auditors and the rare investigation.
+
+Sentinel lets you split the two. Keep the last weeks **hot** in the Analytics tier, keep the rest cheaply in the **data lake**, and set **total retention** for as long as the law needs. And when a partner sends data that no built-in table fits, you create a **custom table** for it.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine your desk and your attic.
+
+The desk holds what you're using this week: it's close and quick, but small and costly. The attic holds old boxes: slow to reach, but cheap and huge.
+
+Sentinel's Analytics tier is the desk. The data lake is the attic. A custom table is a new labelled drawer for something that didn't fit any drawer you had.
+
+</Eli10>
+
+## The technical explanation
+
+### Custom tables
+
+A custom table holds data without a built-in table. The rules:
+
+- The name ends in **`_CL`** (the portal adds it for you).
+- A **TimeGenerated** column (datetime) is required.
+- It uses a **DCR-based** model: a **data collection rule** maps the incoming fields to columns.
+- Plans are **Analytics**, **Basic** and **Auxiliary** (the lake option).
+
+You can create one in the portal (**Log Analytics workspace → Tables → Create → New custom log (DCR-based)**), by uploading a sample JSON to define columns, or with the CLI:
+
+```bash
+az monitor log-analytics workspace table create \
+  --resource-group rg-sentinel-prod \
+  --workspace-name law-sentinel-prod \
+  --name PartnerFeed_CL \
+  --columns TimeGenerated=datetime Source=string Severity=int Message=string \
+  --retention-time 90 --total-retention-time 365
+```
+
+To send data, an app or script calls the **Logs Ingestion API** at a **data collection endpoint (DCE)**, with the **DCR immutable ID** and the stream name. The sender (a service principal or managed identity) needs **Monitoring Metrics Publisher** on the DCR. The **DCR, DCE and workspace must be in the same region**.
+
+<TryIt labs="sec-ps-sentinel-custom-table" text="Create a custom _CL table, set retention and total retention, and move it to the Basic plan." />
+
+### Retention and tiers
+
+| | Analytics tier | Data lake tier |
+| --- | --- | --- |
+| Use for | Detections, hunting, workbooks, playbooks | Compliance, forensics, trends |
+| Cost | Higher | Low |
+| Real-time analytics rules | Yes | No |
+| Query with | KQL, hunting, rules | KQL jobs, search jobs, notebooks |
+
+Retention has two settings:
+
+- **Analytics retention.** How long data stays in the Analytics tier. The default is 30 days; tables of the Sentinel solution are free for 90 days. You can extend it to two years, at a charge.
+- **Total retention.** How long the data is kept in all, up to **12 years**, with the part after analytics retention held in the lake.
+
+Manage tables in Sentinel under **Configuration → Tables → Manage table**, where you pick the tier and retention. Some tables must stay in the Analytics tier. Careful: resetting a connector's table to the 30-day default disables that connector in the Azure portal.
+
+The **data lake** is onboarded under **System → Settings → Microsoft Sentinel → Data lake**. Don't delete the subscription or resource group it bills to. To reduce volume, **summary rules** run a scheduled query and write an aggregate into a smaller table.
+
+<Flow
+  caption="A table's life in Sentinel"
+  steps={[
+    { title: 'Create table', text: '_CL name, TimeGenerated, DCR.' },
+    { title: 'Ingest', text: 'Logs Ingestion API through a DCE.' },
+    { title: 'Hot period', text: 'Analytics tier for rules and hunting.' },
+    { title: 'Long term', text: 'Data lake, up to 12 years in total.' },
+  ]}
+/>
+
+<Callout type="exam">
+"Name of a custom table" ends in **_CL**, and **TimeGenerated** is mandatory. A sender needs **Monitoring Metrics Publisher**. For retention, read the words: "keep for seven years, search the last 90 days" is **90 days analytics retention with total retention of seven years**. If a table feeds an **analytics rule**, keep it in the **Analytics** tier.
+</Callout>
+
+<DeepDive title="Search jobs, restore and KQL jobs">
+
+Older data in long retention isn't lost; it's just not in the hot path. **Search jobs** scan long-retention data for a term and write the matches into a new table you can query. **Restore** brings a time slice back into a hot table for a while. In the data lake, **KQL jobs** and notebooks run heavy queries over cheap storage. Pick the tool by the question: a quick lookup is a search job, a deep forensic study of a month is a restore, and recurring analysis over years is a KQL job.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Adatum Payments (fictional)"
+  industry="Financial services"
+  problem="A partner system sent JSON events with no matching table, and regulators required seven years of firewall logs that analysts almost never queried."
+  service="A custom table PartnerFeed_CL fed through the Logs Ingestion API and a DCR, 90 days of analytics retention, total retention of seven years, and firewall logs moved to the data lake tier."
+  why="The partner data was queryable like any other table, and hot storage was used only where detections needed it."
+  outcome="Ingestion costs for firewall logs dropped sharply, and the audit still had its seven years."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'You ingest data from a source that has no built-in table.',
+    'Regulation needs long retention for data analysts rarely search.',
+    'You can summarise big data into a smaller table for daily use.',
+  ]}
+  avoid={[
+    'Moving a table to the data lake if an analytics rule reads it.',
+    'Creating custom tables for data that an existing table already covers.',
+  ]}
+  alternatives={[
+    '<strong>Azure Storage or Data Explorer</strong> for archives that never need Sentinel.',
+    '<strong>Summary rules</strong> to keep a small, hot aggregate and leave the raw data cold.',
+  ]}
+/>

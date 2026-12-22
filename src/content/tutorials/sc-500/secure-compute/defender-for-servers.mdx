@@ -1,0 +1,188 @@
+---
+title: "Defender for Servers with Azure Arc: Onboarding, EDR and Scanning"
+seoTitle: Defender for Servers, Azure Arc, EDR and Scanning | SC-500
+description: Pick Defender for Servers Plan 1 or 2, onboard on-premises and multicloud machines with Azure Arc, and set up EDR, scanning and file integrity monitoring.
+answer: >-
+  **Defender for Servers** protects Azure VMs and **Azure Arc-enabled** machines (on-premises, AWS, GCP). **Plan 1** gives **Defender for Endpoint** EDR and vulnerability scanning. **Plan 2** adds **agentless scanning** (vulnerabilities, malware, secrets), **file integrity monitoring**, **just-in-time access**, OS configuration assessment and compliance. You turn the plan on per subscription under **Environment settings**, then tune the **Settings and monitoring** options.
+updated: 2026-12-21
+readingMinutes: 11
+keyTerms:
+  - term: Defender for Servers
+    definition: The Defender for Cloud plan that protects Windows and Linux servers in Azure, on-premises and in other clouds.
+  - term: Azure Arc
+    definition: A service that projects non-Azure machines into Azure Resource Manager so Azure security and policy can manage them.
+  - term: EDR
+    definition: Endpoint detection and response, delivered by Microsoft Defender for Endpoint on the server.
+  - term: Agentless scanning
+    definition: Scanning of a VM's disk snapshots for vulnerabilities, malware and secrets, with nothing installed on the VM. A Plan 2 capability.
+  - term: File integrity monitoring (FIM)
+    definition: Detects changes to files, registry keys and services that could mean tampering. A Plan 2 capability, not on by default.
+  - term: Connected Machine agent
+    definition: The Azure Arc agent that registers a non-Azure server as an Arc-enabled server.
+interview:
+  - level: beginner
+    q: What does Azure Arc do for a server in your own datacenter?
+    a: >-
+      It registers the server in Azure as a resource. Once it appears there, Defender for Cloud, Azure Policy and Machine Configuration can manage it like an Azure VM.
+    followUps: []
+  - level: intermediate
+    q: Which plan do you need for agentless malware scanning and JIT access?
+    a: >-
+      Plan 2. Plan 1 covers the EDR and vulnerability scanning, but agentless scanning, JIT, file integrity monitoring and compliance features are Plan 2.
+    followUps:
+      - q: Can you mix plans in one subscription?
+        a: >-
+          Yes. You can set the plan per resource with the Defender for Cloud pricing API or at resource level, so test servers can sit on Plan 1.
+  - level: experienced
+    q: An AWS EC2 instance shows no alerts and no recommendations. What do you check?
+    a: >-
+      Whether it is onboarded through the AWS connector with Arc auto-provisioning on, whether Defender for Servers is enabled on that connector, and that the Arc agent and Defender for Endpoint extension are healthy.
+    followUps: []
+  - level: architecture
+    q: Design server protection for 500 on-premises servers with no new agents allowed.
+    a: >-
+      Arc onboarding needs the Connected Machine agent, so negotiate that single agent. Then use Defender for Servers Plan 2 so Defender for Endpoint, vulnerability scanning and the Machine Configuration extension arrive through Arc extensions rather than separate installs.
+    followUps: []
+revision:
+  keyPoints:
+    - Plan 1 is Defender for Endpoint (EDR) plus vulnerability scanning. Plan 2 adds agentless scanning, FIM, JIT, compliance and OS configuration assessment.
+    - AWS and GCP machines need Azure Arc to receive full server protection.
+    - Settings and monitoring (vulnerability assessment, endpoint protection, agentless scanning, FIM) are configured under Environment settings.
+    - FIM is not enabled by default and needs a data collection rule.
+    - Plan 2 includes 500 MB per day of free Log Analytics ingestion per server for security data.
+  mistakes:
+    - Enabling the plan but leaving the Defender for Endpoint integration or vulnerability assessment extension off.
+    - Expecting FIM to work on Plan 1.
+    - Forgetting that Arc machines must be onboarded before Defender for Cloud can see them.
+  examTips:
+    - '"No agent on the VM, find malware and secrets in the disk" = **agentless scanning (Plan 2)**.'
+    - '"Servers outside Azure" = **Azure Arc** (or a multicloud connector that onboards through Arc).'
+    - '"Detect changes to registry and system files" = **file integrity monitoring**.'
+  quick:
+    - q: Which plan adds just-in-time access?
+      a: Plan 2.
+    - q: What brings an on-premises server into Azure?
+      a: Azure Arc.
+    - q: What product provides EDR in Defender for Servers?
+      a: Microsoft Defender for Endpoint.
+    - q: Is file integrity monitoring on by default?
+      a: No.
+    - q: Where do you turn the plan on?
+      a: Defender for Cloud, Environment settings.
+references:
+  - title: Defender for Servers overview
+    url: https://learn.microsoft.com/azure/defender-for-cloud/defender-for-servers-introduction
+  - title: Plan your Defender for Servers deployment
+    url: https://learn.microsoft.com/azure/defender-for-cloud/plan-defender-for-servers
+  - title: Enable Defender for Servers
+    url: https://learn.microsoft.com/azure/defender-for-cloud/tutorial-enable-servers-plan
+  - title: File integrity monitoring overview
+    url: https://learn.microsoft.com/azure/defender-for-cloud/file-integrity-monitoring-overview
+related:
+  - bastion-and-just-in-time-access
+  - azure-machine-configuration
+  - vm-disk-encryption-and-trusted-launch
+---
+
+## Start with a question
+
+<Story question="Half your servers are in Azure, a third are in a datacenter, and the rest are in AWS. Do you really need three security tools?">
+
+No. **Defender for Servers** treats all three the same once the non-Azure machines are brought in through **Azure Arc**. One plan, one set of recommendations, one alert queue in Defender for Cloud.
+
+The real questions are which plan you need and which of the settings you leave switched on. That's what the exam tests.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine a school with three buildings in different towns. A guard patrols each one with a different walkie-talkie, so nobody hears the whole story.
+
+Arc gives every building the same walkie-talkie. Defender for Servers is the control room. Plan 1 gives each guard a good alarm. Plan 2 adds cameras that look in the cupboards without anyone opening the door, plus a lock that only opens on request.
+
+</Eli10>
+
+## The technical explanation
+
+### Plan 1 and Plan 2
+
+| Capability | Plan 1 | Plan 2 |
+| --- | --- | --- |
+| **Defender for Endpoint** EDR (alerts, isolation, investigation) | Yes | Yes |
+| Vulnerability scanning (Defender Vulnerability Management) | Yes | Yes, with premium features |
+| **Agentless scanning** (vulnerabilities, malware, secrets) | No | **Yes** |
+| **File integrity monitoring** | No | **Yes** |
+| **Just-in-time VM access** | No | **Yes** |
+| OS configuration assessment (Machine Configuration), regulatory compliance | No | Yes |
+| Free Log Analytics ingestion | No | 500 MB per server per day |
+
+There's a 30-day trial. Pick Plan 2 when you need the Plan 2 features. Plan 1 suits servers where you only need EDR.
+
+<TryIt labs="sec-cp-defender-for-servers" text="Turn on Plan 1, get refused on a sub-plan that doesn’t exist, then move to Plan 2 with file integrity monitoring and agentless scanning on." />
+
+### Onboarding with Azure Arc
+
+Azure VMs are already resources, so they onboard automatically when the plan is on. For everything else:
+
+1. **On-premises or other hosting:** install the **Azure Connected Machine agent** (a script from the portal, or at scale with Group Policy, Configuration Manager or Ansible). The machine becomes an `Microsoft.HybridCompute/machines` resource.
+2. **AWS and GCP:** create a **connector** in Environment settings. It discovers instances and can **auto-provision Arc**.
+3. Turn on **Defender for Servers** for the subscription (or connector). Defender for Cloud then deploys the **Defender for Endpoint** extension through Arc.
+
+### Settings and monitoring
+
+Under **Environment settings, your subscription, Defender for Servers, Settings and monitoring** you decide which components deploy automatically:
+
+| Component | What it does |
+| --- | --- |
+| **Vulnerability assessment for machines** | Uses Defender Vulnerability Management by default |
+| **Endpoint protection** | Deploys Defender for Endpoint |
+| **Agentless scanning for machines** | Snapshots disks to find vulnerabilities, malware and secrets |
+| **File integrity monitoring** | Watches files, registry and services. **Not on by default.** It uses a data collection rule to choose which paths. |
+
+<Flow caption="From an unmanaged server to protected" steps={[
+  { title: 'Arc onboard', text: 'Install the Connected Machine agent, or use a multicloud connector.' },
+  { title: 'Enable the plan', text: 'Turn on Plan 1 or 2 for the subscription.' },
+  { title: 'Tune settings', text: 'Agentless scanning, FIM, vulnerability assessment.' },
+  { title: 'Act on findings', text: 'Fix recommendations, triage Defender for Endpoint alerts.' },
+]} />
+
+<Callout type="exam">
+Read the scenario for the **word that decides the plan**. "Agentless", "secrets on disk", "file integrity", or "JIT" means **Plan 2**. "Just EDR on a few servers" means **Plan 1**. For machines outside Azure, the answer is **Azure Arc**, not "install the Log Analytics agent", which is retired for this purpose.
+</Callout>
+
+<DeepDive title="Agentless scanning and what it can't see">
+
+Agentless scanning takes a snapshot of the VM's disks and analyses the copy in Microsoft's environment, so there's no performance hit and no agent to fail. It finds installed software with known CVEs, malware on disk, and plaintext secrets. It can't see anything only in memory, so it complements EDR rather than replacing it. Use the Defender for Endpoint sensor for live behaviour and agentless for deep, low-touch coverage.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fabrikam Manufacturing (fictional)"
+  industry="Manufacturing"
+  problem="Plant servers in three factories ran an old antivirus, nobody had a view of vulnerabilities, and an audit asked for evidence that system files weren't being altered."
+  service="Azure Arc onboarding of 220 servers, Defender for Servers Plan 2, agentless scanning, and file integrity monitoring on the SCADA gateways."
+  why="Arc brought the plant servers into one inventory. Plan 2 gave EDR, scanning without more agents on fragile machines, and FIM for the audit."
+  outcome="The audit passed on the integrity control, and the team now works from one prioritised vulnerability list instead of three spreadsheets."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'You run Windows or Linux servers in Azure, on-premises or in other clouds and want one protection plane.',
+    'You need EDR, vulnerability scanning and JIT without separate products.',
+    'Auditors ask for file integrity monitoring or OS configuration compliance.',
+  ]}
+  avoid={[
+    'Containers and PaaS. Those have their own Defender plans.',
+    'Servers you can\'t connect to Azure at all, such as air-gapped networks.',
+  ]}
+  alternatives={[
+    '<strong>Defender for Endpoint standalone</strong> if you only need EDR and don\'t use Defender for Cloud.',
+    '<strong>Defender for Containers</strong> for AKS nodes and images.',
+  ]}
+/>

@@ -1,0 +1,162 @@
+---
+title: "Azure SQL Security and Database Auditing"
+seoTitle: "Azure SQL Security and Auditing | SC-500"
+description: "Secure Azure SQL Database for SC-500: Entra-only authentication, TDE, Always Encrypted, dynamic data masking, row-level security and auditing destinations."
+answer: "Azure SQL Database layers its security: **network access** (firewall and private endpoint), **identity** (Microsoft Entra authentication, ideally **Entra-only**), **data protection** (**TDE** on by default, **Always Encrypted**, **dynamic data masking**, **row-level security**) and **auditing**. **Auditing** writes events to **Azure Storage, Log Analytics or Event Hubs**. A **server-level** audit policy covers every database on the server, and a database-level policy is added alongside it, so the database is audited twice if you enable both."
+updated: 2026-12-21
+readingMinutes: 10
+keyTerms:
+  - term: "Microsoft Entra-only authentication"
+    definition: "A server setting that disables SQL authentication, so only Entra identities can sign in."
+  - term: "Transparent data encryption (TDE)"
+    definition: "Encrypts database files, backups and logs at rest. It is on by default, with a service-managed or customer-managed key."
+  - term: "Always Encrypted"
+    definition: "Encrypts chosen columns with keys that stay on the client side, so the database engine and administrators never see plaintext."
+  - term: "Dynamic data masking"
+    definition: "Hides column values in query results for non-privileged users. It doesn't change the stored data and isn't encryption."
+  - term: "Row-level security"
+    definition: "A security policy with a predicate function that filters which rows a user can read or change."
+  - term: "SQL auditing"
+    definition: "Records database events to a storage account, Log Analytics workspace or Event Hubs for compliance and threat investigation."
+interview:
+  - level: beginner
+    q: "What's the difference between TDE and Always Encrypted?"
+    a: "TDE encrypts the files on disk and is transparent to queries, so the server can read the data. Always Encrypted encrypts specific columns with keys the server never has, so even a database administrator sees ciphertext."
+    followUps: []
+  - level: intermediate
+    q: "Where can Azure SQL auditing send its logs?"
+    a: "To an Azure Storage account, a Log Analytics workspace, or Event Hubs. You can pick more than one, and Log Analytics lets you query with KQL and alert."
+    followUps: []
+  - level: experienced
+    q: "You enabled auditing on the server and on one database. What do you get?"
+    a: "Both policies run side by side, so events for that database are audited twice and you pay twice. Unless there is a special requirement, I keep one server-level policy and no database-level one."
+    followUps: []
+  - level: scenario
+    q: "Support staff need to look up customers but must not see full card numbers. Which feature, and what's its limit?"
+    a: "Dynamic data masking on the card column so support sees a masked value. The limit is that masking isn't a strong control: a user who can run ad hoc queries can sometimes infer values, so for real protection I add Always Encrypted or restrict the columns with permissions."
+    followUps: []
+revision:
+  keyPoints:
+    - "Defense in depth: network, identity, data protection, auditing."
+    - "Entra-only authentication turns off SQL logins on the server."
+    - "TDE is on by default. Always Encrypted keeps keys client-side."
+    - "Dynamic data masking is presentation only. Row-level security filters rows by predicate."
+    - "Auditing destinations: Storage, Log Analytics, Event Hubs. Default action groups cover batch completed, successful and failed authentication."
+    - "Server policy applies to all databases. Database policy is additive, so double auditing."
+  mistakes:
+    - "Treating dynamic data masking as encryption."
+    - "Enabling auditing at both server and database level and paying twice."
+    - "Leaving SQL authentication on after moving apps to managed identities."
+  examTips:
+    - "\"Even DBAs must not see the data\" = **Always Encrypted**."
+    - "\"Restrict rows per tenant or user\" = **row-level security**."
+    - "\"Hide values in results for some users\" = **dynamic data masking**."
+    - "\"Send audit logs to be queried with KQL\" = **Log Analytics** destination."
+  quick:
+    - q: "Which feature encrypts columns with client-side keys?"
+      a: "Always Encrypted."
+    - q: "Is TDE on by default for new Azure SQL databases?"
+      a: "Yes."
+    - q: "What happens if you enable auditing on the server and the database?"
+      a: "Both apply and the database is audited twice."
+    - q: "Name the three audit destinations."
+      a: "Storage, Log Analytics and Event Hubs."
+    - q: "Which setting removes SQL logins from a server?"
+      a: "Microsoft Entra-only authentication."
+references:
+  - title: "Auditing for Azure SQL Database and Azure Synapse Analytics"
+    url: https://learn.microsoft.com/azure/azure-sql/database/auditing-overview?view=azuresql
+  - title: "Azure SQL Database security overview"
+    url: https://learn.microsoft.com/azure/azure-sql/database/security-overview?view=azuresql
+related:
+  - "defender-for-databases"
+  - "private-endpoints-and-private-link"
+  - "storage-account-security"
+---
+
+## Start with a question
+
+<Story question="An old SQL password is in three config files and on one former contractor's laptop. How do you lock down the database without a rewrite?">
+
+You go layer by layer. First stop trusting passwords: switch the server to **Entra-only authentication** and let apps use managed identities. Then cut the network path with a firewall or private endpoint. Then protect the data itself, and finally turn on **auditing** so you can answer "who read this table last Tuesday?".
+
+No single feature does all of it, and the exam wants you to know which layer solves which problem.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A database is a big filing room. The **door lock** is who can come in (identity and network). **TDE** is a safe for the whole room if someone steals the building. **Always Encrypted** is a locked envelope on one page that only you hold the key to.
+
+**Masking** is a sticker over part of a number. **Row-level security** is a rule that says "you only see your own folder". **Auditing** is the notebook at the door that writes down everything.
+
+</Eli10>
+
+## The technical explanation
+
+### The layers
+
+| Layer | Feature | What it solves |
+| --- | --- | --- |
+| Network | Server firewall, virtual network rules, private endpoint | Who can connect at all |
+| Identity | Entra authentication, **Entra-only**, managed identity, Entra roles | Who you are, no shared passwords |
+| Data at rest | **TDE** (service or customer-managed key in Key Vault) | Stolen disks and backups |
+| Data in use | **Always Encrypted** (with secure enclaves optional) | Admins and cloud operators seeing plaintext |
+| Data in results | **Dynamic data masking** | Casual viewing by support users |
+| Row access | **Row-level security** | Tenant or user isolation |
+| Integrity | **Ledger** tables | Proof that data wasn't tampered with |
+| Monitoring | **Auditing**, Defender for SQL | Evidence and threat detection |
+
+### Auditing in practice
+
+An **auditing policy** is set on the logical server or on a database. A server policy applies to all databases, existing and new. A database policy runs next to it, so using both doubles the events. Destinations are an **Azure Storage account** (cheap, long retention), a **Log Analytics workspace** (KQL queries and alerts) and **Event Hubs** (stream to a SIEM). The default audited action groups are BATCH_COMPLETED_GROUP, SUCCESSFUL_DATABASE_AUTHENTICATION_GROUP and FAILED_DATABASE_AUTHENTICATION_GROUP. When the destination is Log Analytics or Event Hubs, Azure creates a diagnostic setting with the SQLSecurityAuditEvents category.
+
+```bash
+# Server-level auditing to Log Analytics
+az sql server audit-policy update -g rg-data -n sql-contoso --state Enabled \
+  --lats Enabled --lawri /subscriptions/<sub>/resourceGroups/rg-mon/providers/Microsoft.OperationalInsights/workspaces/law-sec
+
+# Entra-only authentication
+az sql server ad-only-auth enable -g rg-data -n sql-contoso
+```
+
+```sql
+-- Row-level security: each user sees their own rows
+CREATE FUNCTION Security.fn_owner(@Owner AS sysname) RETURNS TABLE
+WITH SCHEMABINDING AS RETURN SELECT 1 AS ok WHERE @Owner = USER_NAME();
+CREATE SECURITY POLICY Security.OwnerFilter
+  ADD FILTER PREDICATE Security.fn_owner(Owner) ON dbo.Orders WITH (STATE = ON);
+```
+
+<TryIt labs="sec-dn-sql-security" text="Create a server with Entra-only sign-in, get a SQL login refused, tighten the firewall, turn on auditing and move TDE to a Key Vault key. No real database exists." />
+
+<Callout type="exam">
+Pick the feature by the **threat**. Stolen files = **TDE**. Admin reading data = **Always Encrypted**. Support users seeing full values = **masking**. Wrong rows = **row-level security**. Evidence of who did what = **auditing**. A server audit policy plus a database policy means the database is **audited twice**.
+</Callout>
+
+<DeepDive title="Customer-managed keys for TDE">
+
+By default Microsoft manages the TDE protector. With a customer-managed key (a TDE protector in Key Vault or Managed HSM) you control rotation and can revoke access, which makes the database inaccessible. That is powerful and risky: delete the key and you lose the data, so enable soft delete and purge protection on the vault.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Adventure Works Cycles (fictional)"
+  industry="Retail"
+  problem="Support agents could query full payment references, SQL logins were shared, and no one could show an auditor who read customer rows."
+  service="Entra-only authentication with managed identities for apps, a private endpoint, dynamic data masking on payment columns, Always Encrypted for the card number, and a server audit policy that streams to Log Analytics."
+  why="Each layer closes one gap, and the Log Analytics destination gives the team KQL queries and alerts on failed sign-ins."
+  outcome="The audit question went from days of guessing to a saved KQL query, and shared passwords are gone."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Entra-only authentication for any new server.","Auditing at the server level, routed to Log Analytics for alerting.","Always Encrypted for secrets that even admins shouldn't read."]}
+  avoid={["Masking as the only control on sensitive columns.","Duplicate audit policies on server and database.","Customer-managed TDE keys without purge protection on the vault."]}
+  alternatives={["<strong>Defender for SQL</strong> for vulnerability assessment and threat detection.","<strong>Microsoft Purview</strong> for data classification and governance.","<strong>Ledger tables</strong> when tamper evidence is the requirement."]}
+/>

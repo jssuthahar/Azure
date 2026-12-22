@@ -1,0 +1,148 @@
+{
+  "cert": "sc-500",
+  "domain": 2,
+  "topic": "nsg-and-asg",
+  "questions": [
+    {
+      "id": "sec-dn-ng-01",
+      "type": "single",
+      "question": "An NSG contains an Allow rule for TCP 443 at priority 300 and a Deny rule for TCP 443 from the Internet service tag at priority 200. A client on the internet sends traffic to port 443. What happens?",
+      "options": [
+        {
+          "text": "The traffic is denied because priority 200 is evaluated first",
+          "why": "Correct. The lowest number is processed first and the first match ends evaluation."
+        },
+        {
+          "text": "The traffic is allowed because Allow rules always win",
+          "why": "Action type does not decide the winner, priority does."
+        },
+        {
+          "text": "The traffic is allowed because the default rules apply first",
+          "why": "Default rules have priorities 65000 and above and are evaluated last."
+        },
+        {
+          "text": "The traffic is allowed after both rules are evaluated",
+          "why": "Evaluation stops at the first match."
+        }
+      ],
+      "answer": [
+        0
+      ],
+      "explanation": "Rules are processed in ascending priority order. The deny at 200 matches before the allow at 300.",
+      "objective": "2.3.1"
+    },
+    {
+      "id": "sec-dn-ng-02",
+      "type": "single",
+      "question": "A subnet NSG allows inbound TCP 443 to a web VM, but the connection still times out. The VM has a network interface NSG with no custom rules. What is the cause?",
+      "options": [
+        {
+          "text": "The NIC NSG default DenyAllInBound rule blocks the traffic",
+          "why": "Correct. Inbound traffic must be allowed by both the subnet and the NIC NSG."
+        },
+        {
+          "text": "The subnet NSG outbound rules block it",
+          "why": "Inbound traffic is not affected by outbound rules, which apply to replies automatically because of stateful filtering."
+        },
+        {
+          "text": "NSGs do not support port 443",
+          "why": "NSGs filter any TCP, UDP or ICMP port."
+        },
+        {
+          "text": "An ASG is required for every rule",
+          "why": "ASGs are optional."
+        }
+      ],
+      "answer": [
+        0
+      ],
+      "explanation": "The packet must pass both NSGs, and the NIC NSG has no allow rule above DenyAllInBound.",
+      "objective": "2.3.1"
+    },
+    {
+      "id": "sec-dn-ng-03",
+      "type": "single",
+      "question": "Rules for a web tier must keep working without edits when virtual machines are added or removed. Which construct should be used as the rule source or destination?",
+      "options": [
+        {
+          "text": "An application security group",
+          "why": "Correct. Adding a NIC to the ASG applies the existing rules."
+        },
+        {
+          "text": "A list of VM private IP addresses",
+          "why": "The list must be edited whenever a VM changes."
+        },
+        {
+          "text": "The VirtualNetwork service tag",
+          "why": "It matches the whole VNet and cannot express a role."
+        },
+        {
+          "text": "A route table",
+          "why": "Route tables control next hops and not filtering."
+        }
+      ],
+      "answer": [
+        0
+      ],
+      "explanation": "ASGs let rules refer to roles and all NICs in an ASG must be in the same virtual network.",
+      "objective": "2.3.1"
+    },
+    {
+      "id": "sec-dn-ng-04",
+      "type": "multi",
+      "question": "Which TWO statements about network security groups are correct?",
+      "options": [
+        {
+          "text": "They are stateful, so reply traffic for an allowed connection needs no rule",
+          "why": "Correct. Return traffic is allowed automatically."
+        },
+        {
+          "text": "A subnet and a NIC can both have an NSG, and traffic must pass both",
+          "why": "Correct. Both evaluations apply to the packet."
+        },
+        {
+          "text": "They can filter traffic by fully qualified domain name",
+          "why": "NSGs filter by address, service tag, port and protocol, not by FQDN."
+        },
+        {
+          "text": "They can be attached to a virtual network directly",
+          "why": "NSGs attach to subnets and network interfaces, not to a VNet."
+        }
+      ],
+      "answer": [
+        0,
+        1
+      ],
+      "explanation": "NSGs filter at layer 4, are stateful and can be attached to subnets and NICs.",
+      "objective": "2.3.1"
+    },
+    {
+      "id": "sec-dn-ng-05",
+      "type": "single",
+      "question": "A team wants to allow outbound traffic from a subnet to Azure Storage in the same region without maintaining IP address lists. What should the NSG rule use as destination?",
+      "options": [
+        {
+          "text": "The Storage.<region> service tag",
+          "why": "Correct. Microsoft maintains the address prefixes behind the tag."
+        },
+        {
+          "text": "The Internet service tag",
+          "why": "This allows far more than Storage."
+        },
+        {
+          "text": "The subnet's own address range",
+          "why": "This does not match Storage endpoints."
+        },
+        {
+          "text": "An application security group containing the storage account",
+          "why": "ASGs group NICs and cannot contain storage accounts."
+        }
+      ],
+      "answer": [
+        0
+      ],
+      "explanation": "Regional service tags such as Storage.EastUS stay current without manual updates.",
+      "objective": "2.3.1"
+    }
+  ]
+}

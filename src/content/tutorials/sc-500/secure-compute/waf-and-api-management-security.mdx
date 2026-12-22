@@ -1,0 +1,194 @@
+---
+title: "Web Application Firewall and API Management Security Policies"
+seoTitle: WAF and API Management Security Policies | SC-500
+description: Choose Front Door or Application Gateway WAF, tune managed rules and rate limits, and secure APIs with API Management policies.
+answer: >-
+  A **Web Application Firewall (WAF)** blocks web attacks such as SQL injection and cross-site scripting. Use **Azure Front Door** WAF at the global edge or **Application Gateway** WAF for a regional app. Start in **Detection** mode, tune, then switch to **Prevention**. Use **managed rules** (Default Rule Set 2.2), **custom rules** (which run first), rate limiting and bot protection. **API Management** policies secure APIs with **validate-jwt**, **rate-limit-by-key**, **ip-filter** and managed identity to back ends.
+updated: 2026-12-21
+readingMinutes: 11
+keyTerms:
+  - term: Web Application Firewall (WAF)
+    definition: A layer 7 filter that inspects HTTP requests and blocks common web attacks.
+  - term: Default Rule Set (DRS)
+    definition: Microsoft's managed WAF rule set, based on the OWASP Core Rule Set plus Microsoft threat intelligence. DRS 2.2 is the current recommended one.
+  - term: Detection mode
+    definition: A WAF policy mode that logs matches without blocking, used to tune before enforcement.
+  - term: Prevention mode
+    definition: A WAF policy mode that blocks requests that match rules.
+  - term: Custom rule
+    definition: A rule you write (IP, geo, header, rate) that is evaluated before managed rules.
+  - term: API Management policy
+    definition: XML that runs on requests or responses in the gateway, such as validate-jwt or rate-limit-by-key.
+interview:
+  - level: beginner
+    q: What does a WAF protect against that an NSG does not?
+    a: >-
+      An NSG filters by IP and port. A WAF reads the HTTP request and blocks things like SQL injection and cross-site scripting.
+    followUps: []
+  - level: intermediate
+    q: A new WAF policy blocks real customers. What did you skip?
+    a: >-
+      Running in Detection mode first. Review the logs, add exclusions or tune rules, then move to Prevention.
+    followUps:
+      - q: What's anomaly scoring?
+        a: >-
+          Each matching rule adds to a request score. The request is blocked when the total passes a threshold, rather than on a single match.
+  - level: experienced
+    q: When do you pick Front Door WAF over Application Gateway WAF?
+    a: >-
+      Front Door for globally distributed apps that need edge filtering, caching and Private Link to origins. Application Gateway for a regional app inside a virtual network. You can combine them, with Front Door at the edge.
+    followUps: []
+  - level: scenario
+    q: A public API is being scraped at 5,000 requests a minute from one key. What do you apply?
+    a: >-
+      An API Management rate-limit-by-key policy, and at the edge a WAF rate-limiting custom rule if the traffic passes through Front Door.
+    followUps: []
+revision:
+  keyPoints:
+    - Front Door WAF is global at the edge. Application Gateway WAF (v2) is regional.
+    - Front Door managed rules and bot protection need the Premium tier. Standard supports custom rules only.
+    - Start in Detection mode, tune, then use Prevention.
+    - Custom rules are evaluated before managed rules.
+    - API Management policies include validate-jwt, rate-limit-by-key, ip-filter, validate-content and authentication-managed-identity.
+  mistakes:
+    - Going straight to Prevention mode on a live app.
+    - Expecting managed rules on Front Door Standard.
+    - Putting security checks only in the back end when the gateway can enforce them.
+  examTips:
+    - '"Global, edge, many regions" = **Front Door WAF**. "Regional, in my VNet" = **Application Gateway WAF**.'
+    - '"Validate the token before the call reaches the API" = **validate-jwt**.'
+    - '"Limit calls per subscription or client" = **rate-limit-by-key**.'
+  quick:
+    - q: Which WAF mode only logs?
+      a: Detection.
+    - q: Which rules run first?
+      a: Custom rules.
+    - q: Which Front Door tier has managed rules?
+      a: Premium.
+    - q: Which APIM policy checks JWTs?
+      a: validate-jwt.
+    - q: Which APIM policy throttles by client?
+      a: rate-limit-by-key.
+references:
+  - title: Azure Web Application Firewall on Azure Front Door
+    url: https://learn.microsoft.com/azure/web-application-firewall/afds/afds-overview
+  - title: Azure Web Application Firewall on Application Gateway
+    url: https://learn.microsoft.com/azure/web-application-firewall/ag/ag-overview
+  - title: Web Application Firewall DRS rule groups and rules
+    url: https://learn.microsoft.com/azure/web-application-firewall/ag/application-gateway-crs-rulegroups-rules
+  - title: API Management policy reference
+    url: https://learn.microsoft.com/azure/api-management/api-management-policies
+  - title: Secure your APIs with API Management policies
+    url: https://learn.microsoft.com/azure/api-management/api-management-howto-policies
+related:
+  - app-service-functions-logic-apps-security
+  - ai-gateway-api-management
+  - container-security
+---
+
+## Start with a question
+
+<Story question="Your site is behind a firewall that only checks IP and port. Someone sends ' OR 1=1 -- in the search box. Does the firewall notice?">
+
+No. A network firewall sees a legitimate HTTPS request to an open port. A **Web Application Firewall** reads the request itself, matches the pattern against its rules and blocks it.
+
+For APIs there's a second layer. **API Management** policies check the caller's token, limit their rate and validate what they send, before the request reaches your back end.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A theatre has a ticket scanner at the door (network firewall). It only checks you have a ticket. It doesn't look in your bag.
+
+The WAF is the person who also checks your bag for things that shouldn't come in. The API Management policy is the usher inside who checks you sit in your own seat and stops anyone running up and down the aisle 5,000 times.
+
+</Eli10>
+
+## The technical explanation
+
+### Front Door WAF or Application Gateway WAF
+
+| | Front Door WAF | Application Gateway WAF |
+| --- | --- | --- |
+| Scope | **Global edge** | **Regional**, in your virtual network |
+| Managed rules | **Premium** only (DRS 2.2, 2.1, 2.0) | WAF v2 (DRS 2.2, 2.1, CRS 3.2) |
+| Bot protection | Premium | Available on WAF v2 |
+| Custom rules | Standard and Premium | Yes |
+| Private origins | **Private Link** to origins (Premium) | Back end in the VNet |
+
+**Default Rule Set 2.2** is the recommended managed set. It builds on OWASP CRS 3.3.4 with Microsoft threat intelligence, and uses **anomaly scoring**.
+
+### Tuning and rules
+
+1. Create the policy in **Detection** mode and review the logs.
+2. Add **exclusions** for false positives, or turn off a single rule.
+3. Add **custom rules**: IP allow or block, geo-filtering, header matches and **rate limiting**. Custom rules are evaluated **before** managed rules.
+4. Switch to **Prevention** mode.
+
+Rate limiting (Front Door) uses a one-minute or five-minute window, and its actions are log, block, JavaScript challenge or CAPTCHA, never Allow. Bot protection classifies good, bad and unknown bots.
+
+<TryIt labs="sec-cp-waf-protection" text="Build a WAF policy in Detection, add the managed rules, rate-limit the login page, then switch to Prevention." />
+
+### API Management security policies
+
+| Policy | Purpose |
+| --- | --- |
+| **validate-jwt** | Reject requests without a valid Microsoft Entra token and required claims |
+| **rate-limit-by-key** | Throttle by caller, IP or any key |
+| **ip-filter** | Allow or deny by IP range |
+| **validate-content** | Check request body against a schema |
+| **authentication-managed-identity** | Call a back end with the gateway's managed identity |
+| **set-header / check-header** | Remove sensitive headers and enforce required ones |
+
+```xml
+<inbound>
+  <validate-jwt header-name="Authorization" failed-validation-httpcode="401">
+    <openid-config url="https://login.microsoftonline.com/{tenant}/v2.0/.well-known/openid-configuration" />
+    <required-claims>
+      <claim name="roles" match="any"><value>Orders.Read</value></claim>
+    </required-claims>
+  </validate-jwt>
+  <rate-limit-by-key calls="100" renewal-period="60" counter-key="@(context.Request.IpAddress)" />
+</inbound>
+```
+
+<Callout type="exam">
+**Global edge** is **Front Door WAF**; **regional inside a VNet** is **Application Gateway WAF**. If the question mentions **managed rules on Front Door**, the tier is **Premium**. "Tune without blocking users" is **Detection mode first**. For APIs, "reject calls without a valid token before the back end" is **validate-jwt** and "limit calls per client" is **rate-limit-by-key**.
+</Callout>
+
+<DeepDive title="Layer your defences">
+
+A common pattern is Front Door WAF at the edge for global attacks and rate limits, API Management behind it to authenticate and validate, and the app protected with access restrictions so only Front Door or the gateway can reach it. Each layer catches different things, and none of them replace secure code.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Tailspin Ticketing (fictional)"
+  industry="Entertainment"
+  problem="A ticket sale opened and bots hoovered up inventory, while SQL injection probes hit the search endpoint and the partner API had no throttling."
+  service="Front Door Premium WAF with DRS 2.2, bot protection and a rate-limit rule, plus API Management validate-jwt and rate-limit-by-key for partners."
+  why="The edge blocks attacks and bots before they reach the region, and the gateway enforces who may call the API and how often."
+  outcome="Bot traffic fell sharply during the next sale, injection probes were blocked at the edge, and partner calls stayed within agreed limits."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'You expose web apps or APIs to the internet and handle sensitive data.',
+    'You need to meet a standard that expects web attack filtering.',
+    'You want one place to authenticate and throttle API callers.',
+  ]}
+  avoid={[
+    'Relying only on a WAF to cover insecure code.',
+    'Switching straight to Prevention mode with no Detection period.',
+  ]}
+  alternatives={[
+    '<strong>Azure Firewall</strong> for network-level filtering of non-HTTP traffic.',
+    '<strong>DDoS Protection</strong> for volumetric attacks at layers 3 and 4.',
+  ]}
+/>

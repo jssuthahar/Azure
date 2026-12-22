@@ -1,0 +1,210 @@
+---
+title: Workload Protection Plans and AWS and GCP Connectors
+seoTitle: Defender Plans and AWS, GCP Connectors | SC-500
+description: Turn on Defender for Cloud workload protection plans and connect AWS and GCP accounts with federated trust, no stored access keys.
+answer: >-
+  **Defender for Cloud workload protection plans** are switched on per resource type: **Servers** (Plan 1 or 2), **Containers**, **Storage**, **App Service**, **Databases**, **Key Vault**, **Resource Manager**, **APIs** and **AI services**. You change plans on **Environment settings** and need **Security Admin**, **Contributor** or **Owner**. To cover other clouds, add an **AWS** or **GCP connector** under **Add environment**. The connector uses **federated trust through Microsoft Entra**, so no long-lived access key is stored.
+updated: 2026-12-21
+readingMinutes: 10
+keyTerms:
+  - term: Workload protection plan
+    definition: A Defender for Cloud plan that adds threat protection for one type of resource, such as servers, storage or databases.
+  - term: Defender for Servers Plan 1 and Plan 2
+    definition: Two levels of server protection. Plan 1 includes the Defender for Endpoint sensor; Plan 2 adds agentless scanning, file integrity monitoring and more.
+  - term: Environment settings
+    definition: The Defender for Cloud page where you enable plans per subscription and add AWS, GCP and other connectors.
+  - term: Cloud connector
+    definition: A Defender for Cloud setting that links an AWS account or GCP project so its resources are assessed and protected.
+  - term: Federated trust
+    definition: Authentication in which AWS trusts a token issued by Microsoft Entra, so Defender for Cloud needs no stored access key.
+  - term: Azure Arc
+    definition: The service that projects non-Azure servers into Azure so Defender for Cloud can manage and protect them.
+interview:
+  - level: beginner
+    q: What is a Defender for Cloud workload protection plan?
+    a: >-
+      It's a paid switch that adds threat protection for one kind of resource. Servers, Containers, Storage, Databases and the others are separate plans, so I turn on only what the subscription really runs.
+    followUps: []
+  - level: intermediate
+    q: What is the difference between Defender for Servers Plan 1 and Plan 2?
+    a: >-
+      Plan 1 gives me the Defender for Endpoint sensor and basic server protection. Plan 2 adds agentless scanning, file integrity monitoring, just-in-time access and the premium vulnerability features, so it is the right choice when I need the full server story.
+    followUps: []
+  - level: experienced
+    q: How does the AWS connector authenticate?
+    a: >-
+      With federated trust. The wizard produces a CloudFormation or Terraform template that creates IAM roles in AWS. Those roles trust Microsoft Entra, so Defender for Cloud assumes them with a token. There's no AWS access key to rotate or leak.
+    followUps: []
+  - level: scenario
+    q: Defender for Cloud shows EC2 instances but servers don't get endpoint protection. Why?
+    a: >-
+      Servers on AWS need Azure Arc and the SSM agent to get Defender for Servers capabilities. The connector can deploy Arc automatically, but SSM has to be present and the instances need the right IAM permissions.
+    followUps: []
+  - level: architecture
+    q: A company has 30 AWS accounts under one organisation. How do you connect them?
+    a: >-
+      One connector for the management account, which onboards the member accounts in the organisation. Single-account connectors are for the exception. A management-account connector doesn't support delegated administrator accounts, so I'd check that before choosing it.
+    followUps: []
+revision:
+  keyPoints:
+    - Plans are enabled per subscription under Environment settings, one per resource type.
+    - Changing plans needs Security Admin, Contributor or Owner; Owner for all capabilities.
+    - Servers has Plan 1 and Plan 2; Plan 2 adds agentless scanning, FIM and JIT.
+    - The AWS and GCP connectors use federated trust with Microsoft Entra.
+    - AWS connector setup runs a CloudFormation or Terraform template in the account.
+    - Servers on AWS need Azure Arc and the SSM agent.
+  mistakes:
+    - Pasting an IAM access key. The connector doesn't use one.
+    - Enabling every plan on every subscription instead of matching plans to workloads.
+    - Expecting the AWS connector in a government cloud. It isn't available there.
+  examTips:
+    - '"No long-lived secret for AWS" = **federated trust** from the connector.'
+    - '"Protect on-premises servers" = **Azure Arc** plus Defender for Servers.'
+    - '"Enable a plan on a subscription" = **Environment settings**.'
+  quick:
+    - q: Where do you add an AWS account?
+      a: Environment settings, Add environment.
+    - q: Which tool onboards non-Azure servers?
+      a: Azure Arc.
+    - q: Which plan adds agentless scanning for servers?
+      a: Defender for Servers Plan 2.
+    - q: How is AWS access created?
+      a: By running a CloudFormation or Terraform template.
+    - q: What is the AWS scan interval choice?
+      a: 4, 6, 12 or 24 hours.
+references:
+  - title: Microsoft Defender for Cloud plans
+    url: https://learn.microsoft.com/azure/defender-for-cloud/defender-for-cloud-introduction
+  - title: Connect your AWS account to Microsoft Defender for Cloud
+    url: https://learn.microsoft.com/azure/defender-for-cloud/quickstart-onboard-aws
+  - title: Connect your GCP project to Microsoft Defender for Cloud
+    url: https://learn.microsoft.com/azure/defender-for-cloud/quickstart-onboard-gcp
+  - title: Defender for Servers overview
+    url: https://learn.microsoft.com/azure/defender-for-cloud/defender-for-servers-introduction
+related:
+  - defender-cspm-and-attack-paths
+  - vulnerability-management-and-easm
+---
+
+## Start with a question
+
+<Story question="You protect everything in Azure. What about the AWS account the data team set up last year?">
+
+Attackers don't care which cloud a server lives in. If a VM in AWS is unpatched and has a key to your Azure storage, it's part of the same attack path.
+
+Defender for Cloud covers other clouds with **connectors**. You enable the **plans** that fit the workloads, and you link AWS and GCP in a few steps. The best part: it uses **federated trust**, so there's no access key to store or rotate.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine you're the guard of a school, and now two more schools join your team.
+
+You wouldn't give every guard a copy of every key. You'd ask each school to say "we trust this guard", and the guard shows an ID badge at the door.
+
+That's the connector. AWS says "I trust tokens from Microsoft Entra", and nobody carries a key around.
+
+</Eli10>
+
+## The technical explanation
+
+### Workload protection plans
+
+Each plan covers one resource type. You enable them on **Environment settings**, choosing a subscription (or an AWS or GCP environment) and flipping the plan to **On**.
+
+| Plan | Protects | Worth knowing |
+| --- | --- | --- |
+| Servers | VMs and Arc-enabled servers | Plan 1 has the Defender for Endpoint sensor; Plan 2 adds agentless scanning, file integrity monitoring, just-in-time access |
+| Containers | AKS, registries, Kubernetes anywhere | Image scanning and runtime threat detection |
+| Storage | Blob, Files, Data Lake | Malware scanning and sensitive data threat detection |
+| App Service | Web apps and functions | Alerts on suspicious behaviour |
+| Databases | SQL, open-source databases, Cosmos DB | Threat detection and vulnerability checks |
+| Key Vault | Vault access | Unusual access patterns |
+| Resource Manager | Control-plane operations | Suspicious management actions |
+| APIs | API Management APIs | Threats against exposed APIs |
+| AI services | Azure AI workloads | Threats against models and prompts |
+
+To change a plan you need **Security Admin**, **Contributor** or **Owner** on the subscription. **Owner** is needed to use every capability, because some plans deploy extensions or assign policies. Most plans have a free trial period on a new subscription. For prices, use the Defender for Cloud pricing page, since they change.
+
+### Connect AWS
+
+In Defender for Cloud choose **Environment settings → Add environment → Amazon Web Services**. The wizard asks, in order, for:
+
+1. **Environment details.** Connector name, single account or management account, the Azure subscription and resource group that will hold the connector, and a location.
+2. **Scan interval** (4, 6, 12 or 24 hours) and the **AWS account ID**.
+3. **Plans** to enable (CSPM, Servers, Containers, Databases and so on).
+4. **Access.** Default or least-privilege permissions, and CloudFormation or Terraform as the way to deploy.
+5. **Review and create.**
+
+You then run the template in AWS. It creates IAM roles that trust Microsoft Entra, so Defender for Cloud authenticates by **federated trust**. No access key is created or stored.
+
+Things to remember:
+
+- You need **Contributor** on the Azure subscription that will hold the connector.
+- **CSPM** onboarding needs subscription **Owner**; **CIEM** (permissions management) needs **Application Administrator** or **Cloud Application Administrator**.
+- Servers on AWS need **Azure Arc** and the **SSM agent**.
+- The connector isn't available in government clouds.
+- A management-account connector doesn't support delegated administrator accounts.
+- An AWS account connected to Microsoft Sentinel can't also be connected to Defender for Cloud until you follow the documented procedure.
+
+<TryIt labs="sec-ps-plans-multicloud" text="Turn on a Defender plan and connect an AWS account and a GCP project with security connectors, including the refusal when Defender CSPM is off." />
+
+### Connect GCP
+
+The flow mirrors AWS: **Environment settings → Add environment → Google Cloud Platform**, choose a single project or an organisation, select plans, then run a script or Terraform in GCP that creates a **workload identity federation** setup. Again there's no long-lived key. After the connector is made, resources show up in the inventory and recommendations, and GCP compliance data refreshes about every 4 hours.
+
+### On-premises and other servers
+
+For servers in a datacentre or another cloud without a connector, install **Azure Arc**. Arc projects the server into Azure, and then Defender for Servers works on it like any VM.
+
+<Flow
+  caption="Bring a new cloud into Defender for Cloud"
+  steps={[
+    { title: 'Add environment', text: 'Pick AWS or GCP in Environment settings.' },
+    { title: 'Choose scope', text: 'Single account or management account.' },
+    { title: 'Select plans', text: 'Only what the workloads need.' },
+    { title: 'Run the template', text: 'CloudFormation or Terraform creates trust.' },
+    { title: 'Verify', text: 'Resources appear in the inventory.' },
+  ]}
+/>
+
+<Callout type="exam">
+"Connect an AWS account **without storing credentials**" points to the connector and its **federated trust**. If the scenario has EC2 servers that need endpoint protection, add **Azure Arc** and the **SSM agent**. For an AWS organisation, pick the **management account** connector. A question that offers "create an IAM user and paste its access key" is the distractor.
+</Callout>
+
+<DeepDive title="Choosing Plan 1 or Plan 2 for servers">
+
+Start from what the server needs. If you want endpoint detection and response, and a vulnerability view from the Defender for Endpoint sensor, Plan 1 does it. If you want agentless scanning that works with no agent on the VM, file integrity monitoring, just-in-time access, or the premium Defender Vulnerability Management features, you want Plan 2. You can mix plans: critical production on Plan 2, development on Plan 1, by setting the plan per subscription. Remember that Defender CSPM has its own agentless scanning, so some teams use CSPM for the broad view and Plan 2 only where the server features matter.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fabrikam Logistics (fictional)"
+  industry="Logistics"
+  problem="Azure was monitored, but three AWS accounts and a GCP analytics project had no security coverage, and the security team didn't want to store cloud keys in a vault."
+  service="Defender for Cloud with the Servers, Storage and Databases plans enabled on production subscriptions, an AWS management-account connector deployed with CloudFormation, and a GCP organisation connector."
+  why="Federated trust meant no keys to rotate, and one inventory showed every cloud."
+  outcome="The team found two internet-facing EC2 instances with no patches in the first scan and closed them the same day."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Your workloads run in more than one cloud and you want one inventory and one set of recommendations.',
+    'You need threat protection on a specific resource type, such as storage or databases.',
+    'You want to avoid storing cloud access keys.',
+  ]}
+  avoid={[
+    'Switching every plan on everywhere. Match plans to the workloads that exist.',
+    'Government clouds for the AWS connector, which isn\'t available there.',
+  ]}
+  alternatives={[
+    '<strong>Microsoft Sentinel connectors</strong> to collect AWS logs for hunting, rather than posture and protection.',
+    '<strong>Azure Arc</strong> alone for servers where a cloud connector isn\'t an option.',
+  ]}
+/>

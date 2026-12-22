@@ -39,16 +39,6 @@ export const PLANNED_OUTLINES: Record<string, PlannedOutline> = {
       { title: 'Describe an analytics workload on Azure', weight: '25–30%' },
     ],
   },
-  'sc-500': {
-    asOf: '', verifiedOn: CHECKED, passingScore: 700, owner: 'Microsoft',
-    domains: [
-      { title: 'Manage identity, access, and governance', weight: '20–25%' },
-      { title: 'Secure storage, databases, and networking', weight: '25–30%' },
-      { title: 'Secure compute (including AI workloads)', weight: '20–25%' },
-      { title: 'Manage and monitor security posture', weight: '20–25%' },
-    ],
-    note: 'SC-500 replaced AZ-500, which Microsoft retired on 31 August 2026. Existing AZ-500 certifications cannot be renewed.',
-  },
   'ab-620': {
     asOf: 'December 18, 2026', verifiedOn: '2026-11-20', passingScore: 700, owner: 'Microsoft',
     domains: [

@@ -7,6 +7,7 @@ import { ME, type World } from './world';
 import { AI_LABS } from './labs-ai';
 import { DEV_LABS } from './labs-dev';
 import { ADMIN_LABS } from './labs-admin';
+import { SEC_LABS } from './labs-sec';
 import { AGENT_LABS } from './labs-agent';
 import { MULTI_LABS } from './labs-multi';
 import { MLOPS_LABS } from './labs-mlops';
@@ -535,6 +536,7 @@ export const LABS: Lab[] = [
   ...AI_LABS,
   ...DEV_LABS,
   ...ADMIN_LABS,
+  ...SEC_LABS,
   ...AGENT_LABS,
   ...MULTI_LABS,
   ...MLOPS_LABS,

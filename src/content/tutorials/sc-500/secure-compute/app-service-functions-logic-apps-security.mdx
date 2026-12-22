@@ -1,0 +1,182 @@
+---
+title: "Secure App Service, Azure Functions and Logic Apps"
+seoTitle: Secure App Service, Functions and Logic Apps | SC-500
+description: Lock down App Service, Azure Functions and Logic Apps with HTTPS, access restrictions, private networking, managed identity and Key Vault references.
+answer: >-
+  Secure **inbound** and **outbound** separately. Inbound: **HTTPS Only**, **TLS 1.2** minimum, **access restrictions** or **private endpoints**, and **Microsoft Entra sign-in** (Easy Auth). Outbound: **VNet integration**. Replace stored secrets with a **managed identity** and **Key Vault references**. For **Functions**, avoid sharing function keys and prefer Entra authentication. For **Logic Apps**, restrict the caller IPs, secure inputs and outputs, and use managed identity connectors.
+updated: 2026-12-21
+readingMinutes: 11
+keyTerms:
+  - term: Access restriction
+    definition: An App Service rule that allows or denies inbound traffic by IP range, service tag or virtual network subnet.
+  - term: VNet integration
+    definition: Lets an app make outbound calls into a virtual network. It doesn't make the app itself private.
+  - term: Private endpoint
+    definition: A private IP in your virtual network that carries inbound traffic to the app.
+  - term: Key Vault reference
+    definition: An app setting value that points to a Key Vault secret and is resolved with the app's managed identity.
+  - term: Easy Auth
+    definition: Built-in App Service and Functions authentication that signs users in with Microsoft Entra ID before your code runs.
+  - term: Secure inputs and outputs
+    definition: A Logic Apps setting that hides action data from run history.
+interview:
+  - level: beginner
+    q: What does "HTTPS Only" do?
+    a: >-
+      It redirects HTTP requests to HTTPS so traffic isn't sent in clear text.
+    followUps: []
+  - level: intermediate
+    q: Does VNet integration make my web app private?
+    a: >-
+      No. It governs outbound calls from the app into the network. For private inbound traffic you need a private endpoint or access restrictions.
+    followUps:
+      - q: How do you make both directions private?
+        a: >-
+          Use a private endpoint for inbound and VNet integration for outbound, then disable public network access.
+  - level: experienced
+    q: A function app stores a storage key in app settings. How do you remove it?
+    a: >-
+      Give the app a managed identity, grant it a role on the storage account, and use identity-based connections or a Key Vault reference instead of the key.
+    followUps: []
+  - level: scenario
+    q: A Logic App is triggered over HTTP and anyone with the URL can call it. What do you change?
+    a: >-
+      Restrict allowed caller IP ranges, require Microsoft Entra authorization or put it behind API Management, and rotate the SAS signature in the URL.
+    followUps: []
+revision:
+  keyPoints:
+    - HTTPS Only and a minimum TLS version of 1.2 are baseline settings.
+    - Access restrictions and private endpoints control inbound. VNet integration controls outbound.
+    - Use managed identity and Key Vault references instead of secrets in app settings.
+    - Functions have authorization levels (anonymous, function, admin) and can use Easy Auth with Entra ID.
+    - Logic Apps restrict callers by IP, can hide run-history data and use managed identity.
+  mistakes:
+    - Thinking VNet integration blocks inbound internet traffic.
+    - Using the function master key in client code.
+    - Leaving run history readable for actions that carry secrets.
+  examTips:
+    - '"Block calls from the internet to the app" = **access restriction or private endpoint**.'
+    - '"App reaches a private database" = **VNet integration**.'
+    - '"No credentials in app settings" = **managed identity plus Key Vault reference**.'
+  quick:
+    - q: Which feature secures outbound traffic from App Service?
+      a: VNet integration.
+    - q: What replaces a secret in an app setting?
+      a: A Key Vault reference.
+    - q: What is the minimum TLS version to require?
+      a: TLS 1.2.
+    - q: What gives built-in Entra sign-in?
+      a: Easy Auth.
+    - q: How do you hide Logic Apps action data in run history?
+      a: Secure inputs and outputs.
+references:
+  - title: Security in Azure App Service
+    url: https://learn.microsoft.com/azure/app-service/overview-security
+  - title: Securing Azure Functions
+    url: https://learn.microsoft.com/azure/azure-functions/security-concepts
+  - title: Secure access and data in Azure Logic Apps
+    url: https://learn.microsoft.com/azure/logic-apps/logic-apps-securing-a-logic-app
+  - title: Use Key Vault references for App Service and Azure Functions
+    url: https://learn.microsoft.com/azure/app-service/app-service-key-vault-references
+related:
+  - container-security
+  - waf-and-api-management-security
+  - bastion-and-just-in-time-access
+---
+
+## Start with a question
+
+<Story question="Your web app talks to a private SQL database and is also open to the whole internet. Which direction do you fix first?">
+
+Both, but with different tools. People mix these up constantly, and the exam loves it.
+
+**Inbound** (who can call the app) is controlled by **access restrictions**, **private endpoints** and authentication. **Outbound** (what the app can reach) is controlled by **VNet integration**. Fixing one doesn't fix the other.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A shop has a front door and a back delivery door. Customers come in the front. Staff go out the back to fetch stock.
+
+Access restrictions are the bouncer at the front. VNet integration is the private tunnel from the back door to the warehouse. A managed identity is a staff badge, so nobody has to carry the master key in their pocket.
+
+</Eli10>
+
+## The technical explanation
+
+### App Service
+
+| Control | Setting |
+| --- | --- |
+| Encrypt in transit | **HTTPS Only** on, **minimum TLS 1.2**, FTPS only or disabled |
+| Inbound filtering | **Access restrictions** by IP, service tag or subnet, including the SCM site |
+| Private inbound | **Private endpoint**, then disable public network access |
+| Outbound private access | **VNet integration** (needs Basic plan or higher, a delegated subnet) |
+| Identity for users | **Authentication (Easy Auth)** with Microsoft Entra ID |
+| Secrets | **Managed identity** and **Key Vault references** in app settings |
+| Turn off basic auth | Disable FTP and SCM basic publishing credentials |
+
+### Azure Functions
+
+Functions inherit App Service controls and add their own:
+
+| Control | Detail |
+| --- | --- |
+| **Authorization level** | **anonymous**, **function** (function key), **admin** (master key). Keys are shared secrets, so avoid them for high-value APIs. |
+| **Easy Auth** | Require Microsoft Entra sign-in in front of HTTP triggers |
+| **Identity-based connections** | Use managed identity for storage, Service Bus and Event Hubs rather than connection strings |
+| **Networking** | Private endpoints and VNet integration. Premium and Flex Consumption support more network options. |
+
+### Logic Apps
+
+| Control | Detail |
+| --- | --- |
+| **Inbound IP restriction** | Limit which callers can trigger a Consumption workflow |
+| **Request trigger auth** | The callback URL has a SAS signature. Add Entra authorization policies and rotate keys. |
+| **Secure inputs and outputs** | Hide action data in run history and in outputs |
+| **Managed identity** | Authenticate to Key Vault, Storage and HTTP actions without secrets |
+| **Run history access** | Restrict by IP and Azure RBAC |
+| **Standard plan** | Supports VNet integration and private endpoints |
+
+<TryIt labs="sec-cp-app-service-lockdown" text="Switch HTTPS Only on, require TLS 1.2, restrict inbound traffic by IP and give the app outbound access to a private subnet." />
+
+<Callout type="exam">
+Always ask: **inbound or outbound?** "Only the corporate network may call the app" is an **access restriction** or **private endpoint**. "The app must reach a database that has no public endpoint" is **VNet integration**. "Store the connection string safely" is **Key Vault reference with managed identity**.
+</Callout>
+
+<DeepDive title="Why function keys are weak">
+
+A function key is a shared secret in a URL or header. It identifies no person, gets copied into client code and logs, and rotating it breaks every caller at once. Easy Auth with Microsoft Entra ID gives you a user or app identity, token expiry and Conditional Access, so use keys only for low-risk internal calls.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Adatum Insurance (fictional)"
+  industry="Insurance"
+  problem="A claims web app and its functions kept database passwords in app settings, accepted traffic from anywhere and used a shared function key in a partner's script."
+  service="App Service access restrictions and a private endpoint, VNet integration to the database subnet, managed identity with Key Vault references, and Entra authentication on the function endpoints."
+  why="Inbound and outbound paths were each locked down, and no password remained in configuration."
+  outcome="The next penetration test found no reachable internet endpoint to the database and no secrets in app settings."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'The app handles customer data or calls private back-end services.',
+    'You find passwords or keys in app settings or source control.',
+    'Only known networks or users should reach the app.',
+  ]}
+  avoid={[
+    'Private endpoints for a public marketing site that is meant to be open.',
+    'Function keys as the only protection for sensitive APIs.',
+  ]}
+  alternatives={[
+    '<strong>Application Gateway or Front Door with WAF</strong> in front of the app for web attack filtering.',
+    '<strong>API Management</strong> to authenticate and throttle callers to your functions.',
+  ]}
+/>

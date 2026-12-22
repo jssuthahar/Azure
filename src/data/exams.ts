@@ -59,6 +59,17 @@ import { EXAM_ITEMS as gh300Items } from './gh-300/exam-items';
 import { PROBLEM_SOLUTION as gh300Problems } from './gh-300/problem-solution';
 import { SERVICES as gh300Services } from './gh-300/services';
 import { SORT_SETS as gh300Sort, RIDDLES as gh300Riddles } from './gh-300/games';
+import * as sc500 from './sc-500/syllabus';
+import { COURSE as sc500Course } from './sc-500/course';
+import { SIMS3D_SEC as sc500Sims3d } from './sc-500/sims3d';
+import { TOURS_SEC as sc500Tours } from './sc-500/portal-tours';
+import { EMBED_LESSON_3D as sc500Embed3d } from './sc-500/embeds';
+import { LESSON_SIMS as sc500Sims } from './sc-500/lesson-sims';
+import { COMPARISONS as sc500Compare } from './sc-500/compare';
+import { EXAM_ITEMS as sc500Items } from './sc-500/exam-items';
+import { PROBLEM_SOLUTION as sc500Problems } from './sc-500/problem-solution';
+import { SERVICES as sc500Services } from './sc-500/services';
+import { SORT_SETS as sc500Sort, RIDDLES as sc500Riddles } from './sc-500/games';
 import * as az104 from './az-104/syllabus';
 import { COURSE as az104Course } from './az-104/course';
 import { SIMS3D_ADMIN as az104Sims3d } from './az-104/sims3d';
@@ -251,6 +262,32 @@ const EXAMS: Record<string, Exam> = {
     lesson3d: ai200Embed3d,
     tours: ai200Tours,
     services: ai200Services,
+  },
+  'sc-500': {
+    slug: 'sc-500',
+    code: 'SC-500',
+    name: info('sc-500').name,
+    info: info('sc-500'),
+    accent: '#a4262c',
+    modules: sc500.MODULES,
+    skillsMeasuredAsOf: sc500.SKILLS_MEASURED_AS_OF,
+    syllabusVerifiedOn: sc500.SYLLABUS_VERIFIED_ON,
+    studyGuideUrl: sc500.STUDY_GUIDE_URL,
+    courseUrl: 'https://learn.microsoft.com/en-us/training/courses/sc-500t00',
+    facts: sc500.EXAM_FACTS,
+    lessonSims: sc500Sims,
+    comparisons: sc500Compare,
+    whatIfs: [],
+    examItems: sc500Items,
+    visuals: {},
+    problems: sc500Problems,
+    games: { sortSets: sc500Sort, riddles: sc500Riddles },
+    activities: {},
+    course: sc500Course,
+    sims3d: sc500Sims3d,
+    lesson3d: sc500Embed3d,
+    tours: sc500Tours,
+    services: sc500Services,
   },
   'az-104': {
     slug: 'az-104',

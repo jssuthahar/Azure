@@ -1,0 +1,172 @@
+---
+title: "Enforce Server Settings with Azure Machine Configuration"
+seoTitle: Azure Machine Configuration for Server Settings | SC-500
+description: Audit and enforce operating system settings on Azure VMs and Arc servers with Machine Configuration policies, including remediation of existing machines.
+answer: >-
+  **Azure Machine Configuration** checks (and can change) settings **inside** a server's operating system, such as password rules or a disabled service. You assign it with **Azure Policy**. The assignment type is **Audit** (report only), **ApplyAndMonitor** (apply once, then report) or **ApplyAndAutoCorrect** (keep fixing drift). It works on Azure VMs and **Azure Arc** servers. For **existing** machines you also run a **remediation task**, because the policy uses **DeployIfNotExists**.
+updated: 2026-12-21
+readingMinutes: 9
+keyTerms:
+  - term: Machine Configuration
+    definition: An Azure Policy capability that audits or configures settings inside a machine, using a guest configuration extension.
+  - term: Guest configuration assignment
+    definition: The resource on a machine that records which configuration applies and whether the machine complies.
+  - term: ApplyAndAutoCorrect
+    definition: The assignment type that applies a configuration and keeps correcting it if the setting drifts.
+  - term: DeployIfNotExists
+    definition: An Azure Policy effect that deploys a resource, such as an extension or assignment, when it's missing. Existing machines need a remediation task.
+  - term: Enforcement mode
+    definition: A policy assignment setting. Enabled applies the effect. DoNotEnforce only evaluates.
+interview:
+  - level: beginner
+    q: How is Machine Configuration different from a normal Azure Policy on a VM?
+    a: >-
+      Normal Azure Policy checks Azure resource properties, like whether a disk is encrypted. Machine Configuration looks inside the OS, such as whether the Guest account is disabled.
+    followUps: []
+  - level: intermediate
+    q: You assigned a policy, but existing VMs show Non-compliant with no configuration applied. Why?
+    a: >-
+      DeployIfNotExists only acts on new or updated resources. Existing machines need a remediation task. Also check that the prerequisite initiative for guest configuration was assigned.
+    followUps:
+      - q: What identity does the VM need?
+        a: >-
+          A system-assigned managed identity, which the prerequisite initiative can add.
+  - level: experienced
+    q: When do you choose ApplyAndAutoCorrect over ApplyAndMonitor?
+    a: >-
+      When drift is a risk and the setting is safe to reapply, like a security baseline value. Use ApplyAndMonitor when you want a single enforcement and a report on later drift.
+    followUps: []
+  - level: scenario
+    q: Auditors want Windows servers to meet the Azure security baseline and be fixed automatically. How?
+    a: >-
+      Assign the baseline Machine Configuration policy with the auto-correct setting, make sure the prerequisites initiative is in place, and run remediation for existing servers. Baseline remediation is a preview feature on Learn, so mention that.
+    followUps: []
+revision:
+  keyPoints:
+    - Machine Configuration extends Azure Policy to settings inside the OS of Azure VMs and Arc servers.
+    - "Assignment types: Audit, ApplyAndMonitor, ApplyAndAutoCorrect."
+    - It uses DeployIfNotExists, so existing machines need a remediation task.
+    - The prerequisite initiative adds the extension and managed identity.
+    - Policy Enforcement mode must be Enabled for the effect to apply.
+  mistakes:
+    - Assigning the policy and expecting existing VMs to configure themselves.
+    - Skipping the prerequisite initiative, so the extension never installs.
+    - Using DoNotEnforce and wondering why nothing changes.
+  examTips:
+    - '"Check a setting inside the OS" = **Machine Configuration**, not plain Azure Policy.'
+    - '"Fix drift automatically" = **ApplyAndAutoCorrect**.'
+    - '"Existing machines are not remediated" = **remediation task**.'
+  quick:
+    - q: Which service delivers Machine Configuration?
+      a: Azure Policy.
+    - q: Which type only reports?
+      a: Audit.
+    - q: Which type keeps correcting drift?
+      a: ApplyAndAutoCorrect.
+    - q: What does existing machines need after assignment?
+      a: A remediation task.
+    - q: Does it work on Arc servers?
+      a: Yes.
+references:
+  - title: Understand Azure Machine Configuration
+    url: https://learn.microsoft.com/azure/governance/machine-configuration/overview
+  - title: Remediation options for Machine Configuration
+    url: https://learn.microsoft.com/azure/governance/machine-configuration/concepts/remediation-options
+  - title: Remediate non-compliant resources with Azure Policy
+    url: https://learn.microsoft.com/azure/governance/policy/how-to/remediate-resources
+related:
+  - defender-for-servers
+  - vm-disk-encryption-and-trusted-launch
+  - bastion-and-just-in-time-access
+---
+
+## Start with a question
+
+<Story question="Your security baseline says the Guest account must be disabled and the SMB1 feature removed. You have 300 servers. How do you check and fix that without logging in to each one?">
+
+Azure Policy on its own can't see inside the OS. **Machine Configuration** can. It installs a small extension on each VM or Arc server, evaluates the settings, reports compliance back to Azure Policy, and (if you choose) fixes the setting.
+
+You pick the behaviour with the assignment type, and you don't forget the remediation task for machines that already exist.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A teacher has a rule: every desk must have its lid closed and no gum under it.
+
+Audit is a helper walking round with a clipboard, only writing down who broke the rule. ApplyAndMonitor is a helper who tidies each desk once and then checks later. ApplyAndAutoCorrect is a helper who keeps coming back and tidies any desk that gets messy again.
+
+</Eli10>
+
+## The technical explanation
+
+### How it works
+
+1. You assign a **Machine Configuration policy** (built-in or custom) in Azure Policy.
+2. Because it uses **DeployIfNotExists**, the policy deploys the **guest configuration extension** and a **guest assignment** on each in-scope machine.
+3. The machine evaluates the configuration locally (using a PowerShell DSC or Chef InSpec style resource), then reports compliance to Azure Policy.
+4. With a configure-type assignment, the machine also changes settings.
+
+The machine needs a **system-assigned managed identity**. The built-in initiative **Deploy prerequisites to enable guest configuration policies on virtual machines** adds the extension and identity. Assign it first, or alongside.
+
+<TryIt labs="sec-cp-machine-configuration" text="Assign the Linux security baseline, see why the VM isn’t assessed yet, then add the managed identity and extension it needs." />
+
+### Assignment types
+
+| Type | Behaviour |
+| --- | --- |
+| **Audit** | Evaluates and reports only. Nothing is changed. |
+| **ApplyAndMonitor** | Applies the configuration once, then monitors and reports later drift. |
+| **ApplyAndAutoCorrect** | Applies it and **keeps correcting** any drift. |
+
+### Remediation and enforcement
+
+| Concern | What to do |
+| --- | --- |
+| New or updated VMs | The DeployIfNotExists effect deploys the assignment automatically. |
+| **Existing VMs** | Create a **remediation task** on the policy assignment. |
+| Policy not acting | Check **Enforcement mode** is **Enabled**, not DoNotEnforce. |
+| Arc servers | Same policies apply, using the Connected Machine agent. |
+
+Built-in baselines, such as the Azure security baseline for Windows and Linux, plus CIS and DISA STIG options for Linux, are available. Learn marks the baseline **remediation** options as **preview**, so treat auto-fixing a whole baseline as a preview capability.
+
+<Callout type="exam">
+Watch for the phrase "**inside the operating system**" or a specific OS setting (password length, a service, a registry value). That points to **Machine Configuration**. If the question says existing machines remain non-compliant after the assignment, the answer is a **remediation task**, not a new policy. And to keep a setting corrected over time, the answer is **ApplyAndAutoCorrect**.
+</Callout>
+
+<DeepDive title="Why not just use a startup script?">
+
+A script runs once and forgets. Machine Configuration gives you a compliance record per machine in the same place as the rest of your Azure Policy results, with an audit trail, scoping by management group and the ability to exempt machines. The extension also re-evaluates on a schedule, which a script doesn't.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Northwind Health (fictional)"
+  industry="Healthcare"
+  problem="Server hardening was a Word checklist. Spot checks found Guest accounts enabled on 18 of 60 servers, and nobody could prove when that changed."
+  service="Azure Machine Configuration with the Windows security baseline policy at ApplyAndAutoCorrect, plus the prerequisites initiative and a remediation task for existing servers."
+  why="The settings are checked and fixed from Azure Policy, with a per-server compliance record the auditors can read."
+  outcome="All 60 servers showed compliant within a day of remediation, and later drift is corrected and logged instead of discovered at audit time."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'You must prove or enforce operating system settings on many servers.',
+    'You already use Azure Policy and want one compliance view.',
+    'You manage Arc-enabled servers the same way as Azure VMs.',
+  ]}
+  avoid={[
+    'Checking Azure resource properties like encryption or public access. Normal Azure Policy does that.',
+    'Application deployment and general configuration management.',
+  ]}
+  alternatives={[
+    '<strong>Azure Automation State Configuration</strong> is being retired, so prefer Machine Configuration for new work.',
+    '<strong>Intune</strong> for managed client devices rather than servers.',
+  ]}
+/>

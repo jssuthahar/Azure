@@ -1,0 +1,193 @@
+---
+title: "Security Copilot: Workspaces, Roles, Plugins and Agents"
+seoTitle: Security Copilot Workspaces, Roles, Agents | SC-500
+description: Set up Security Copilot capacity and a workspace, assign Owner and Contributor roles, control plugins and configure Microsoft and Security Store agents.
+answer: >-
+  A **Security Copilot workspace** is a container for settings, with a data storage location and **Security Compute Unit (SCU)** capacity billed hourly. You create capacity in Azure (it needs **Contributor or Owner** plus **Security Administrator**). The two Copilot roles are **Owner** and **Contributor**, and they give no access to security data on their own. Owners control **plugins** (Microsoft, non-Microsoft, websites, custom) and **agents**, which run under a **Microsoft Entra Agent ID**.
+updated: 2026-12-21
+readingMinutes: 11
+keyTerms:
+  - term: Security Copilot workspace
+    definition: A logical container for Security Copilot settings, with a data storage location, capacity and its owners and contributors.
+  - term: Security Compute Unit
+    definition: The unit of Security Copilot capacity, billed hourly.
+  - term: Security Copilot Owner
+    definition: A Copilot role that manages workspace settings, capacity and plugins. It does not grant data access on its own.
+  - term: Plugin
+    definition: A connection that lets Security Copilot use a tool or data source, such as Microsoft Defender, Sentinel or a custom API.
+  - term: Agent
+    definition: A task-focused automation in Security Copilot that runs with its own identity and permissions.
+  - term: Microsoft Entra Agent ID
+    definition: A dedicated identity for an agent, recommended over using a user account.
+  - term: Security Store
+    definition: The Microsoft marketplace where partner-built Security Copilot agents are available.
+interview:
+  - level: beginner
+    q: What is a Security Copilot workspace?
+    a: >-
+      A container for settings. It holds the data storage location, the capacity that runs prompts, and the list of owners and contributors.
+    followUps: []
+  - level: intermediate
+    q: Does Security Copilot Owner let someone read incident data?
+    a: >-
+      No. The Copilot roles control the platform: capacity, plugins, settings. What a user can see is still decided by their own permissions in Defender, Sentinel and the other plugins.
+    followUps: []
+  - level: experienced
+    q: Who becomes an Owner automatically?
+    a: >-
+      People in certain Entra roles, such as Security Administrator, Global Administrator, Compliance Administrator, Billing Administrator and Intune Administrator, and some Purview roles. At least two owners are always kept. Microsoft 365 E5 and E7 customers are auto-provisioned with a default workspace.
+    followUps: []
+  - level: scenario
+    q: A contributor added an unreviewed custom plugin. How do you stop that?
+    a: >-
+      As an owner, open plugin settings and set who can add custom plugins to Owners only, for both personal and organisation use. I can also limit which preinstalled plugins are available to all users or owners only.
+    followUps: []
+  - level: architecture
+    q: How should an agent that triages phishing alerts be identified?
+    a: >-
+      With its own Microsoft Entra Agent ID, which is the recommended option for Microsoft-built agents. Then I give that identity only the roles the agent needs, so I can audit and revoke it without touching a person's account.
+    followUps: []
+revision:
+  keyPoints:
+    - Capacity is measured in SCUs and billed hourly.
+    - Provisioning needs Contributor or Owner in Azure plus Security Administrator or higher.
+    - Copilot roles are Owner and Contributor; they give no security data access.
+    - Several Entra and Purview roles inherit Owner; at least two owners are kept.
+    - Plugin categories are Microsoft, non-Microsoft, websites and custom.
+    - Agents run under a Microsoft Entra Agent ID, which is recommended.
+  mistakes:
+    - Assuming Copilot Owner lets someone read all incidents.
+    - Letting any contributor add custom plugins.
+    - Running an agent under a personal admin account.
+  examTips:
+    - '"Capacity" = **SCUs**, created in Azure.'
+    - '"Restrict custom plugins" = **plugin settings: Owners only**.'
+    - '"Identity for an agent" = **Microsoft Entra Agent ID**.'
+  quick:
+    - q: What unit is capacity bought in?
+      a: Security Compute Unit.
+    - q: Which two roles does Copilot have?
+      a: Owner and Contributor.
+    - q: Who must approve a partner agent that needs Microsoft data?
+      a: A Global Administrator.
+    - q: Which agent is in preview?
+      a: Security Alert Triage Agent.
+    - q: Where do you find partner agents?
+      a: Microsoft Security Store.
+references:
+  - title: Get started with Microsoft Security Copilot
+    url: https://learn.microsoft.com/copilot/security/get-started-security-copilot
+  - title: Security Copilot authentication and roles
+    url: https://learn.microsoft.com/copilot/security/authentication
+  - title: Manage plugins in Microsoft Security Copilot
+    url: https://learn.microsoft.com/copilot/security/manage-plugins
+  - title: Microsoft Security Copilot agents overview
+    url: https://learn.microsoft.com/copilot/security/agents-overview
+related:
+  - purview-audit-in-defender-xdr
+  - sentinel-automation-and-playbooks
+---
+
+## Start with a question
+
+<Story question="Security Copilot is switched on. Who pays, who owns it and what can it touch?">
+
+Those three questions come before the first prompt. The answers are **capacity**, **roles** and **plugins**.
+
+Capacity is the engine, billed by the hour. Roles decide who manages the workspace. Plugins decide which tools and data Copilot can reach for you. And when you add **agents**, each one needs its own identity, so you know exactly what it's allowed to do.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine you hired a very fast helper.
+
+First you pay for the hours they work. Then you decide who's the boss of the helper. Then you decide which doors the helper may open for you, and you give them their own name badge so everyone knows who did what.
+
+Capacity, roles, plugins and agent identity. That's the whole setup.
+
+</Eli10>
+
+## The technical explanation
+
+### Workspace and capacity
+
+A **workspace** is a logical container for Security Copilot settings: the **data storage location**, the **capacity**, and the **owners and contributors**. **Capacity** is measured in **Security Compute Units (SCUs)** and billed **by the hour**.
+
+You create capacity in Azure (**Microsoft Security compute capacities**) or from the Security Copilot portal. To provision you need **Contributor or Owner** on the Azure subscription **and** **Security Administrator** or higher. Customers with **Microsoft 365 E5 or E7** are auto-provisioned with a default workspace. For prices, use the Security Copilot pricing page.
+
+### Roles
+
+Security Copilot has two of its own roles, **Owner** and **Contributor**. They are not Entra roles, and they give **no access to security data** by themselves. Users still see only what their own permissions in Defender, Sentinel and other tools allow.
+
+- These roles inherit **Owner**: Entra **Billing Administrator, Compliance Administrator, Global Administrator, Intune Administrator, Security Administrator**, and Purview **Compliance Administrator, Data Governance Administrator, Organization Management**.
+- At least **two owners** are always kept.
+
+Owner settings include capacity, whether to share data to help improve the product, **Purview audit logging**, who can **upload files**, and plugin settings.
+
+### Plugins
+
+A **plugin** gives Copilot a tool or data source. Categories: **Microsoft**, **Non-Microsoft**, **Websites** and **Custom**. Owners control two things:
+
+- **Custom plugins** for yourself or the organisation: allow **Owners only**, or **Owners and Contributors**.
+- **Preinstalled plugins**: available to **all users**, or **owners only**.
+
+Some plugins need **per-user setup**, such as Microsoft Sentinel and Defender EASM, where each user signs in or picks a workspace.
+
+### Agents
+
+An **agent** does a task in the background, such as triaging phishing alerts. To set one up: open the **Agents library**, choose **Set up**, then configure the **identity**, **trigger**, **permissions** and **plugins**. For identity you can create a **Microsoft Entra Agent ID** (recommended, for Microsoft-built agents) or use an existing user account. After that you can run, pause or edit the agent and review its memory.
+
+**Partner agents** come from the **Microsoft Security Store**. Buying needs **Contributor or Owner** on the billing subscription, and a **Global Administrator** approves when the agent needs Microsoft data access. The **Security Alert Triage Agent** is in **preview**. Agents used from Logic Apps must be in the **default workspace**.
+
+<Flow
+  caption="Set up Security Copilot in order"
+  steps={[
+    { title: 'Capacity', text: 'SCUs created in Azure.' },
+    { title: 'Workspace', text: 'Storage location and settings.' },
+    { title: 'Roles', text: 'Owners and Contributors.' },
+    { title: 'Plugins', text: 'Who can add them, which are on.' },
+    { title: 'Agents', text: 'Identity, trigger, permissions.' },
+  ]}
+/>
+
+<Callout type="exam">
+"Who can change capacity and plugin settings" is a Copilot **Owner**. Remember that Owner **doesn't read security data**. "Provision capacity" needs **Contributor or Owner plus Security Administrator**. "Stop contributors adding custom plugins" means **Owners only** in plugin settings. For an agent identity, **Microsoft Entra Agent ID** is the recommended answer.
+</Callout>
+
+<DeepDive title="Why agents get their own identity">
+
+If an agent runs as an admin's personal account, its actions look like that person's, and removing the person breaks the agent. A dedicated Agent ID separates the two. You grant it only the roles it needs, such as reading alerts in Defender, and an audit shows exactly what the agent did. It also lets you pause or revoke the agent without touching anyone's sign-in.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Tailspin Travel (fictional)"
+  industry="Travel"
+  problem="A pilot of Security Copilot had open plugin settings, no named owners and a draft agent running under an analyst's account."
+  service="A workspace in the right region with capacity from one subscription, two owners, plugin settings limited to Owners only, and a phishing-triage agent moved to its own Microsoft Entra Agent ID."
+  why="Capacity, roles and identity were each clear, and the plugins that could reach data were reviewed."
+  outcome="The pilot expanded with every plugin and agent reviewed, and the bill had a named owner."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Analysts spend time summarising incidents, writing KQL or triaging alerts.',
+    'You want plugin and agent changes reviewed by a small group of owners.',
+    'Agents should act under their own identity.',
+  ]}
+  avoid={[
+    'Treating Copilot roles as a way to grant data access.',
+    'Letting every contributor install custom plugins.',
+  ]}
+  alternatives={[
+    '<strong>Sentinel playbooks</strong> for fixed, predictable responses.',
+    '<strong>Embedded Copilot in the Defender portal</strong> for quick help inside one product.',
+  ]}
+/>

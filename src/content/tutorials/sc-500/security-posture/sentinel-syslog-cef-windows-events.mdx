@@ -1,0 +1,200 @@
+---
+title: Collect Syslog, CEF and Windows Security Events
+seoTitle: Sentinel Syslog, CEF and Windows Events via AMA | SC-500
+description: Collect Syslog, CEF and Windows Security events into Microsoft Sentinel with the Azure Monitor Agent, data collection rules and Windows Event Forwarding.
+answer: >-
+  Use the **Azure Monitor Agent (AMA)** with a **data collection rule (DCR)**. For **Syslog** and **CEF**, devices send to a **Linux log forwarder** running **rsyslog or syslog-ng** on port 514, and AMA receives on **TCP 28330**. Syslog lands in **Syslog**; CEF lands in **CommonSecurityLog**. **Windows Security events** use the **Windows Security Events via AMA** connector with event sets **All, Common, Minimal or Custom (XPath)**, into **SecurityEvent**. **Windows Event Forwarding** uses AMA on the collector, into **WindowsEvent**.
+updated: 2026-12-21
+readingMinutes: 11
+keyTerms:
+  - term: Azure Monitor Agent
+    definition: The agent that collects data from a machine and sends it where a data collection rule says.
+  - term: Data collection rule
+    definition: A set of instructions that says what data to collect, how to transform it and where to send it.
+  - term: Log forwarder
+    definition: A Linux machine that receives Syslog or CEF from devices that can't run an agent and passes it on through AMA.
+  - term: CEF
+    definition: Common Event Format, a text format security devices use to send events, stored in the CommonSecurityLog table.
+  - term: Windows Event Forwarding
+    definition: A Windows feature that sends events from many machines to a collector server.
+  - term: XPath
+    definition: A query syntax used in a custom data collection rule to choose which Windows events to collect.
+interview:
+  - level: beginner
+    q: Why do you need a log forwarder for CEF?
+    a: >-
+      Firewalls and similar appliances can't run the agent. They send CEF over syslog to a Linux machine, the forwarder, and the agent on it passes the events to the workspace.
+    followUps: []
+  - level: intermediate
+    q: Which port does the agent listen on, and which port do devices use?
+    a: >-
+      Devices send to port 514 on the forwarder, where rsyslog or syslog-ng receives them. The syslog daemon then forwards to the Azure Monitor Agent on TCP 28330 on the same machine.
+    followUps: []
+  - level: experienced
+    q: How do you stop the same message from landing in both Syslog and CommonSecurityLog?
+    a: >-
+      Separate the facilities used for CEF and for plain syslog, so they don't overlap, or filter with a transformKql in the data collection rule. Otherwise you pay to ingest the message twice.
+    followUps: []
+  - level: scenario
+    q: Domain controllers produce too many Security events. What do you change?
+    a: >-
+      In the Windows Security Events via AMA connector, change the event set from All to Common or Minimal, or use Custom with an XPath filter for just the events I need, such as logons, privilege use and account changes.
+    followUps: []
+  - level: architecture
+    q: When would you use Windows Event Forwarding instead of installing AMA everywhere?
+    a: >-
+      When many machines can't have an agent, or policy says only one collector reaches out. Machines forward to a Windows Event Collector server, and AMA on that server sends the events to the workspace. They land in the WindowsEvent table.
+    followUps: []
+revision:
+  keyPoints:
+    - AMA plus a data collection rule replaces the old Log Analytics agent.
+    - Syslog and CEF go through a Linux forwarder with rsyslog or syslog-ng.
+    - Devices send to 514; AMA receives on TCP 28330 (AMA 1.28.11 or later).
+    - Syslog table is Syslog; CEF is CommonSecurityLog.
+    - Windows event sets are All, Common, Minimal and Custom (XPath 1.0).
+    - WEF uses the Windows Forwarded Events connector, AMA on the collector, and the WindowsEvent table.
+  mistakes:
+    - Installing the agent on the firewall. Appliances send to a forwarder.
+    - Using the same facility for syslog and CEF, which duplicates events.
+    - Collecting All events when Common would cover the detections.
+  examTips:
+    - '"Firewall logs, no agent possible" = **Linux log forwarder** with **CEF via AMA**.'
+    - '"Collect only some Windows events" = **Custom** event set with **XPath**.'
+    - '"Events from many hosts through one server" = **Windows Event Forwarding**.'
+  quick:
+    - q: Which table holds CEF events?
+      a: CommonSecurityLog.
+    - q: Which table holds Windows Security events from AMA?
+      a: SecurityEvent.
+    - q: Which port do devices use for syslog?
+      a: "514."
+    - q: What defines what AMA collects?
+      a: A data collection rule.
+    - q: Which table holds forwarded Windows events?
+      a: WindowsEvent.
+references:
+  - title: Ingest syslog and CEF messages to Microsoft Sentinel with the Azure Monitor Agent
+    url: https://learn.microsoft.com/azure/sentinel/connect-cef-syslog-ama
+  - title: Windows Security Events via AMA connector for Microsoft Sentinel
+    url: https://learn.microsoft.com/azure/sentinel/data-connectors/windows-security-events-via-ama
+  - title: Windows Forwarded Events connector for Microsoft Sentinel
+    url: https://learn.microsoft.com/azure/sentinel/data-connectors/windows-forwarded-events
+  - title: Data collection rules in Azure Monitor
+    url: https://learn.microsoft.com/azure/azure-monitor/data-collection/data-collection-rule-overview
+related:
+  - sentinel-content-hub-and-connectors
+  - sentinel-custom-tables-and-retention
+---
+
+## Start with a question
+
+<Story question="Your firewall can't run an agent. How does its log reach the SIEM?">
+
+It sends the log to something that can. A small **Linux forwarder** listens for syslog and CEF from your devices, and the **Azure Monitor Agent** on it passes everything to the workspace.
+
+Windows servers are simpler: install the agent, say which events matter, and you're done. The real skill is choosing **what** to collect. A domain controller can write gigabytes of events a day, and most of them are noise.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine every class in a school writes a note when something happens.
+
+Some teachers hand notes straight to the office. Others can't, so they drop them in a mailbox in the hallway, and one helper carries all the notes to the office.
+
+The mailbox is the log forwarder. The helper is the agent. And the rule says which notes are worth carrying.
+
+</Eli10>
+
+## The technical explanation
+
+### Syslog and CEF through AMA
+
+Both flows use the **Azure Monitor Agent (AMA)** and a **data collection rule (DCR)**. You install the **Syslog via AMA** or **Common Event Format (CEF) via AMA** solution from the content hub, open the connector, and create a DCR.
+
+The design for appliances:
+
+1. A **Linux machine** acts as the **log forwarder**. It can be an Azure VM or on-premises (with Arc).
+2. Devices send syslog or CEF to the forwarder on **port 514**.
+3. **rsyslog or syslog-ng** on the forwarder receives the messages and passes them to AMA on **TCP 28330** (AMA version 1.28.11 or later).
+4. AMA, following the DCR, sends them to the workspace.
+
+Syslog messages land in the **Syslog** table, and CEF messages in **CommonSecurityLog**. If the same message could match both, you pay twice, so split the **facilities** or filter with a **transformKql** in the DCR.
+
+For Linux machines that run the agent themselves (not appliances), the DCR just names the **facilities and log levels** to collect, such as `auth` and `authpriv`.
+
+### Windows Security events through AMA
+
+Install the **Windows Security Events via AMA** solution, open the connector and create a DCR. You pick an **event set**:
+
+| Event set | What it collects |
+| --- | --- |
+| All | Every Windows security and AppLocker event |
+| Common | A full audit trail, such as logons, account management and process creation |
+| Minimal | A small set that signals a possible compromise |
+| Custom | Only what your **XPath 1.0** queries select |
+
+Events go to the **SecurityEvent** table. You can scope a DCR to many machines with a DCR association, including Arc-enabled servers.
+
+### Windows Event Forwarding (WEF)
+
+With **WEF**, source machines forward events to a **Windows Event Collector (WEC)** server over a subscription. You then:
+
+- Install **AMA** on the WEC server.
+- Use the **Windows Forwarded Events** connector with a DCR.
+- Read the data from the **WindowsEvent** table.
+
+This is useful when only the collector may talk to the internet.
+
+<TryIt labs="sec-ps-sentinel-collection-rules" text="Create two data collection rules, one for syslog and CEF and one for Windows security events, and attach each to a VM." />
+
+<Flow
+  caption="A CEF event on its way to Sentinel"
+  steps={[
+    { title: 'Firewall', text: 'Sends CEF to port 514.' },
+    { title: 'Forwarder', text: 'rsyslog or syslog-ng receives it.' },
+    { title: 'AMA', text: 'Gets it on TCP 28330, applies the DCR.' },
+    { title: 'Workspace', text: 'Stored in CommonSecurityLog.' },
+  ]}
+/>
+
+<Callout type="exam">
+Match the data to the **table**: syslog is **Syslog**, CEF is **CommonSecurityLog**, Windows security events are **SecurityEvent**, forwarded events are **WindowsEvent**. "Device can't run an agent" means a **forwarder**. "Filter events at collection" means a **Custom** event set with **XPath**, or a **transformKql** in the DCR. The old Log Analytics agent is not the answer for new designs.
+</Callout>
+
+<DeepDive title="Controlling cost at the source">
+
+Ingestion is charged by volume, so the cheapest event is the one you never collect. Start with **Common** or **Minimal**, then move up only if a detection needs more. Use **XPath** to drop noisy event IDs on servers that generate many. For syslog, collect only the facilities and levels you use. A DCR **transformation** can also drop fields or rows before the data is stored. And if the data is only needed for audit, consider the data lake tier in the retention lesson.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Woodgrove Bank (fictional)"
+  industry="Banking"
+  problem="Branch firewalls sent CEF to an old collector that was being retired, and domain controllers were forwarding every Windows event, which made ingestion costs jump."
+  service="A Linux log forwarder with the CEF via AMA connector and a DCR, plus the Windows Security Events via AMA connector set to Common on the domain controllers."
+  why="The forwarder removed the need for agents on firewalls, and the Common set kept the audit trail without the noise."
+  outcome="Firewall events arrived in CommonSecurityLog, and the Windows ingestion volume fell by more than half."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Appliances send syslog or CEF and cannot run an agent.',
+    'You want fine control over which Windows events reach the workspace.',
+    'Only one collector server may send data out of the network.',
+  ]}
+  avoid={[
+    'The legacy Log Analytics agent for new collection.',
+    'Collecting all Windows events by default.',
+  ]}
+  alternatives={[
+    '<strong>A vendor-specific connector</strong> if the product has one, which can be easier than raw CEF.',
+    '<strong>Azure Monitor Agent directly</strong> on Linux servers that can run it.',
+  ]}
+/>

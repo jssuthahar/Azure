@@ -59,7 +59,7 @@ export const GET: APIRoute = async () => {
   // Other live exams (AI-901 and later): same structure, one block per exam.
   for (const ex of liveExams().filter((e) => e.slug !== exam.slug)) {
     const exNav = (await getNav(ex.slug)).filter((t) => t.published);
-    out.push(`# ${ex.code}: ${ex.name} answers`, `Course: ${u(`/${ex.slug}/`)} · Skills measured as of ${ex.skillsMeasuredAsOf}: ${ex.studyGuideUrl}`, '');
+    out.push(`# ${ex.code}: ${ex.name} answers`, `Course: ${u(`/${ex.slug}/`)} · ${ex.skillsMeasuredAsOf ? `Skills measured as of ${ex.skillsMeasuredAsOf}` : 'Current study guide'}: ${ex.studyGuideUrl}`, '');
     for (const m of ex.modules) {
       out.push(`# ${ex.code} Domain ${m.domain}: ${m.title} (${m.weight})`, '');
       for (const t of exNav.filter((x) => x.module.slug === m.slug)) {

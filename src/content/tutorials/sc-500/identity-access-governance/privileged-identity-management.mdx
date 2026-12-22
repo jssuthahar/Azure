@@ -1,0 +1,176 @@
+---
+title: "Privileged Identity Management: Just-in-Time Admin Roles"
+seoTitle: Privileged Identity Management Explained | SC-500
+description: "Learn how Microsoft Entra Privileged Identity Management makes admin roles eligible, time-bound and approved, with settings, licensing and a practice lab."
+answer: >-
+  **Privileged Identity Management (PIM)** turns standing admin roles into **eligible** ones. A person has no access until they **activate** the role for a limited time, usually with **MFA**, a written reason and sometimes an **approver**. It covers **Microsoft Entra roles**, **Azure roles** and **privileged access groups**, and needs **Microsoft Entra ID P2** or **ID Governance** licenses.
+updated: 2026-12-21
+readingMinutes: 10
+keyTerms:
+  - term: "Eligible assignment"
+    definition: "A role assignment that gives no access until the person activates it."
+  - term: "Active assignment"
+    definition: "A role assignment the person can use right away, either permanent or time-bound."
+  - term: "Activation"
+    definition: "The step where an eligible person turns on the role for a limited time, often with MFA, a reason and approval."
+  - term: "Role setting"
+    definition: "The PIM rules for one role: maximum activation time, MFA, justification, approval and notifications."
+  - term: "Access review"
+    definition: "A scheduled check where reviewers confirm or remove who still needs a role."
+  - term: "Emergency access account"
+    definition: "A permanent break-glass account that stays outside normal policies so it works when everything else fails."
+interview:
+  - level: beginner
+    q: "Why use PIM instead of just giving admins the role?"
+    a: >-
+      Because a permanent admin account is a target all day, every day. With PIM the role is eligible, so a stolen password alone gives an attacker nothing until someone activates it, and activation needs MFA and leaves a record.
+    followUps: []
+  - level: intermediate
+    q: "What settings would you configure for a very sensitive role?"
+    a: >-
+      A short maximum activation, say two to four hours, MFA on activation, a justification, and approval from at least two named approvers. I would also add an access review so the eligible list stays honest.
+    followUps:
+      - q: "What if all approvers are unavailable?"
+        a: >-
+          That is why the emergency access accounts exist. They hold permanent roles outside PIM approval so I can still get in.
+  - level: scenario
+    q: "An auditor says you have six permanent Global Administrators. What do you do?"
+    a: >-
+      I would keep two emergency access accounts permanent, and convert the rest to eligible assignments with MFA and justification. Then I would schedule access reviews, and check the audit history after a month to see who really activates the role.
+    followUps: []
+revision:
+  keyPoints:
+    - "PIM needs Microsoft Entra ID P2 or ID Governance licenses for eligible users, approvers and reviewers."
+    - "Eligible means no access until activation. Active means usable now, permanent or time-bound."
+    - "Role settings control activation duration, MFA, justification, ticket info and approval."
+    - "PIM covers Microsoft Entra roles, Azure resource roles and privileged access groups."
+    - "Emergency access accounts stay permanent and are excluded from normal policies."
+  mistakes:
+    - "Making the emergency accounts eligible, so nobody can get in when PIM or MFA fails."
+    - "Requiring approval with no approvers selected, which can lock the tenant if every admin is only eligible."
+    - "Treating a long activation time as harmless. The point is to shorten exposure."
+  examTips:
+    - "\"Reduce the time an admin holds a privileged role\" = **eligible assignment** with a short activation."
+    - "\"A second person must agree\" = **require approval** in the role setting."
+    - "\"Just-in-time access to Azure resources\" = **PIM for Azure roles**."
+  quick:
+    - q: "Which license does PIM need?"
+      a: "Microsoft Entra ID P2 or ID Governance."
+    - q: "What does an eligible assignment give you before activation?"
+      a: "No access."
+    - q: "Which setting forces MFA at activation?"
+      a: "On activation, require Azure MFA."
+    - q: "Where does PIM show who activated what?"
+      a: "Audit history."
+    - q: "Which accounts should stay permanent and outside PIM?"
+      a: "Emergency access (break-glass) accounts."
+references:
+  - title: "What is Microsoft Entra Privileged Identity Management?"
+    url: https://learn.microsoft.com/entra/id-governance/privileged-identity-management/pim-configure
+  - title: "Configure Microsoft Entra role settings in Privileged Identity Management"
+    url: https://learn.microsoft.com/entra/id-governance/privileged-identity-management/pim-how-to-change-default-settings
+  - title: "Eligible and time-bound role assignments in Azure RBAC"
+    url: https://learn.microsoft.com/azure/role-based-access-control/pim-integration
+related:
+  - conditional-access-policies
+  - rbac-built-in-and-custom-roles
+  - remediate-overprivileged-access
+---
+
+## Start with a question
+
+<Story question="Why would a company with great admins still lose everything when one admin laptop is stolen?">
+
+A permanent admin account is like a master key that hangs round someone's neck all year. Most days they never use it, but if it's stolen on a quiet Tuesday, the thief has everything.
+
+**Privileged Identity Management** keeps the master key in a safe. The admin asks for it when there's a real job, says why, proves it's really them, and hands it back (or it expires) a few hours later.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine the school keeps the science-lab key in the office, not in your pocket.
+
+You ask for it, you say why ("we're doing the volcano experiment"), the teacher checks it's you, and you get it for one hour. After that it stops working.
+
+That's an **eligible** role. You're allowed to ask, but you don't hold the key all day.
+
+</Eli10>
+
+## The technical explanation
+
+### Eligible, active and time-bound
+
+Every PIM assignment has a **type** and a **duration**.
+
+| Type | What it means | Typical use |
+| --- | --- | --- |
+| **Eligible** | The person can activate the role but has no access yet | Almost every admin |
+| **Active** | The person can use the role now | Emergency accounts, service accounts |
+| **Time-bound** | A start and end date, eligible or active | Contractors, projects |
+
+PIM manages three kinds of roles: **Microsoft Entra roles** (Global Administrator, Security Administrator), **Azure resource roles** (Owner, Contributor on a subscription or resource group) and **groups** (membership or ownership of a privileged access group).
+
+### Role settings
+
+Each role has its own settings. These are the ones the exam likes:
+
+| Setting | What it does |
+| --- | --- |
+| **Activation maximum duration** | How long one activation lasts |
+| **On activation, require** | None, Azure MFA, or a Conditional Access authentication context |
+| **Require justification** | The user types a business reason |
+| **Require ticket information** | A ticket number, information only (no check against the ticket system) |
+| **Require approval to activate** | Named approvers decide. Pick at least two |
+| **Assignment duration** | Whether permanent eligible or active assignments are allowed |
+
+If approval is required and nobody is selected, active Privileged Role Administrators or Global Administrators become the approvers. You can lock yourself out if every administrator is only eligible, none are active and no approvers exist, so keep **emergency access accounts** permanent.
+
+### The flow
+
+<Flow
+  caption="One activation, start to finish"
+  steps={[
+    { title: 'Eligible', text: 'An admin sets the assignment type to Eligible with an end date.' },
+    { title: 'Request', text: 'The person opens My roles and selects Activate, with a duration and a reason.' },
+    { title: 'Prove it', text: 'MFA runs. If the role needs approval, the approvers get an email.' },
+    { title: 'Use it', text: 'The role works until the duration ends or the person deactivates.' },
+    { title: 'Review', text: 'Audit history and access reviews show who used it and who still needs it.' },
+  ]}
+/>
+
+### Licensing
+
+PIM needs **Microsoft Entra ID P2** or **Microsoft Entra ID Governance** for users with eligible or time-bound assignments, for approvers and for access reviewers. If the license expires, PIM features stop and eligible Microsoft Entra role assignments are removed. Permanent assignments stay.
+
+<TryIt labs="sec-id-rbac-least-privilege" text="Find a standing Owner assignment, remove it and replace it with a narrow role. That's the problem PIM solves, and the lab shows the before and after." />
+
+<Callout type="exam">
+Match the phrase to the control. "Hold the role only while working" is **eligible plus activation**. "A manager must agree" is **approval**. "Prove it's you again" is **MFA on activation**. "Confirm who still needs the role every quarter" is an **access review**. The emergency accounts are the exception: **permanent** and excluded from Conditional Access.
+</Callout>
+
+<DeepDive title="PIM for groups">
+
+A **privileged access group** lets you make people eligible for membership or ownership of a group, and that group can then hold Azure roles or Entra roles. One activation can unlock several permissions at once, which is easier to govern than eligibility for ten separate roles. The group must be role-assignable if it will hold Microsoft Entra roles.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fabrikam Retail (fictional)"
+  industry="Retail"
+  problem="Six people held permanent Global Administrator, and an auditor asked how often each one actually used it."
+  service="PIM with eligible Security Administrator and User Administrator roles, two permanent emergency accounts excluded from Conditional Access, four-hour activation with MFA and justification, and quarterly access reviews."
+  why="Each admin only holds power when there is a real task, and every use leaves a record."
+  outcome="Permanent Global Administrators fell from six to two, and the audit history showed that three of the original six had never used the role."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={['Admins who need privileged roles only now and then.', 'Roles whose misuse would be costly, such as Global Administrator or Owner on production.', 'Contractors who need access for a fixed period.']}
+  avoid={['Emergency access accounts that must work when MFA or approval is down.', 'Service accounts that run unattended. Use a managed identity with a narrow role instead.']}
+/>

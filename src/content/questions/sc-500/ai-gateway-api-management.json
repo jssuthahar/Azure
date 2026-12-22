@@ -1,0 +1,152 @@
+{
+  "cert": "sc-500",
+  "domain": 3,
+  "topic": "ai-gateway-api-management",
+  "questions": [
+    {
+      "id": "sec-cp-aigw-1",
+      "type": "single",
+      "scenario": "A team shares one Azure OpenAI deployment across several applications and one application consumes most of the capacity.",
+      "question": "Which Azure API Management policy limits the tokens a caller can use per period?",
+      "options": [
+        {
+          "text": "cache-lookup",
+          "why": "It reads from a response cache."
+        },
+        {
+          "text": "validate-jwt",
+          "why": "It validates tokens for authentication, not token consumption."
+        },
+        {
+          "text": "llm-token-limit",
+          "why": "Correct. It enforces token limits per key, such as per subscription or client."
+        },
+        {
+          "text": "ip-filter",
+          "why": "It filters by IP address, not by model tokens."
+        }
+      ],
+      "answer": [
+        2
+      ],
+      "explanation": "The llm-token-limit policy limits LLM tokens per key and period.",
+      "objective": "3.1.7"
+    },
+    {
+      "id": "sec-cp-aigw-2",
+      "type": "single",
+      "scenario": "A security team wants prompts that contain jailbreak attempts to be blocked at the API Management gateway before they reach the model.",
+      "question": "Which policy should be used?",
+      "options": [
+        {
+          "text": "set-header",
+          "why": "It changes headers only."
+        },
+        {
+          "text": "rewrite-uri",
+          "why": "It changes the request path only."
+        },
+        {
+          "text": "rate-limit-by-key",
+          "why": "It limits call counts, not content."
+        },
+        {
+          "text": "llm-content-safety with prompt shielding",
+          "why": "Correct. It calls Azure AI Content Safety and can shield prompts."
+        }
+      ],
+      "answer": [
+        3
+      ],
+      "explanation": "llm-content-safety integrates Azure AI Content Safety to check prompts and can block unsafe ones.",
+      "objective": "3.1.7"
+    },
+    {
+      "id": "sec-cp-aigw-3",
+      "type": "single",
+      "question": "An administrator wants API Management to call the model without storing an API key in the application. Which design is correct?",
+      "options": [
+        {
+          "text": "Use authentication-managed-identity with the gateway managed identity and grant it a role on the model resource",
+          "why": "Correct. The gateway authenticates with Microsoft Entra, so no key is stored."
+        },
+        {
+          "text": "Store the key in the policy XML as plain text",
+          "why": "This exposes the key to anyone who can read the policy."
+        },
+        {
+          "text": "Embed the key in the client app",
+          "why": "This exposes the key to every user."
+        },
+        {
+          "text": "Use anonymous access to the model",
+          "why": "This removes authentication."
+        }
+      ],
+      "answer": [
+        0
+      ],
+      "explanation": "Managed identity avoids stored keys. The gateway identity needs an appropriate role on the model resource.",
+      "objective": "3.1.7"
+    },
+    {
+      "id": "sec-cp-aigw-4",
+      "type": "single",
+      "scenario": "An architect plans to use the llm-token-limit and llm-emit-token-metric policies.",
+      "question": "Which API Management tier does not support these policies?",
+      "options": [
+        {
+          "text": "Premium",
+          "why": "This tier supports them."
+        },
+        {
+          "text": "Standard v2",
+          "why": "This tier supports them."
+        },
+        {
+          "text": "Consumption",
+          "why": "Correct. These policies are not available on the Consumption tier."
+        },
+        {
+          "text": "Developer",
+          "why": "This tier supports them."
+        }
+      ],
+      "answer": [
+        2
+      ],
+      "explanation": "Token limit and token metric policies are not available in the Consumption tier.",
+      "objective": "3.1.7"
+    },
+    {
+      "id": "sec-cp-aigw-5",
+      "type": "multi",
+      "scenario": "A team connects an API Management gateway to Microsoft Foundry as a connected model source.",
+      "question": "Which two statements are correct? (Select two.)",
+      "options": [
+        {
+          "text": "Token settings are edited in the API Management policy, not in Foundry",
+          "why": "Correct. Foundry shows these settings read-only."
+        },
+        {
+          "text": "The gateway must run on the Consumption tier",
+          "why": "That tier lacks the token policies."
+        },
+        {
+          "text": "Associating the gateway does not by itself route traffic through it",
+          "why": "Correct. Clients must call the gateway endpoint."
+        },
+        {
+          "text": "The association automatically enables prompt shielding",
+          "why": "Policies must be configured in API Management."
+        }
+      ],
+      "answer": [
+        0,
+        2
+      ],
+      "explanation": "Association is metadata. Enforcement happens through policies configured in API Management.",
+      "objective": "3.1.7"
+    }
+  ]
+}

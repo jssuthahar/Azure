@@ -1,0 +1,160 @@
+---
+title: "Private Endpoints and Private Link Services"
+seoTitle: "Private Endpoints and Private Link Service | SC-500"
+description: "Use private endpoints to reach Azure PaaS over a private IP and publish your own service with Private Link service: DNS, approval, NAT IP and visibility."
+answer: "A **private endpoint** is a network interface with a **private IP in your VNet** that connects to one specific Azure PaaS resource (or a Private Link service) over the Microsoft backbone. It needs **private DNS** so the service name resolves to that IP, and you usually turn **public network access off**. A **Private Link service** is the provider side: it sits behind a **Standard Load Balancer**, uses **NAT IPs**, and consumers connect with a private endpoint that you **approve** or auto-approve based on **visibility** settings."
+updated: 2026-12-21
+readingMinutes: 11
+keyTerms:
+  - term: "Private endpoint"
+    definition: "A network interface in your subnet that maps one Azure resource sub-resource (such as blob or sqlServer) to a private IP."
+  - term: "Private DNS zone"
+    definition: "A zone such as privatelink.blob.core.windows.net linked to the VNet, so the normal service name resolves to the private IP."
+  - term: "Private Link service"
+    definition: "Your own service exposed through Private Link, fronted by a Standard Load Balancer."
+  - term: "NAT IP configuration"
+    definition: "The source addresses (up to eight) the Private Link service uses to reach the backend, so consumer and provider address ranges can overlap."
+  - term: "Visibility and auto-approval"
+    definition: "Visibility says who can see the service (None, Restrictive or All). Auto-approval lists subscriptions whose requests are approved without a manual step."
+  - term: "TCP proxy protocol v2"
+    definition: "An optional setting that passes the consumer's private endpoint ID and original source details to the backend."
+interview:
+  - level: beginner
+    q: "Private endpoint or service endpoint?"
+    a: "A private endpoint gives the service a private IP in my VNet and works from on-premises. A service endpoint keeps a public IP, only identifying my subnet to the service. For a no-public-access requirement it's the private endpoint."
+    followUps: []
+  - level: intermediate
+    q: "Users reach the storage account by name, but traffic still goes over the internet. What do you check?"
+    a: "DNS. The private DNS zone must exist, be linked to the VNet (or conditional forwarding must reach it), and have the A record from the endpoint's zone group. Otherwise the name resolves to the public IP."
+    followUps: []
+  - level: experienced
+    q: "How does a provider publish a service to customers' tenants privately?"
+    a: "Put the backend behind a Standard Load Balancer, create a Private Link service with a NAT IP subnet, set visibility and auto-approval, and share the alias. Each customer creates a private endpoint to it and the provider approves the connection."
+    followUps: []
+  - level: scenario
+    q: "A SaaS provider's customers have overlapping IP ranges. Does Private Link work?"
+    a: "Yes. The service uses its own NAT IPs toward the backend and the customer reaches it by a private endpoint address in their own VNet, so the ranges don't need to be unique. I would enable TCP proxy protocol v2 if the backend needs to tell customers apart."
+    followUps: []
+revision:
+  keyPoints:
+    - "A private endpoint targets one sub-resource, such as blob, file or sqlServer."
+    - "Private DNS zones make the normal name resolve to the private IP."
+    - "Disable public network access to complete the isolation."
+    - "Private Link service requires a Standard Load Balancer and a subnet with network policies disabled."
+    - "Up to eight NAT IPs, each with roughly 64,000 ports per backend."
+    - "Connection states: pending, approved, rejected. Visibility is a superset of auto-approval."
+  mistakes:
+    - "Creating a private endpoint without DNS, so clients keep using the public IP."
+    - "Forgetting one endpoint per sub-resource (blob and file need separate endpoints)."
+    - "Using a Basic Load Balancer for a Private Link service."
+  examTips:
+    - "\"Private IP for a PaaS service, reachable from on-premises\" = **private endpoint**."
+    - "\"Name resolves to public IP\" = **private DNS zone not linked**."
+    - "\"Expose my service to customers privately\" = **Private Link service + Standard Load Balancer**."
+    - "\"Customer requests need no manual approval\" = **auto-approval**."
+  quick:
+    - q: "What does a private endpoint get?"
+      a: "A private IP address from your subnet."
+    - q: "Which load balancer SKU does Private Link service need?"
+      a: "Standard."
+    - q: "How many NAT IPs can a Private Link service have?"
+      a: "Up to eight."
+    - q: "Which DNS zone name is used for blob?"
+      a: "privatelink.blob.core.windows.net."
+    - q: "What are the connection states?"
+      a: "Pending, approved, rejected."
+references:
+  - title: "What is Azure Private Link service?"
+    url: https://learn.microsoft.com/azure/private-link/private-link-service-overview
+  - title: "Azure Private Link frequently asked questions"
+    url: https://learn.microsoft.com/azure/private-link/private-link-faq
+related:
+  - "storage-firewall-and-defender"
+  - "azure-sql-security-and-auditing"
+  - "azure-firewall"
+---
+
+## Start with a question
+
+<Story question="Your app reaches the database by name, and the name points to a public address. Can you keep the same name but make it private?">
+
+Yes, and that is the whole trick. A **private endpoint** puts a network card for the database inside your subnet. **Private DNS** then answers the usual name with that private address.
+
+The code doesn't change. The traffic never leaves the Microsoft network, and you can finally switch the public endpoint off.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A private endpoint is a **private phone line** from your classroom straight to one person in another building. Before, you called their public number and anyone could try to call them too.
+
+**Private DNS** is the address book that says "when you look up this name, use the private line". A **Private Link service** is when you are the one with a phone line to share, and people have to ask you to **approve** their line.
+
+</Eli10>
+
+## The technical explanation
+
+### Private endpoint to a PaaS resource
+
+| Piece | Detail |
+| --- | --- |
+| Target | One sub-resource (for storage: blob, file, queue, table, dfs, web) |
+| Network | A NIC in a subnet you choose, gets a private IP |
+| DNS | Zone such as privatelink.blob.core.windows.net, linked to the VNet, A record via the endpoint's DNS zone group |
+| Access | Set **public network access** to Disabled when only private clients should connect |
+| Reach | The VNet, peered VNets and on-premises over VPN or ExpressRoute (with DNS forwarding) |
+
+### Private Link service (provider side)
+
+| Setting | Meaning |
+| --- | --- |
+| Load balancer | **Standard** internal load balancer in front of the backend |
+| NAT IP configuration | Up to **8** source IPs. Each gives about 64,000 ports per backend VM |
+| Visibility | **None** (only your subscriptions), **Restrictive** (listed subscriptions) or **All** |
+| Auto-approval | Subscriptions whose connections are approved automatically. Must be a subset of visibility |
+| Alias | A shareable name consumers use to find the service |
+| Proxy protocol | TCP proxy v2 passes the consumer's private endpoint details |
+
+A consumer creates a private endpoint to the alias or resource ID. The connection is **pending** until approved, or **approved** at once when auto-approval matches. A provider can **reject** it. One private endpoint maps to one Private Link service, while one service can have many endpoints. Network policies must be **disabled** on the NAT IP subnet.
+
+```bash
+az network private-endpoint create -g rg-net -n pe-blob --vnet-name vnet-app --subnet snet-pe \
+  --private-connection-resource-id <storage-id> --group-id blob --connection-name pec-blob
+az network private-dns zone create -g rg-net -n privatelink.blob.core.windows.net
+az network private-dns link vnet create -g rg-net -z privatelink.blob.core.windows.net -n link-app -v vnet-app -e false
+az network private-endpoint dns-zone-group create -g rg-net --endpoint-name pe-blob -n default \
+  --private-dns-zone privatelink.blob.core.windows.net --zone-name blob
+```
+
+<TryIt labs="sec-dn-private-endpoint" text="Create a private endpoint, see the name still resolve publicly, add the DNS zone, then disable public access. The provider side isn't simulated." />
+
+<Callout type="exam">
+Two traps. First, a private endpoint **without DNS** still resolves to the public IP. Second, a **Private Link service** needs a **Standard** load balancer, and **auto-approval** works only for subscriptions that are also in **visibility**. "Reach PaaS privately from on-premises" is a **private endpoint**, not a service endpoint.
+</Callout>
+
+<DeepDive title="Why does the endpoint need one record per sub-resource?">
+
+Each Azure service exposes separate sub-resources, such as blob and file for storage, each with its own FQDN. A private endpoint carries one of them, so a storage account that serves blobs and files needs two endpoints and two privatelink zones. Plan the zone list up front, and centralize the zones in a hub subscription so every spoke resolves the same way.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fourth Coffee (fictional)"
+  industry="Food and beverage"
+  problem="The ordering API reached a database and storage account through public endpoints guarded by IP allow lists that changed with every deployment."
+  service="Private endpoints for SQL and blob, privatelink DNS zones linked to the hub, public network access disabled, and a Private Link service so franchise partners reach the order API privately."
+  why="Names stay the same in code and traffic never uses a public address, while partners get a private path they request and the team approves."
+  outcome="The IP allow lists disappeared, and a scan of public endpoints for the data tier returned nothing."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["PaaS data services holding sensitive data.","On-premises clients that need private access.","Publishing your service privately to other tenants."]}
+  avoid={["Private endpoints without planned DNS.","A service endpoint when \"no public access\" is required.","Private Link service on a Basic load balancer."]}
+  alternatives={["<strong>Service endpoints</strong> for a cheaper, Azure-only subnet check.","<strong>Storage and SQL firewalls</strong> for simple IP and subnet allow lists.","<strong>VNet peering</strong> when you control both sides and want full network access."]}
+/>

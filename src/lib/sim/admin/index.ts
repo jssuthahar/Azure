@@ -10,8 +10,14 @@ import * as compute from './compute';
 import * as apps from './apps';
 import * as network from './network';
 import * as ops from './ops';
+import * as secDefender from './sec-defender';
+import * as secIdentity from './sec-identity';
+import * as secData from './sec-data';
+import * as secCompute from './sec-compute';
+import * as secPosture from './sec-posture';
 
-const AREAS = [identity, storage, compute, apps, network, ops];
+// SC-500 modules come first: each only claims command paths the others don't know.
+const AREAS = [secDefender, secIdentity, secData, secCompute, secPosture, identity, storage, compute, apps, network, ops];
 
 /** `az …` (tokens after "az"). */
 export function az(tokens: string[], w: World): AdminOut | null {

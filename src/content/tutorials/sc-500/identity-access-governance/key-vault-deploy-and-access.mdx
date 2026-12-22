@@ -1,0 +1,185 @@
+---
+title: "Azure Key Vault: Deploy, Secure and Control Access"
+seoTitle: Azure Key Vault Deployment and Access | SC-500
+description: "Deploy Azure Key Vault with RBAC, soft delete and purge protection, lock down the network with firewall and private endpoints, and manage access safely."
+answer: >-
+  **Azure Key Vault** stores secrets, keys and certificates. Create it with the **Azure RBAC** permission model (recommended over access policies), keep **soft delete** on and enable **purge protection** for production, and restrict the network with the **firewall**, **service endpoints** or a **private endpoint**. Use **Standard** for software-protected keys and **Premium** for **HSM-backed** keys.
+updated: 2026-12-21
+readingMinutes: 12
+keyTerms:
+  - term: "Key Vault"
+    definition: "A managed service that stores secrets, keys and certificates and controls who can use them."
+  - term: "Azure RBAC permission model"
+    definition: "Data-plane access given through role assignments such as Key Vault Secrets User."
+  - term: "Access policy"
+    definition: "The older vault-level permission model, set per principal on the vault."
+  - term: "Soft delete"
+    definition: "Deleted vaults and objects stay recoverable for a retention period of 7 to 90 days."
+  - term: "Purge protection"
+    definition: "A setting that blocks permanent deletion until the retention period ends, and cannot be turned off once enabled."
+  - term: "Private endpoint"
+    definition: "A private IP address in your virtual network that reaches the vault over the Microsoft backbone."
+  - term: "Trusted services bypass"
+    definition: "A firewall option that lets selected Azure services reach the vault even when the firewall is on."
+interview:
+  - level: beginner
+    q: "Why use RBAC instead of access policies?"
+    a: >-
+      RBAC uses the same role model as the rest of Azure, works at vault, resource group or subscription scope, supports PIM and conditions, and shows up in standard access reviews. Access policies are per vault and easy to forget.
+    followUps: []
+  - level: intermediate
+    q: "What is the difference between soft delete and purge protection?"
+    a: >-
+      Soft delete lets you recover a deleted vault or object during the retention period. Purge protection stops anyone, including an admin, from permanently deleting it before that period ends. Soft delete is always on, purge protection is optional and can't be switched off.
+    followUps:
+      - q: "Who can purge a soft-deleted vault when purge protection is off?"
+        a: >-
+          A user with the right permission, for example the Key Vault Purge Operator role for objects.
+  - level: scenario
+    q: "A pipeline in Azure DevOps can't reach a vault with public access disabled. What are your options?"
+    a: >-
+      Azure DevOps isn't a trusted service, so the trusted bypass won't help. I would use a self-hosted agent in the virtual network with a private endpoint, or allow the agent's fixed IP in the firewall.
+    followUps: []
+revision:
+  keyPoints:
+    - "Use the Azure RBAC permission model for new vaults. Access policies are the older model."
+    - "Soft delete is always on, with 7 to 90 days retention set at creation. Purge protection is optional and irreversible."
+    - "Premium adds HSM-backed keys. Standard uses software protection."
+    - "The firewall allows selected virtual networks and IP ranges. Private IP ranges like 10.0.0.0/8 can't be used as rules."
+    - "Private endpoint gives the vault a private IP in your network. Trusted services can bypass the firewall."
+  mistakes:
+    - "Leaving a vault on access policies, then wondering why PIM and reviews don't cover it."
+    - "Enabling purge protection in a test vault and being unable to remove the name for the retention period."
+    - "Opening the vault to all networks \"temporarily\"."
+  examTips:
+    - "\"Nobody may permanently delete, even admins\" = **purge protection**."
+    - "\"Hardware-protected keys\" = **Premium (HSM)**."
+    - "\"Reach the vault only over a private IP\" = **private endpoint**."
+  quick:
+    - q: "Which permission model is recommended?"
+      a: "Azure RBAC."
+    - q: "Can purge protection be disabled after enabling?"
+      a: "No."
+    - q: "How long can soft delete retain items?"
+      a: "7 to 90 days."
+    - q: "Which SKU gives HSM-protected keys?"
+      a: "Premium."
+    - q: "Which role reads secret values?"
+      a: "Key Vault Secrets User."
+references:
+  - title: "Secure your Azure Key Vault"
+    url: https://learn.microsoft.com/azure/key-vault/general/secure-key-vault
+  - title: "Network security for Azure Key Vault"
+    url: https://learn.microsoft.com/azure/key-vault/general/network-security
+  - title: "Azure Key Vault soft-delete overview"
+    url: https://learn.microsoft.com/azure/key-vault/general/soft-delete-overview
+related:
+  - key-vault-keys-secrets-certificates
+  - managed-identities-security
+  - defender-for-key-vault-and-secret-scanning
+---
+
+## Start with a question
+
+<Story question="Where do your passwords and keys live, and who can see them?">
+
+Most breaches start with a secret in the wrong place: a connection string in a repo, a key in a chat, a password in a build log.
+
+**Azure Key Vault** gives secrets one home with a door, a guest list and a camera. You decide who can open it, from which network, and you can see who did.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine a strongbox for your family's spare keys.
+
+You decide who may open it (the **permissions**), which room it sits in (the **network**), and whether a key that was thrown away can be fished back out of the bin for a few days (**soft delete**).
+
+**Purge protection** is a rule that says nobody may empty that bin early, not even you on a bad day.
+
+</Eli10>
+
+## The technical explanation
+
+### Two planes
+
+| Plane | What it does | Controlled by |
+| --- | --- | --- |
+| **Management plane** | Create, configure, delete the vault | Azure RBAC roles such as Contributor or Key Vault Contributor |
+| **Data plane** | Read and write secrets, keys, certificates | Key Vault roles (RBAC model) or access policies |
+
+A Contributor on the vault can manage it but, with the RBAC model, can't read secrets unless a data role is assigned. With **access policies**, a Contributor can add an access policy for themselves, which is why RBAC is the safer model.
+
+### Common data roles
+
+| Role | Can do |
+| --- | --- |
+| **Key Vault Administrator** | All data-plane operations |
+| **Key Vault Secrets Officer** | Manage secrets |
+| **Key Vault Secrets User** | Read secret values |
+| **Key Vault Crypto User** | Use keys for crypto operations |
+| **Key Vault Certificates Officer** | Manage certificates |
+| **Key Vault Reader** | Read metadata, not values |
+
+Assign at the narrowest scope that works: one vault, or even one secret for a sensitive value.
+
+### Create it securely
+
+```bash
+az keyvault create -g rg-sec-prod -n kv-orders-prod -l eastus2 \
+  --enable-rbac-authorization true \
+  --retention-days 90 \
+  --enable-purge-protection true
+az role assignment create --assignee <group-or-identity> \
+  --role "Key Vault Secrets User" --scope $(az keyvault show -n kv-orders-prod --query id -o tsv)
+```
+
+### Soft delete and purge protection
+
+**Soft delete** is on for every vault. Retention is 7 to 90 days, chosen at creation. A deleted vault keeps its name reserved until it is purged or the period ends. **Purge protection** is optional: with it, even a user with purge permission can't remove the vault or its objects before retention ends. Once on, you can't turn it off. Production vaults that hold encryption keys for storage or SQL usually need it.
+
+### Network
+
+| Option | How |
+| --- | --- |
+| **Firewall** | Allow specific public IPv4 ranges (up to 1000 rules), up to 200 virtual network rules. RFC 1918 private ranges can't be used |
+| **Service endpoint** | Allow a subnet with the Microsoft.KeyVault endpoint |
+| **Private endpoint** | A private IP in your network, with Azure Private DNS (`privatelink.vaultcore.azure.net`) |
+| **Disable public access** | Combine with the private endpoint |
+| **Trusted services** | Allow selected Azure services even through the firewall. Azure DevOps isn't one |
+
+### Standard or Premium
+
+**Standard** protects keys in software. **Premium** adds keys protected by hardware security modules (HSM). Choose Premium when a rule or contract demands HSM-backed keys.
+
+<TryIt labs="sec-id-key-vault-hardening,sec-id-key-vault-identity" text="Turn the firewall to Deny and watch your own read fail, open one address, turn on purge protection and close public access. The second lab covers the RBAC roles." />
+
+<Callout type="exam">
+Pair the sentence with the setting. "Stop admins from permanently deleting keys" is **purge protection** (on top of soft delete). "Least privilege for an app that only reads secrets" is **Key Vault Secrets User**. "Allow only our virtual network" is **service endpoint or private endpoint** with the firewall on. "Which model supports PIM and role reviews?" is **Azure RBAC**.
+</Callout>
+
+<DeepDive title="Moving from access policies to RBAC">
+
+Switch the vault's permission model to RBAC only after you've created role assignments that match each access policy. Once the model flips, access policies stop being evaluated, so a missing assignment shows up as a 403. Check the role mapping first, then switch, and keep one admin assignment ready.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Litware Insurance (fictional)"
+  industry="Insurance"
+  problem="Application teams shared one vault with broad access policies, and a contractor could still read production secrets."
+  service="One RBAC vault per application and environment, purge protection on production, private endpoints with public access disabled, Secrets User for apps and PIM-eligible Secrets Officer for engineers."
+  why="Each team sees only its secrets, and the network door is closed to the internet."
+  outcome="Access reviews listed fewer than ten principals per vault, and no secret was reachable from outside the virtual network."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={['Storing secrets, keys and certificates for Azure apps.', 'Meeting rules that need HSM-backed keys (Premium).', 'Keeping secrets off the public internet with private endpoints.']}
+  avoid={['Storing large files or bulk data. Use storage with encryption instead.', 'Sharing one vault across unrelated apps and environments.']}
+/>

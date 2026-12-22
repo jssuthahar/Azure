@@ -1,0 +1,196 @@
+---
+title: Sentinel Automation Rules and Playbooks
+seoTitle: Sentinel Automation Rules and Playbooks | SC-500
+description: Build Sentinel automation rules to triage incidents and playbooks, based on Logic Apps, to respond, with the right triggers, order and permissions.
+answer: >-
+  An **automation rule** fires on **incident created**, **incident updated** or **alert created**, checks **conditions**, then runs **ordered actions**: assign an owner, change severity or status, add a tag or task, or **run a playbook**. A **playbook** is an **Azure Logic App** that does the complex work. The playbook trigger must match the rule trigger, and Sentinel needs **Automation Contributor** on the playbook's resource group. Rules can have an **expiration date**.
+updated: 2026-12-21
+readingMinutes: 10
+keyTerms:
+  - term: Automation rule
+    definition: A Sentinel rule that runs on incident or alert events, applies conditions and runs ordered actions.
+  - term: Playbook
+    definition: A Sentinel collection of response steps built as an Azure Logic App.
+  - term: Incident trigger
+    definition: A trigger that starts a rule or playbook when an incident is created or updated.
+  - term: Alert trigger
+    definition: A trigger that starts when an analytics rule creates an alert, available for Scheduled and NRT rules.
+  - term: Expiration date
+    definition: A date after which an automation rule stops running, useful for temporary suppressions.
+  - term: Logic App
+    definition: An Azure service for building workflows from connectors, either Consumption or Standard.
+interview:
+  - level: beginner
+    q: What is the difference between an automation rule and a playbook?
+    a: >-
+      An automation rule decides when something happens and can do simple things on its own, like assign an owner or change severity. A playbook is a Logic App that does bigger work, such as calling another system. A rule can also start a playbook.
+    followUps: []
+  - level: intermediate
+    q: What triggers can an automation rule use?
+    a: >-
+      Incident created, incident updated and alert created. The alert trigger only applies to alerts from Scheduled or NRT analytics rules. Then I add conditions, such as severity or the analytics rule name.
+    followUps: []
+  - level: experienced
+    q: Why did my rule fail to run a playbook?
+    a: >-
+      Usually one of three things. The playbook trigger doesn't match the rule (an incident trigger playbook only works from an incident rule, and an alert trigger from an alert rule). Sentinel doesn't have Automation Contributor on the playbook's resource group. Or the playbook's connection isn't authorised.
+    followUps: []
+  - level: scenario
+    q: A penetration test starts Monday and ends Friday. How do you stop the noise?
+    a: >-
+      An automation rule with a condition on the tester's source IPs or accounts that sets the incident to closed with a reason, and an expiration date at the end of Friday so it turns itself off.
+    followUps: []
+  - level: architecture
+    q: How would you design response automation for a SOC?
+    a: >-
+      Use rules for triage that never changes: tags, owner, severity and routing. Use playbooks for actions with side effects, like disabling a user or blocking an IP, and keep humans in the loop for risky ones with an approval step. Run the playbook under a managed identity with only the permissions it needs.
+    followUps: []
+revision:
+  keyPoints:
+    - Triggers are incident created, incident updated and alert created.
+    - Actions run in the order listed; rules also run in an order.
+    - Actions include owner, severity, status, tags, tasks and run playbook.
+    - A playbook is a Logic App (Consumption or Standard).
+    - "Trigger types must match: incident-trigger playbook from an incident rule, alert-trigger from an alert rule."
+    - Automation Contributor on the playbook's resource group lets Sentinel run it.
+  mistakes:
+    - Using an alert-trigger playbook from an incident rule.
+    - Forgetting playbook permissions, so the rule can't run it.
+    - Never setting an expiration on a temporary suppression rule.
+  examTips:
+    - '"Assign every high-severity incident" = **automation rule action**, no playbook.'
+    - '"Call an external system" = **playbook**.'
+    - '"Temporary suppression" = **expiration date** on the rule.'
+  quick:
+    - q: What does a playbook run on?
+      a: Azure Logic Apps.
+    - q: What role lets Sentinel run a playbook?
+      a: Microsoft Sentinel Automation Contributor.
+    - q: Which rule types support the alert trigger?
+      a: Scheduled and NRT.
+    - q: What decides action order?
+      a: The order listed in the rule.
+    - q: What role runs a playbook manually?
+      a: Playbook Operator.
+references:
+  - title: Automate threat response with automation rules in Microsoft Sentinel
+    url: https://learn.microsoft.com/azure/sentinel/automate-incident-handling-with-automation-rules
+  - title: Automate threat response with playbooks in Microsoft Sentinel
+    url: https://learn.microsoft.com/azure/sentinel/automate-responses-with-playbooks
+  - title: Create and manage Microsoft Sentinel playbooks
+    url: https://learn.microsoft.com/azure/sentinel/create-playbooks
+  - title: Roles and permissions in Microsoft Sentinel
+    url: https://learn.microsoft.com/azure/sentinel/roles
+related:
+  - sentinel-workspaces-and-roles
+  - sentinel-custom-tables-and-retention
+---
+
+## Start with a question
+
+<Story question="Why does every incident start with ten minutes of clicking?">
+
+Assign it. Set the severity. Tag it. Open a ticket. It's the same every time, and it's the part of the job a computer is good at.
+
+**Automation rules** do the quick triage the moment an incident appears. **Playbooks** do the longer response, such as blocking an IP or posting to Teams. The analyst starts with the interesting part.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Think of a mailroom.
+
+A simple sorting machine reads each envelope and drops it in the right tray: "From the bank? Put it in the red tray." That's an automation rule.
+
+For a special letter, the machine calls a helper who rings the person and writes a note. That's a playbook.
+
+</Eli10>
+
+## The technical explanation
+
+### Automation rules
+
+An automation rule has three parts:
+
+| Part | Options |
+| --- | --- |
+| **Trigger** | Incident created, incident updated, alert created (alert trigger works for Scheduled and NRT analytics rules) |
+| **Conditions** | Severity, status, analytics rule name, tags, entities, and more |
+| **Actions** | Assign owner, change severity, change status (including close with a reason), add a tag, add a task, run a playbook |
+
+Actions run in **the order you list them**, and rules themselves run in an **order** you set. A rule can have an **expiration date**, which is how you build a temporary suppression. In the Defender portal you manage them under **Microsoft Sentinel → Configuration → Automation**.
+
+Typical uses:
+
+- Assign incidents by analytics rule to the right team.
+- Close known-benign incidents, such as a scheduled penetration test.
+- Add a tag or task checklist for a type of incident.
+- Start a playbook for high-severity incidents.
+
+### Playbooks
+
+A **playbook** is an **Azure Logic App** (Consumption or Standard). It starts with a Sentinel trigger and uses connectors for the rest: Teams, ServiceNow, Entra ID, Microsoft Defender and hundreds more. There are three trigger kinds: **incident**, **alert** and **entity**. Playbooks are not built into the rule: you create the Logic App, then choose it as an action.
+
+Rules to remember:
+
+- An **incident-trigger** playbook can be run only from an incident rule, and an **alert-trigger** playbook from an alert rule.
+- A playbook can be run **manually** on an incident or alert, which needs **Playbook Operator**.
+- To **build** playbooks you need **Logic App Contributor**.
+- To let an **automation rule** run a playbook, give the Sentinel service account **Microsoft Sentinel Automation Contributor** on the playbook's **resource group** (Settings → Playbook permissions → Configure permissions).
+- Prefer a **managed identity** on the Logic App, with only the rights it needs.
+
+The Defender portal also offers **Simple Flows** (preview) and playbook generation, but check Microsoft Learn for their current status before relying on them.
+
+<TryIt labs="sec-ps-sentinel-automation-flow" text="Create an analytics rule and an automation rule, raise an incident to see it triaged, then close it with a classification." />
+
+<Flow
+  caption="An incident through automation"
+  steps={[
+    { title: 'Incident created', text: 'An analytics rule fires.' },
+    { title: 'Automation rule', text: 'Conditions match; actions run in order.' },
+    { title: 'Triage', text: 'Owner, severity, tag, task.' },
+    { title: 'Playbook', text: 'A Logic App contacts other systems.' },
+    { title: 'Analyst', text: 'Starts with context already added.' },
+  ]}
+/>
+
+<Callout type="exam">
+Choose by the job. **Assign, tag, change severity or close** is an **automation rule**. **Call another system** is a **playbook**. "The rule can't run the playbook" points to a **trigger mismatch** or missing **Automation Contributor**. "Temporary" points to an **expiration date**. Building a playbook needs **Logic App Contributor**, not a Sentinel role.
+</Callout>
+
+<DeepDive title="Designing playbooks that are safe to run">
+
+A playbook that disables a user or blocks an IP can do damage if it fires on a false positive. Add a condition that checks the incident severity and entity before the action. For risky steps, send an approval card to Teams and wait. Log what the playbook did as a comment on the incident. And run it with a managed identity that has only the rights needed, such as the specific Graph permission to revoke sessions, not a broad admin role.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fabrikam Energy (fictional)"
+  industry="Energy"
+  problem="Analysts spent the first fifteen minutes of every incident assigning it, tagging it and opening a ticket, and a penetration test created dozens of false incidents."
+  service="Automation rules that assign by analytics rule, tag by severity and close test incidents until an expiration date, plus a playbook that opens a ticket and posts to Teams."
+  why="Triage became automatic, and the suppression turned itself off when the test ended."
+  outcome="Analysts began each incident with an owner, a tag and a ticket already in place."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'The same triage steps happen on every incident of a type.',
+    'You need to call external systems or other Microsoft services from a response.',
+    'A noisy source is expected for a limited time.',
+  ]}
+  avoid={[
+    'Fully automatic destructive actions without a check or an approval step.',
+    'Permanent suppression rules with no expiration and no review.',
+  ]}
+  alternatives={[
+    '<strong>Azure Monitor alert processing rules</strong> for suppressing operational alerts.',
+    '<strong>Defender XDR automatic attack disruption</strong> for built-in response to confirmed attacks.',
+  ]}
+/>

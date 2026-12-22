@@ -1,0 +1,157 @@
+---
+title: "Microsoft Entra Private Access: Replace the VPN"
+seoTitle: "Microsoft Entra Private Access Replaces VPN | SC-500"
+description: "Replace a VPN with Microsoft Entra Private Access: Quick Access, per-app access, private connectors, the Global Secure Access client and Conditional Access."
+answer: "**Microsoft Entra Private Access** gives users zero trust access to private apps without a VPN. A lightweight **private network connector** installed near the apps makes **outbound-only** connections to the service, and the **Global Secure Access client** on the device sends private traffic through the **Private access traffic forwarding profile**. **Quick Access** publishes IP, CIDR and FQDN segments as a fast VPN replacement; **per-app access** creates an **enterprise application** per app so you can apply **Conditional Access** and assign users individually."
+updated: 2026-12-21
+readingMinutes: 9
+keyTerms:
+  - term: "Private network connector"
+    definition: "A Windows agent installed on a server in the private network. It opens outbound connections on ports 80 and 443 only, so no inbound firewall holes are needed."
+  - term: "Connector group"
+    definition: "A set of connectors that serve specific apps, so apps in different networks use connectors close to them."
+  - term: "Global Secure Access client"
+    definition: "The device agent that tunnels traffic matching the forwarding profile to Microsoft's edge."
+  - term: "Quick Access"
+    definition: "A single configuration with IP, CIDR and FQDN application segments that reaches many private resources, similar to a VPN."
+  - term: "Per-app access"
+    definition: "A separate enterprise application for each private app, with its own segments, assignments and Conditional Access policies."
+  - term: "Private access traffic forwarding profile"
+    definition: "The setting that must be enabled so the client sends private traffic to Entra Private Access."
+interview:
+  - level: beginner
+    q: "Why do admins like the connector?"
+    a: "It only makes outbound connections over ports 80 and 443, so you don't open inbound ports and the private network isn't exposed to the internet."
+    followUps: []
+  - level: intermediate
+    q: "Quick Access or per-app access?"
+    a: "Quick Access is the fast first step. One config covers a whole network range and replaces the VPN. Per-app access is the target state, because each app becomes an enterprise application where I can scope users and require MFA or a compliant device with Conditional Access."
+    followUps: []
+  - level: experienced
+    q: "What do you need before a user can reach a private app?"
+    a: "The private access traffic forwarding profile enabled, a connector group with healthy connectors, the app or Quick Access configured with segments, users assigned to the enterprise application, the Global Secure Access client on the device, and any Conditional Access policy satisfied."
+    followUps: []
+  - level: scenario
+    q: "Contractors need one internal web app and nothing else. Do you give them VPN?"
+    a: "No. I publish that app with per-app access, assign the contractor group directly, and require MFA and a managed or compliant device through Conditional Access. They never get a network path to anything else."
+    followUps: []
+revision:
+  keyPoints:
+    - "Connector: outbound only, ports 80 and 443, grouped in connector groups."
+    - "Client plus the Private access forwarding profile send traffic to the service."
+    - "Quick Access = fast VPN replacement with IP, CIDR and FQDN segments."
+    - "Per-app access = enterprise app per app, Conditional Access, per-app assignment."
+    - "Roles: Global Secure Access Administrator and Application Administrator."
+    - "Users are assigned directly. Nested groups aren't supported for assignment."
+  mistakes:
+    - "Opening inbound firewall ports for the connector, which isn't needed."
+    - "Using only Quick Access forever and never moving to per-app policies."
+    - "Forgetting to enable the Private access forwarding profile."
+  examTips:
+    - "\"No inbound ports opened\" = **private network connector**."
+    - "\"Apply Conditional Access to one internal app\" = **per-app access**."
+    - "\"Replace the VPN quickly\" = **Quick Access**."
+    - "\"Device must send traffic to the service\" = **Global Secure Access client + forwarding profile**."
+  quick:
+    - q: "Which ports does the connector use?"
+      a: "Outbound 80 and 443."
+    - q: "What do you create for per-app access?"
+      a: "An enterprise application."
+    - q: "What must be enabled for the client to send private traffic?"
+      a: "The Private access traffic forwarding profile."
+    - q: "What does Quick Access hold?"
+      a: "IP, CIDR and FQDN segments."
+    - q: "Which role manages Global Secure Access?"
+      a: "Global Secure Access Administrator."
+references:
+  - title: "Learn about Microsoft Entra Private Access"
+    url: https://learn.microsoft.com/entra/global-secure-access/concept-private-access
+  - title: "Configure Quick Access for Global Secure Access"
+    url: https://learn.microsoft.com/entra/global-secure-access/how-to-configure-quick-access
+related:
+  - "virtual-wan-and-vpn-security"
+  - "private-endpoints-and-private-link"
+  - "azure-firewall"
+---
+
+## Start with a question
+
+<Story question="A contractor on the VPN can see the whole network, though they need one app. Is the VPN the wrong tool?">
+
+A VPN puts the device **on** the network, so a laptop that opens one app can usually reach many more. It also needs inbound ports and a gateway someone must patch.
+
+**Microsoft Entra Private Access** flips it around. The user gets a path to **named apps only**, checked against **Conditional Access** every time, and nothing is opened inbound on your side.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A VPN is like giving a visitor a key to the whole building. Private Access is like a **guide** who walks them to the one meeting room they're invited to and checks their ID at the door.
+
+The **connector** is a helper inside the building who goes out and meets the guide, so nobody needs to leave the back door open.
+
+</Eli10>
+
+## The technical explanation
+
+### How the pieces fit
+
+```text
+User device  ->  Global Secure Access client  ->  Microsoft edge (Entra Private Access)
+                                                         |
+                                       Conditional Access check
+                                                         |
+                         private network connector  <-- outbound 80/443 only
+                                                         |
+                                                   private app (RDP, SMB, web, SSH)
+```
+
+### Two ways to publish
+
+| | Quick Access | Per-app access |
+| --- | --- | --- |
+| Object | One Quick Access configuration | One enterprise application per app |
+| Segments | IP, IP range, CIDR, FQDN, plus private DNS suffixes | Same types, per app |
+| Conditional Access | One policy set for all of Quick Access | Per app |
+| Best for | Day-one VPN replacement | Least privilege and different controls per app |
+
+### What to set up
+
+1. Turn on the **Private access** traffic forwarding profile in Global Secure Access.
+2. Install a **private network connector** (Windows Server, outbound 80 and 443) and put it in a **connector group**.
+3. Add the Quick Access configuration or an **enterprise application** with the app segments, and **assign users or groups directly** (nested groups aren't supported for assignment).
+4. Deploy the **Global Secure Access client** to devices.
+5. Add **Conditional Access** requirements such as MFA or a compliant device.
+
+You need the **Global Secure Access Administrator** role (and **Application Administrator** for enterprise apps), and a license for Microsoft Entra Private Access or the Entra Suite. Private DNS suffixes let users reach apps by short internal names.
+
+<Callout type="exam">
+"**No inbound firewall rules**" points at the **connector**. "**Different Conditional Access per app**" points at **per-app access**, while "**quickly replace the VPN for a network range**" points at **Quick Access**. Remember that both need the **client** and the **forwarding profile**, and that assignment is to users and groups **directly**.
+</Callout>
+
+<DeepDive title="Connector placement and high availability">
+
+Install at least two connectors per group so one can be patched or fail without an outage, and put them in the same network as the apps (or the same region) so traffic doesn't hairpin across sites. Use separate connector groups for networks with overlapping or different DNS views.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Proseware Consulting Group (fictional)"
+  industry="Professional services"
+  problem="A legacy VPN let contractors reach every file server, and the VPN appliance needed two inbound ports opened on the edge firewall."
+  service="Two connectors in a group, Quick Access for employees during migration, per-app access for the billing system with MFA and a compliant device, and the old VPN retired after three months."
+  why="Each contractor reaches only the apps assigned to them, with a policy check on every connection."
+  outcome="Inbound firewall rules were removed, and access reviews list per-app assignments instead of network ranges."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Replacing a VPN with identity-aware access.","Giving contractors single-app access.","Apps that need different Conditional Access requirements."]}
+  avoid={["Publishing a whole network range per-app when Quick Access is simpler for a first step.","A single connector for production apps.","Assigning access through nested groups."]}
+  alternatives={["<strong>Azure VPN or Virtual WAN point-to-site</strong> for network-level access.","<strong>Microsoft Entra application proxy</strong> for web apps only.","<strong>Azure Bastion</strong> for admin sessions to Azure VMs."]}
+/>

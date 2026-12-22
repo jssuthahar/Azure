@@ -1,0 +1,165 @@
+---
+title: "Azure Firewall: Rules, Policies and Premium Features"
+seoTitle: "Azure Firewall Rules, Policy and Premium | SC-500"
+description: "Choose Azure Firewall Basic, Standard or Premium, build policy with DNAT, network and application rules, and use TLS inspection, IDPS and web categories."
+answer: "**Azure Firewall** is a managed, stateful firewall in your VNet. It comes in **Basic**, **Standard** and **Premium** SKUs, is configured through **Firewall Policy**, and processes rules in a fixed order: **DNAT rules, then network rules, then application rules**. Standard adds **threat intelligence**, **FQDN and web category filtering** and **DNS proxy**. **Premium** adds **TLS inspection** (with an intermediate CA in Key Vault), **IDPS** in alert or alert-and-deny mode, and **URL filtering**. It needs a dedicated **AzureFirewallSubnet** of at least /26."
+updated: 2026-12-21
+readingMinutes: 11
+keyTerms:
+  - term: "Firewall Policy"
+    definition: "A top-level resource holding rule collection groups and settings, which can be inherited by child policies and attached to many firewalls."
+  - term: "DNAT, network and application rules"
+    definition: "DNAT translates inbound addresses, network rules filter by IP, port and protocol, application rules filter by FQDN, URL or web category. They run in that order."
+  - term: "TLS inspection"
+    definition: "Premium decrypts outbound HTTPS with an intermediate CA certificate stored in Key Vault, inspects it, then re-encrypts."
+  - term: "IDPS"
+    definition: "Intrusion detection and prevention with signature-based rules. Modes: Off, Alert, Alert and deny."
+  - term: "Threat intelligence"
+    definition: "Filtering based on Microsoft's feed of known malicious IPs and domains, in alert or deny mode."
+  - term: "DNS proxy"
+    definition: "The firewall answers DNS queries for clients, which lets network rules use FQDNs reliably."
+interview:
+  - level: beginner
+    q: "In which order does Azure Firewall process rule types?"
+    a: "DNAT first, then network rules, then application rules. A match in an earlier type ends processing for that packet, and a deny wins over later allows within the order."
+    followUps: []
+  - level: intermediate
+    q: "What do you get with Premium that Standard lacks?"
+    a: "TLS inspection, IDPS, URL filtering with full path and a richer web category set. Everything else, such as threat intelligence and FQDN rules, is already in Standard."
+    followUps: []
+  - level: experienced
+    q: "What do you need to inspect outbound HTTPS with Premium?"
+    a: "An intermediate CA certificate in Key Vault that the firewall's managed identity can read, the root CA trusted by clients, a TLS inspection setting in the policy, and application rules with TLS inspection turned on. Without client trust you get certificate errors."
+    followUps: []
+  - level: scenario
+    q: "A subnet should reach only a few SaaS domains and block everything else outbound. How?"
+    a: "Route 0.0.0.0/0 from the subnet to the firewall with a UDR, then add an application rule allowing those FQDNs on HTTPS and let the default deny handle the rest. Add web categories to block risky classes in one rule."
+    followUps: []
+revision:
+  keyPoints:
+    - "SKUs: Basic (small business, needs AzureFirewallManagementSubnet), Standard, Premium."
+    - "Rule order: DNAT, then network, then application."
+    - "Firewall Policy can be inherited and shared. Use rule collection groups with priorities."
+    - "Premium: TLS inspection, IDPS (alert or alert-and-deny), URL filtering, web categories."
+    - "Needs AzureFirewallSubnet /26 and UDRs pointing at the firewall."
+    - "Standard can be upgraded to Premium in place."
+  mistakes:
+    - "Expecting application rules to run before network rules."
+    - "Enabling TLS inspection without distributing the root CA to clients."
+    - "Forgetting the UDR so traffic never reaches the firewall."
+  examTips:
+    - "\"Inspect encrypted traffic and detect intrusions\" = **Premium**."
+    - "\"Allow by domain name\" = **application rule** (or network rule with FQDN and DNS proxy)."
+    - "\"Reuse rules across firewalls\" = **Firewall Policy** with inheritance."
+    - "\"Firewall subnet\" = **AzureFirewallSubnet, at least /26**."
+  quick:
+    - q: "Which rule type runs first?"
+      a: "DNAT."
+    - q: "Which SKU adds IDPS?"
+      a: "Premium."
+    - q: "Where is the TLS inspection certificate stored?"
+      a: "Azure Key Vault."
+    - q: "What is the minimum firewall subnet size?"
+      a: "/26 on AzureFirewallSubnet."
+    - q: "Which resource holds shared rules?"
+      a: "Firewall Policy."
+references:
+  - title: "Azure Firewall features by SKU"
+    url: https://learn.microsoft.com/azure/firewall/features-by-sku
+  - title: "Azure Firewall Premium in the Azure portal"
+    url: https://learn.microsoft.com/azure/firewall/premium-portal
+related:
+  - "nsg-and-asg"
+  - "virtual-network-manager-security-admin-rules"
+  - "virtual-wan-and-vpn-security"
+---
+
+## Start with a question
+
+<Story question="An NSG can say “port 443 to the internet”, but can it say “only to github.com”?">
+
+No. NSGs see addresses and ports. A web server's IP changes, and a CDN shares one address with thousands of sites.
+
+**Azure Firewall** reads the **name** being requested. You write "allow *.github.com on HTTPS" and everything else out to the internet stays closed. In Premium it can also look **inside** the encrypted traffic for known attacks.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+An NSG is a guard who checks the **house number and door**. Azure Firewall is a guard who also asks **who you want to visit** and reads the name on the envelope.
+
+The Premium guard can open the envelope, look at the letter and close it again (**TLS inspection**). He also has a list of known troublemakers (**threat intelligence** and **IDPS**).
+
+</Eli10>
+
+## The technical explanation
+
+### SKUs
+
+| Feature | Basic | Standard | Premium |
+| --- | --- | --- | --- |
+| Network and application rules, DNAT | Yes | Yes | Yes |
+| FQDN tags, web categories | Limited | Yes | Yes, plus URL filtering |
+| Threat intelligence | Alert | Alert and deny | Alert and deny |
+| DNS proxy | No | Yes | Yes |
+| TLS inspection, IDPS | No | No | Yes |
+| Management subnet | AzureFirewallManagementSubnet required | Optional (forced tunneling) | Optional |
+
+### Rule processing
+
+1. **DNAT rules** translate an inbound public address and port to a private one.
+2. **Network rules** match IP, port and protocol (and FQDN with DNS proxy).
+3. **Application rules** match FQDN, FQDN tag, URL or web category on HTTP, HTTPS or MSSQL.
+
+Inside a **Firewall Policy**, rules sit in **rule collections** inside **rule collection groups**, each with a priority (100 to 65000). Child policies inherit the parent's rules, which gives central teams a baseline. Anything not allowed is denied.
+
+### Premium features
+
+- **TLS inspection**: needs an **intermediate CA certificate in Key Vault**, a managed identity on the policy and the root CA trusted by clients.
+- **IDPS**: signature-based. Modes are Off, **Alert** and **Alert and deny**. You can bypass or override signatures.
+- **URL filtering** with paths, and **web categories** (for example Gambling or Social networking).
+
+### Putting it in the path
+
+Deploy into a VNet with **AzureFirewallSubnet** (/26 minimum) and a public IP, then add a route table on workload subnets with **0.0.0.0/0 to the firewall's private IP**.
+
+```bash
+az network firewall policy create -g rg-net -n fwp-base --sku Premium
+az network firewall policy rule-collection-group create -g rg-net --policy-name fwp-base -n rcg-app --priority 200
+az network firewall policy rule-collection-group collection add-filter-collection -g rg-net --policy-name fwp-base \
+  --rule-collection-group-name rcg-app --name allow-saas --collection-priority 100 --action Allow --rule-name saas \
+  --rule-type ApplicationRule --source-addresses 10.20.0.0/16 --protocols Https=443 --target-fqdns "*.github.com"
+```
+
+<TryIt labs="sec-dn-azure-firewall" text="Write a Premium policy, hit the tier mismatch and the too-small AzureFirewallSubnet, then route the app subnet through the firewall. No packets flow." />
+
+<Callout type="exam">
+Keep the **order** (DNAT, network, application) and the **SKU split**: **Premium** is the only SKU with **TLS inspection and IDPS**. The TLS certificate lives in **Key Vault**. "Central rules, inherited by regional firewalls" is **Firewall Policy** with a parent policy. If traffic bypasses the firewall, look for the **UDR**.
+</Callout>
+
+<DeepDive title="Network rule or application rule for HTTPS?">
+
+An application rule inspects the SNI or HTTP host header, so it understands names, and with TLS inspection it can see URLs. A network rule only sees IPs and ports, though with DNS proxy it can resolve FQDNs. Because network rules run first, a broad network allow can mask a stricter application rule, so keep network rules narrow.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Woodgrove Bank (fictional)"
+  industry="Financial services"
+  problem="Developer subnets had open internet egress with NSGs only, and a build agent downloaded a compromised package from an unknown domain."
+  service="Azure Firewall Premium with a parent policy for the bank and child policies per region, a UDR on every workload subnet, application rules allowing approved registries, web categories blocked, and IDPS in alert-and-deny mode."
+  why="Domain-aware rules and signature detection stop what NSGs can't see, and the central policy keeps regions consistent."
+  outcome="Egress is limited to approved destinations, and the security team gets one log source for every blocked request."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Controlled outbound access by FQDN or category.","Central policy across regions and subscriptions.","Inspecting encrypted traffic when compliance requires it (Premium)."]}
+  avoid={["Premium when Standard features are enough, as cost is higher.","Using it as a replacement for subnet NSGs. Use both.","Rolling out TLS inspection without a client trust plan."]}
+  alternatives={["<strong>NSGs</strong> for simple port and address filtering.","<strong>Web Application Firewall</strong> for inbound HTTP threats to web apps.","<strong>Third-party NVA</strong> if you must standardize on another vendor."]}
+/>

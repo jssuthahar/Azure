@@ -1,0 +1,172 @@
+---
+title: "Managed Identities: No Secrets for Azure Resources"
+seoTitle: Managed Identities Explained for Security | SC-500
+description: "Use system-assigned and user-assigned managed identities so Azure apps get tokens without stored credentials, and grant them least-privilege roles."
+answer: >-
+  A **managed identity** is an identity in **Microsoft Entra ID** that Azure creates and rotates for a resource, so code gets tokens with **no stored credential**. **System-assigned** identities live and die with one resource. **User-assigned** identities are separate resources you can share. The identity proves who the app is, and an **Azure RBAC role** (for example **Key Vault Secrets User**) decides what it can do.
+updated: 2026-12-21
+readingMinutes: 9
+keyTerms:
+  - term: "Managed identity"
+    definition: "A Microsoft Entra identity that Azure manages for a resource, with no password or secret for you to store."
+  - term: "System-assigned identity"
+    definition: "A managed identity tied to one resource and deleted with it."
+  - term: "User-assigned identity"
+    definition: "A managed identity that is its own resource and can be attached to many resources."
+  - term: "Service principal"
+    definition: "The identity object an app uses in Microsoft Entra ID. A managed identity is a special kind."
+  - term: "Instance Metadata Service"
+    definition: "The local endpoint on a VM that hands out tokens to the managed identity."
+  - term: "DefaultAzureCredential"
+    definition: "An SDK class that uses a managed identity in Azure and a developer sign-in locally."
+interview:
+  - level: beginner
+    q: "What problem does a managed identity solve?"
+    a: >-
+      The app needs to prove who it is without a password hidden in the code or settings. Azure gives the resource its own identity and handles the credential, so there is nothing to leak or rotate.
+    followUps: []
+  - level: intermediate
+    q: "How do you choose between system-assigned and user-assigned?"
+    a: >-
+      System-assigned when one resource needs its own access and I want automatic cleanup. User-assigned when several resources share access, or when I need the role assignment in place before the resource exists, for example in a deployment pipeline.
+    followUps:
+      - q: "Does the identity have any permissions by default?"
+        a: >-
+          No. I still have to assign roles, and I keep them as narrow as possible.
+  - level: scenario
+    q: "A web app gets 403 reading a secret from an RBAC vault even though its identity is on. Why?"
+    a: >-
+      The identity is only authentication. It has no data role on the vault yet. I assign Key Vault Secrets User at the vault scope and wait a few minutes for the assignment to take effect.
+    followUps: []
+revision:
+  keyPoints:
+    - "Managed identities remove stored credentials for Azure workloads."
+    - "System-assigned is tied to one resource. User-assigned is shared and has its own lifecycle."
+    - "The identity gets no permissions by default. Assign narrow roles on the target resources."
+    - "Tokens come from the instance metadata endpoint, or the platform integration."
+    - "Use DefaultAzureCredential so the same code runs locally and in Azure."
+  mistakes:
+    - "Turning the identity on and expecting access. A role assignment is a separate step."
+    - "Giving the identity Owner or Contributor on a subscription for convenience."
+    - "Using a client secret when a managed identity is available."
+  examTips:
+    - "\"No credentials stored\" for Azure-hosted code = **managed identity**."
+    - "\"Shared across several resources\" or \"role before deployment\" = **user-assigned**."
+    - "\"Read secrets only\" = **Key Vault Secrets User**."
+  quick:
+    - q: "Which identity type is deleted with its resource?"
+      a: "System-assigned."
+    - q: "Does enabling an identity grant it permissions?"
+      a: "No."
+    - q: "Which SDK class picks up a managed identity automatically?"
+      a: "DefaultAzureCredential."
+    - q: "Which role lets an identity read secret values?"
+      a: "Key Vault Secrets User."
+    - q: "Where does a VM get its token?"
+      a: "The instance metadata service endpoint."
+references:
+  - title: "What are managed identities for Azure resources?"
+    url: https://learn.microsoft.com/entra/identity/managed-identities-azure-resources/overview
+  - title: "Provide access to Key Vault keys, certificates, and secrets with Azure RBAC"
+    url: https://learn.microsoft.com/azure/key-vault/general/rbac-guide
+  - title: "Best practices for Azure RBAC"
+    url: https://learn.microsoft.com/azure/role-based-access-control/best-practices
+related:
+  - key-vault-deploy-and-access
+  - app-registrations-and-consent
+  - rbac-built-in-and-custom-roles
+---
+
+## Start with a question
+
+<Story question="If your app needs a password to get its other passwords, where does the first password live?">
+
+That's the awkward loop of secrets management. You put the database password in Key Vault, and now the app needs a credential to open the vault. Where does that one go? In a config file, probably, and the problem has just moved.
+
+A **managed identity** ends the loop. Azure itself vouches for the app, so there is no first password at all.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Think of a hotel where the front desk knows each guest by sight.
+
+You don't need to show a password to get into your own room. The hotel knows who you are, and your key card only opens the doors you're allowed through.
+
+The **managed identity** is the hotel knowing you. The **role** is the list of doors your card opens.
+
+</Eli10>
+
+## The technical explanation
+
+### Two kinds
+
+| | System-assigned | User-assigned |
+| --- | --- | --- |
+| Created | With the resource, by turning it on | As a separate resource |
+| Lifecycle | Deleted with the resource | Independent, you delete it |
+| Shared | No, one resource | Yes, many resources |
+| Role before deploy | No | Yes |
+
+### Turn on, assign, use
+
+1. **Enable**: for an App Service, open **Settings → Identity → System assigned → On**. For a VM, **Security → Identity**.
+2. **Assign a role**: on the target resource open **Access control (IAM) → Add role assignment** and pick the identity (managed identity is a member type).
+3. **Use it**: the code asks for a token. With the Azure SDK that's one line.
+
+```python
+from azure.identity import DefaultAzureCredential
+from azure.keyvault.secrets import SecretClient
+
+# In Azure this is the managed identity; on a laptop it is your az login
+client = SecretClient(vault_url="https://kv-orders-prod.vault.azure.net/", credential=DefaultAzureCredential())
+```
+
+```bash
+# Give the web app's identity read access to secrets in one vault
+az webapp identity assign -g rg-sec-prod -n app-orders-prod
+az role assignment create --assignee-object-id <principalId> --assignee-principal-type ServicePrincipal \
+  --role "Key Vault Secrets User" --scope <vault-resource-id>
+```
+
+On a VM, the app calls the **instance metadata service** at `169.254.169.254`, a local address that only the VM can reach. App Service and Functions provide an identity endpoint through environment variables.
+
+### Security rules of thumb
+
+- Pick the **smallest role** at the **smallest scope**, such as one vault or one storage container.
+- Use a **separate identity per app and per environment**, so a test app can't read production secrets.
+- Prefer **data roles** (Key Vault Secrets User, Storage Blob Data Reader) over Contributor.
+- Look at **Azure role assignments** on the Identity blade or in IAM during access reviews.
+- Outside Azure (GitHub Actions, other clouds), use **workload identity federation** and no secret.
+
+<TryIt labs="sec-id-key-vault-identity" text="Create a web app with a managed identity, give it Key Vault Secrets User and watch the Key Vault reference resolve." />
+
+<Callout type="exam">
+Questions split identity from authorization. "Remove the stored credential" means turn on a **managed identity**. "The app still gets 403" means the **role assignment** is missing or at the wrong scope. "Share the same access across several VMs" is **user-assigned**. "Least privilege for reading secrets" is **Key Vault Secrets User**, not Contributor.
+</Callout>
+
+<DeepDive title="Why a stolen token matters less than a stolen secret">
+
+A client secret works from anywhere until it expires, so a leak lets an attacker call your APIs from their own laptop. A managed identity token is issued only to code running on the resource, is short-lived, and can't be exported as a long-term credential. A leaked token expires within hours. That doesn't remove the need to keep roles narrow, because code running on the compromised resource can still ask for tokens.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Adventure Works Cycles (fictional)"
+  industry="Manufacturing"
+  problem="A web app kept a database password in an app setting that was copied into build logs and a ticket."
+  service="A system-assigned managed identity on each app, Key Vault Secrets User on one vault per environment, Microsoft Entra authentication to the database, and Key Vault references for the remaining secrets."
+  why="There is no password for the app to leak, and each environment can only read its own secrets."
+  outcome="The password was removed from settings and logs, and the secret-scanning job found no credentials in the repo."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={['Azure-hosted apps calling Key Vault, storage, SQL or Service Bus.', 'Pipelines and automation that run in Azure.', 'Replacing client secrets and connection strings.']}
+  avoid={["Callers outside Azure that can't use federation.", 'Granting Owner or Contributor because the right data role is unclear.']}
+/>

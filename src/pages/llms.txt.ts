@@ -22,7 +22,7 @@ export const GET: APIRoute = async () => {
     '',
     `> Free ${liveExams().map((e) => `${e.code} (${e.name})`).join(', ')} learning site where you can feel Azure without an Azure account: every lesson has a 30-second answer, a 3D simulation, a simulated Azure portal walkthrough and a practice lab, followed by an explanation, exam tip and quiz. By ${SITE.author} (${SITE.org}).`,
     '',
-    ...liveExams().map((e) => `- ${e.code} content follows Microsoft's official skills outline (skills measured as of ${e.skillsMeasuredAsOf}): ${e.studyGuideUrl}`),
+    ...liveExams().map((e) => `- ${e.code} content follows Microsoft's official skills outline (${e.skillsMeasuredAsOf ? `skills measured as of ${e.skillsMeasuredAsOf}` : 'current study guide'}): ${e.studyGuideUrl}`),
     '- All practice and mock exam questions are original. None are real Microsoft exam questions.',
     '- Simulations are for education only and are not affiliated with Microsoft.',
     `- Full text of answers for citation: ${u('/llms-full.txt')}`,
@@ -70,7 +70,7 @@ export const GET: APIRoute = async () => {
     '');
   for (const ex of liveExams().filter((e) => e.slug !== exam.slug)) {
     const exNav = await getNav(ex.slug);
-    lines.push(`## ${ex.code}: ${ex.name}`, '', `- [${ex.code} course and syllabus](${u(`/${ex.slug}/`)}): ${plain(ex.course.subtitle)} Follows Microsoft's skills outline (skills measured as of ${ex.skillsMeasuredAsOf}): ${ex.studyGuideUrl}`,
+    lines.push(`## ${ex.code}: ${ex.name}`, '', `- [${ex.code} course and syllabus](${u(`/${ex.slug}/`)}): ${plain(ex.course.subtitle)} Follows Microsoft's skills outline (${ex.skillsMeasuredAsOf ? `skills measured as of ${ex.skillsMeasuredAsOf}` : 'current study guide'}): ${ex.studyGuideUrl}`,
       `- [${ex.code} practice labs](${u(`/${ex.slug}/labs/`)}): ${plain(ex.course.labs?.intro ?? 'Guided labs in a simulator.')}`, `- [${ex.code} mock exam](${u(`/${ex.slug}/mock-exam/`)}): timed practice exam scored 1–1000, 700 to pass.`, '');
     for (const m of ex.modules) {
       const pub = exNav.filter((t) => t.module.slug === m.slug && t.published);

@@ -1,0 +1,163 @@
+---
+title: "Conditional Access Policies: Signals, Conditions and Controls"
+seoTitle: Conditional Access Policies Explained | SC-500
+description: "Build Microsoft Entra Conditional Access policies with users, target resources, conditions and grant controls, and test them in report-only mode."
+answer: >-
+  **Conditional Access** is the if-then engine of Microsoft Entra ID. A policy reads **signals** (user, location, device, app, risk) and applies **controls**: allow, require **MFA** or an **authentication strength**, require a compliant device, or **block**. All matching policies apply and **block wins**. Test in **report-only** mode and keep **emergency access accounts** excluded. It needs **Microsoft Entra ID P1**.
+updated: 2026-12-21
+readingMinutes: 10
+keyTerms:
+  - term: "Conditional Access policy"
+    definition: "An if-then rule that decides allow, require more proof, or block for a sign-in."
+  - term: "Signal"
+    definition: "Information about the sign-in, such as user, location, device, client app and risk."
+  - term: "Grant control"
+    definition: "What the user must satisfy to get in: MFA, authentication strength, compliant device, terms of use."
+  - term: "Session control"
+    definition: "Limits that apply after sign-in, such as sign-in frequency or app-enforced restrictions."
+  - term: "Named location"
+    definition: "A saved set of IP ranges or countries that policies can include or exclude."
+  - term: "Report-only mode"
+    definition: "A policy state that logs what would happen without enforcing it."
+  - term: "Legacy authentication"
+    definition: "Older protocols such as IMAP and POP3 that cannot perform MFA."
+interview:
+  - level: beginner
+    q: "What does Conditional Access do?"
+    a: >-
+      It decides what happens at sign-in based on conditions. For example, from the office just let the user in, from an unknown country ask for MFA, and from a risky place block it.
+    followUps: []
+  - level: intermediate
+    q: "How do you roll out an MFA policy for everyone safely?"
+    a: >-
+      I create it in report-only mode, exclude two emergency access accounts, check the sign-in logs and use the What If tool, then switch it to On. If a group needs more time, I pilot it with that group first.
+    followUps:
+      - q: "Why exclude emergency accounts?"
+        a: >-
+          If the policy or MFA service fails, those accounts are the way back into the tenant.
+  - level: scenario
+    q: "Users in finance keep getting MFA prompts all day. How do you fix it without weakening security?"
+    a: >-
+      I would look at the sign-in logs to see which policy prompts, then use trusted named locations and device compliance so managed devices on the corporate network aren't asked repeatedly, and check the sign-in frequency session control.
+    followUps: []
+revision:
+  keyPoints:
+    - "Conditional Access needs Microsoft Entra ID P1. Risk-based conditions need P2."
+    - "A policy has assignments (users, target resources, conditions) and access controls (grant, session)."
+    - "All matching policies apply, and a Block control beats grant controls."
+    - "Report-only mode and the What If tool test a policy before enforcement."
+    - "Block legacy authentication, and exclude emergency access accounts from policies."
+  mistakes:
+    - "Enforcing an all-users MFA policy with no emergency account excluded."
+    - "Turning a policy straight to On without checking the sign-in logs."
+    - "Thinking policies have a priority order. They don't."
+  examTips:
+    - "\"Test without affecting users\" = **report-only**."
+    - "\"Block IMAP and POP3\" = **Client apps** condition with a **Block** grant."
+    - "\"Only phishing-resistant methods\" = **authentication strength** grant control."
+  quick:
+    - q: "Which license do you need for Conditional Access?"
+      a: "Microsoft Entra ID P1."
+    - q: "What does report-only mode do?"
+      a: "Logs the result without enforcing it."
+    - q: "Which wins, Block or Require MFA?"
+      a: "Block."
+    - q: "Which tool shows which policies would apply to a given sign-in?"
+      a: "What If."
+    - q: "Which accounts should every policy exclude?"
+      a: "Emergency access accounts."
+references:
+  - title: "What is Conditional Access?"
+    url: https://learn.microsoft.com/entra/identity/conditional-access/overview
+  - title: "Conditional Access: Report-only mode"
+    url: https://learn.microsoft.com/entra/identity/conditional-access/concept-conditional-access-report-only
+  - title: "Manage emergency access accounts in Microsoft Entra ID"
+    url: https://learn.microsoft.com/entra/identity/role-based-access-control/security-emergency-access
+related:
+  - mfa-and-passwordless
+  - privileged-identity-management
+  - managed-identities-security
+---
+
+## Start with a question
+
+<Story question="How does a bank know to ask for extra proof when you log in from another country at 3 a.m.?">
+
+A good bank doesn't ask everyone the same questions every time. Your usual phone, at your usual time, from your usual city: straight in. A new country, a new device, a strange hour: "please confirm it's you".
+
+**Conditional Access** gives Microsoft Entra ID that judgment. It looks at the signals around a sign-in and decides: let them in, ask for more, or stop them.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Think of a bouncer at a club door.
+
+If you're on the guest list and you came with your usual friends, he waves you in. If you're on the list but you turned up in a costume at 4 a.m., he asks for your ID. If you're on the banned list, the door stays shut.
+
+The bouncer's rules are the **policy**. Who you are, where you're from and what you're wearing are the **signals**.
+
+</Eli10>
+
+## The technical explanation
+
+### The shape of a policy
+
+| Block | What you choose | Examples |
+| --- | --- | --- |
+| **Users** | Who it applies to and who is excluded | All users, a group, guests, directory roles. Exclude emergency accounts |
+| **Target resources** | What is being accessed | All resources, selected apps, user actions such as registering security info |
+| **Conditions** | When it applies | Sign-in risk, device platform, locations, client apps, device filter |
+| **Grant** | What the user must do | Block, require MFA, require an authentication strength, compliant device, Microsoft Entra hybrid joined device, approved app |
+| **Session** | Limits after sign-in | Sign-in frequency, persistent browser session, app enforced restrictions |
+
+Conditional Access is evaluated **after the first factor** (the password or passwordless sign-in). Every policy that matches applies at once. The controls combine, and a **Block** beats everything.
+
+### Named locations and legacy authentication
+
+A **named location** is a saved list of IP ranges or countries. Mark the corporate network as **trusted** and policies can say "outside the office" without a hard-coded IP. **Legacy authentication** (IMAP, POP3, SMTP AUTH, older Office clients) can't do MFA, so a classic policy blocks it: Conditions → **Client apps** → *Exchange ActiveSync clients* and *Other clients*, grant **Block**.
+
+### Test before you enforce
+
+1. Create the policy with **Enable policy: Report-only**.
+2. Let real sign-ins happen and read the **Conditional Access** tab of the sign-in logs, or the insights workbook.
+3. Use **What If** to try a user, an IP and a client app.
+4. Switch to **On**.
+
+CLI note: the practice lab uses a simplified command. In the real tenant you build the policy in the admin center or with Microsoft Graph.
+
+<TryIt labs="sec-id-conditional-access" text="Create an MFA-outside-the-office policy, test it with what-if from the office and from home, then add a block rule." />
+
+### Security defaults
+
+Tenants without P1 can switch on **security defaults**: a fixed baseline with MFA registration for everyone, MFA for admins and blocked legacy authentication. You can't mix them with Conditional Access policies, so you turn them off when you start writing your own.
+
+<Callout type="exam">
+Questions give you a requirement and ask which part of the policy does it. "Only from managed devices" is a **grant** (compliant device). "Don't prompt on the corporate network" is a **location** condition. "Re-authenticate every 4 hours" is a **session** control. "Check without affecting users" is **report-only**. And if two policies disagree, **Block** wins.
+</Callout>
+
+<DeepDive title="Authentication contexts and step-up">
+
+An **authentication context** is a label you attach to an action inside an app, such as "open the finance report". A Conditional Access policy targets the context, so a user already signed in is asked for stronger proof only at that moment. PIM can use the same mechanism: **On activation, require Microsoft Entra Conditional Access authentication context**.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Northwind Logistics (fictional)"
+  industry="Logistics"
+  problem="Dispatchers sign in from warehouses, homes and phones, and a phished password was used from another country."
+  service="Conditional Access with an MFA policy for sign-ins outside trusted locations, a block policy for legacy authentication, a compliant-device requirement for the finance app, two excluded emergency accounts and a report-only phase of two weeks."
+  why="Policies react to context, so the warehouse isn't prompted all day while strange sign-ins are."
+  outcome="Sign-ins from unfamiliar countries without MFA dropped to zero, and the help desk saw no lockouts at go-live."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={['MFA based on where, what and how someone signs in.', 'Blocking legacy authentication.', 'Requiring phishing-resistant methods for admins.']}
+  avoid={['Controlling what someone can do to Azure resources. That is Azure RBAC.', 'Tenants with no P1 license. Use security defaults.']}
+/>

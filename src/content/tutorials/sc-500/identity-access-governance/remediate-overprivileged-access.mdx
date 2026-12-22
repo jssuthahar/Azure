@@ -1,0 +1,169 @@
+---
+title: "Remediate Overprivileged Access: Audit, Reduce and Review"
+seoTitle: Remediate Overprivileged Azure Access | SC-500
+description: "Find overprivileged Azure access with the Privileged roles view, access reviews and activity data, then replace standing roles with least-privilege assignments."
+answer: >-
+  To **remediate overprivileged access**, list assignments at each scope (IAM → **Role assignments** → **Privileged** tab), find broad roles, unused assignments and too many **owners**, then replace them with narrower roles at smaller scopes, make powerful roles **eligible** in **PIM**, and schedule **access reviews**. Remove the old assignment only after the new one works, and watch for orphaned and inherited access.
+updated: 2026-12-21
+readingMinutes: 10
+keyTerms:
+  - term: "Overprivileged access"
+    definition: "Access broader or longer-lived than the job needs."
+  - term: "Privileged role assignment"
+    definition: "An assignment of a role such as Owner, Contributor or User Access Administrator that can change a lot."
+  - term: "Inherited assignment"
+    definition: "An assignment made at a higher scope that applies to a resource below it."
+  - term: "Access review"
+    definition: "A scheduled campaign where reviewers approve or remove access."
+  - term: "Orphaned assignment"
+    definition: "An assignment whose principal was deleted, shown as \"Identity not found\"."
+  - term: "Least privilege"
+    definition: "Giving only the access needed, for only as long as needed."
+interview:
+  - level: beginner
+    q: "What does overprivileged mean?"
+    a: >-
+      Someone or something has more access than its job needs, or has it for longer than needed. It's a risk because the extra access can be misused or stolen.
+    followUps: []
+  - level: intermediate
+    q: "How do you find overprivileged assignments on a subscription?"
+    a: >-
+      In IAM, I open Role assignments and use the Privileged filter, check Owner and User Access Administrator, then include inherited assignments from higher scopes. I also look at who hasn't signed in or used the role lately.
+    followUps:
+      - q: "What after finding them?"
+        a: >-
+          Create the narrower assignment first, test, then remove the old one, and make remaining powerful roles eligible in PIM.
+  - level: scenario
+    q: "A service principal has Owner on the subscription and the team says removing it will break deployments. What next?"
+    a: >-
+      I would check the activity log for what it actually does, build a custom or built-in role for just those operations at resource group scope, switch the pipeline, then remove Owner. A rollback plan is the old assignment, kept as a script.
+    followUps: []
+revision:
+  keyPoints:
+    - "Use IAM → Role assignments → Privileged to find privileged assignments quickly."
+    - "Include inherited assignments when you audit a scope."
+    - "Add the narrower role, test, then remove the broad one."
+    - "Make remaining powerful roles eligible in PIM, and review access regularly."
+    - "Remove orphaned assignments (\"Identity not found\") and shrink subscription owners to three or fewer."
+  mistakes:
+    - "Removing a broad assignment first, and breaking a pipeline."
+    - "Checking only the resource group, and missing the inherited Owner above it."
+    - "Treating one review as finished instead of recurring."
+  examTips:
+    - "\"Find privileged assignments\" = **Privileged tab** in IAM."
+    - "\"Regularly confirm who still needs access\" = **access review**."
+    - "\"Reduce standing admin\" = **PIM eligible**."
+  quick:
+    - q: "Where are privileged assignments highlighted?"
+      a: "IAM, Role assignments, Privileged tab."
+    - q: "What do you do before removing a broad role?"
+      a: "Create and test the narrower one."
+    - q: "What recurring control confirms access?"
+      a: "Access reviews."
+    - q: "What does \"Identity not found\" mean?"
+      a: "An orphaned assignment."
+    - q: "How many subscription owners at most?"
+      a: "Three."
+references:
+  - title: "List Azure role assignments using the Azure portal"
+    url: https://learn.microsoft.com/azure/role-based-access-control/role-assignments-list-portal
+  - title: "Best practices for Azure RBAC"
+    url: https://learn.microsoft.com/azure/role-based-access-control/best-practices
+  - title: "Eligible and time-bound role assignments in Azure RBAC"
+    url: https://learn.microsoft.com/azure/role-based-access-control/pim-integration
+related:
+  - rbac-built-in-and-custom-roles
+  - privileged-identity-management
+  - azure-policy-security-controls
+---
+
+## Start with a question
+
+<Story question="When was the last time anyone checked who can delete your production database?">
+
+Access piles up quietly. A project ends, someone changes team, a pipeline is "temporarily" made Owner. Nobody removes anything because nobody wants to be the person who broke something.
+
+Remediation is the careful clean-up: find what's too much, replace it safely, and make the clean-up a routine.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine your bedroom key was copied for the babysitter, the neighbour, and a friend who moved away.
+
+Cleaning up means finding every copy, checking who still needs one, giving some people a smaller key (only the living room), and changing the lock for the rest.
+
+You do it step by step so nobody gets locked out of the house.
+
+</Eli10>
+
+## The technical explanation
+
+### Find it
+
+1. **IAM → Role assignments → Privileged** tab at each scope: shows Owner, Contributor, User Access Administrator and similar.
+2. Tick **Inherited** to include assignments from higher scopes.
+3. Look at **type**: users, groups, service principals, managed identities and **Identity not found** (orphaned).
+4. Check **activity**: role assignment changes and, for a service principal, the **Activity log** and sign-in logs to see what it really does.
+5. For Entra roles, use PIM's **Discovery and insights** and the access review report.
+
+CLI:
+
+```bash
+az role assignment list --scope /subscriptions/<sub> --include-inherited \
+  --query "[?roleDefinitionName=='Owner'].{who:principalName,type:principalType,scope:scope}" -o table
+```
+
+### Reduce it
+
+| Finding | Action |
+| --- | --- |
+| Too many subscription owners | Keep at most three, move others to Contributor or a narrower role |
+| Broad role at a high scope | Reassign at resource group or resource scope |
+| Individual users | Replace with groups |
+| Standing admin | Make **eligible** with PIM |
+| Pipeline with Owner | Build a custom role for the operations it needs |
+| Orphaned assignment | Delete it |
+| Unused access | Remove after a review |
+
+### Make it safe
+
+Create the new assignment first, test the job, then remove the old one. Keep a note of what you removed (the CLI output is enough), so you can restore it quickly.
+
+### Make it routine
+
+- **Access reviews** (Microsoft Entra ID Governance or P2): recurring reviews for groups, Azure roles and Entra roles, with owners or managers as reviewers.
+- **Alerts** in PIM when roles are assigned outside PIM or too many permanent admins exist.
+- **Policy and automation** to block risky patterns: for example, restrict who can create role assignments.
+
+<TryIt labs="sec-id-rbac-least-privilege,sec-id-custom-role" text="Audit assignments with inheritance, remove a subscription-wide Owner and give the same person a narrow role. The custom-role lab builds that narrow role." />
+
+<Callout type="exam">
+The pattern is **find, replace, review**. "Find broad access" is the **Privileged** view, with **inherited** assignments. "Reduce standing access" is **PIM eligible**. "Keep it from creeping back" is **access reviews**. If a question asks for the **first** step before removing a role, the answer is nearly always assess impact or add the narrower role.
+</Callout>
+
+<DeepDive title="Using activity data to size a role">
+
+The activity log shows which management operations an identity performed. List the operations from the last 90 days, map them to resource provider actions, and put those actions into a custom role. It's slower than assigning Contributor, but the result is a role that matches what the pipeline really does.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Lucerne Publishing (fictional)"
+  industry="Publishing"
+  problem="A review found nine subscription owners, including two service principals and a person who had left."
+  service="A staged clean-up: three owners kept (two people through PIM, one emergency account), pipelines moved to a custom deployment role at resource group scope, orphaned assignments deleted, and quarterly access reviews."
+  why="Standing power was replaced by roles that match each job, with a record of who approved them."
+  outcome="Owners fell from nine to three, no deployment failed during the change, and the next review took under an hour."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={['Before an audit or after an incident.', 'When a team or project changes.', 'As a recurring quarterly review.']}
+  avoid={['Mass-removing assignments without checking what depends on them.', 'One-off clean-ups with no review schedule.']}
+/>

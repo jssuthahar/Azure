@@ -1,0 +1,184 @@
+---
+title: "Azure RBAC: Built-in Roles, Custom Roles and Scope"
+seoTitle: Azure RBAC Built-in and Custom Roles | SC-500
+description: "Plan Azure RBAC with built-in and custom roles, scope, actions and data actions, deny assignments, and the best practice limits for owners and assignments."
+answer: >-
+  **Azure RBAC** gives access through **role assignments**: a **security principal**, a **role definition** and a **scope** (management group, subscription, resource group or resource). Use **built-in roles** first. Create a **custom role** only when none fits, listing exact **Actions** and **DataActions** and assignable scopes. Assign roles to **groups**, give the least privilege, and keep **no more than three subscription owners**.
+updated: 2026-12-21
+readingMinutes: 12
+keyTerms:
+  - term: "Role assignment"
+    definition: "The link between a principal, a role definition and a scope."
+  - term: "Role definition"
+    definition: "A named list of allowed actions, such as Reader or Contributor."
+  - term: "Scope"
+    definition: "The level an assignment applies to. Assignments inherit downward."
+  - term: "Actions and DataActions"
+    definition: "Management-plane operations and data-plane operations a role allows."
+  - term: "Custom role"
+    definition: "A role you define when no built-in role fits."
+  - term: "Deny assignment"
+    definition: "A rule that blocks actions even when a role allows them. Created by Azure Blueprints or managed apps, not directly."
+  - term: "Conditions"
+    definition: "Attribute-based rules on an assignment, such as limiting blob access by tag."
+interview:
+  - level: beginner
+    q: "What are the three parts of a role assignment?"
+    a: >-
+      Who (the principal), what (the role definition), and where (the scope).
+    followUps: []
+  - level: intermediate
+    q: "When would you write a custom role?"
+    a: >-
+      When a built-in role gives too much or too little. For example, a support role that can restart virtual machines but not delete them. I check built-in roles first, copy the closest one, remove what isn't needed and limit assignable scopes.
+    followUps:
+      - q: "How do you stop it spreading?"
+        a: >-
+          I assign it at the lowest scope that works and keep the definition in source control.
+  - level: scenario
+    q: "A developer needs to read blobs in one container only. How would you grant it?"
+    a: >-
+      Assign Storage Blob Data Reader at the container scope, or at the account with a condition on the container name. I wouldn't use Contributor, because it doesn't grant data access anyway and is much too broad.
+    followUps: []
+revision:
+  keyPoints:
+    - "An assignment is principal + role definition + scope, and inherits to child scopes."
+    - "Use built-in roles first. Custom roles list Actions, NotActions, DataActions and NotDataActions with AssignableScopes."
+    - "Assign roles to groups, not individuals."
+    - "Best practice: no more than 3 subscription owners, with a per-subscription cap on role assignments."
+    - "Owner can assign roles. Contributor cannot. User Access Administrator manages access only."
+  mistakes:
+    - "Using Contributor at subscription scope as the default."
+    - "Putting a custom role in assignable scope \"/\" and so letting it spread."
+    - "Mixing up management-plane Actions and data-plane DataActions."
+  examTips:
+    - "\"Manage access but not resources\" = **User Access Administrator**."
+    - "\"Read blobs\" = **Storage Blob Data Reader**, a data role."
+    - "\"Smallest scope\" is nearly always the right answer."
+  quick:
+    - q: "What are the parts of an assignment?"
+      a: "Principal, role definition, scope."
+    - q: "Which built-in role can assign roles but is not Owner?"
+      a: "User Access Administrator."
+    - q: "Which property limits where a custom role can be assigned?"
+      a: "AssignableScopes."
+    - q: "Can Contributor assign roles?"
+      a: "No."
+    - q: "Who should get assignments, ideally?"
+      a: "Groups."
+references:
+  - title: "Best practices for Azure RBAC"
+    url: https://learn.microsoft.com/azure/role-based-access-control/best-practices
+  - title: "Azure custom roles"
+    url: https://learn.microsoft.com/azure/role-based-access-control/custom-roles
+  - title: "Azure built-in roles"
+    url: https://learn.microsoft.com/azure/role-based-access-control/built-in-roles
+related:
+  - remediate-overprivileged-access
+  - privileged-identity-management
+  - managed-identities-security
+---
+
+## Start with a question
+
+<Story question="Is “Contributor on the subscription” a role, or a shrug?">
+
+When nobody is sure what someone needs, the quick answer is Contributor on the subscription. It works, nobody complains, and six months later a test account can change production networking.
+
+**RBAC** lets you say it exactly: this group, this verb, this place, and nothing else.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+In a school, the caretaker has keys to all the rooms, the teacher has keys to their own classroom, and a pupil can only open the lockers they own.
+
+Nobody needs a master key just because it's easier. You hand out the **smallest key** that lets someone do their job, to the **smallest area**.
+
+</Eli10>
+
+## The technical explanation
+
+### Anatomy
+
+| Part | Examples |
+| --- | --- |
+| **Principal** | User, group, service principal, managed identity |
+| **Role definition** | Reader, Contributor, Owner, Storage Blob Data Reader |
+| **Scope** | Management group, subscription, resource group, resource |
+
+Assignments are additive, so a user's effective access is the union of everything assigned at that scope and above. Only a **deny assignment** can override, and you can't create those yourself.
+
+### The four roles to know
+
+| Role | Manage resources | Assign roles |
+| --- | --- | --- |
+| **Owner** | Yes | Yes |
+| **Contributor** | Yes | No |
+| **Reader** | Read only | No |
+| **User Access Administrator** | No | Yes |
+
+Hundreds of other built-in roles are narrower, for a single service. Search for them before creating one.
+
+### Custom roles
+
+A custom role is JSON:
+
+```json
+{
+  "Name": "VM Restarter",
+  "IsCustom": true,
+  "Description": "View and restart virtual machines.",
+  "Actions": [
+    "Microsoft.Compute/virtualMachines/read",
+    "Microsoft.Compute/virtualMachines/restart/action"
+  ],
+  "NotActions": [],
+  "DataActions": [],
+  "AssignableScopes": ["/subscriptions/<subscription-id>/resourceGroups/rg-ops"]
+}
+```
+
+Create it with `az role definition create --role-definition vm-restarter.json`. **Actions** control the management plane, **DataActions** the data plane (reading blobs, reading secrets with the access-policy-free model). **NotActions** subtract from Actions, but it isn't a deny.
+
+### Best practice
+
+- Assign roles to **groups** and keep the membership in the directory.
+- Give the **least privilege**, at the **lowest scope**.
+- Limit **subscription owners to three or fewer**.
+- Use **PIM** so powerful roles are eligible, not standing.
+- Use **conditions** to narrow data access, for example blobs by tag.
+- Review assignments regularly: **IAM → Role assignments → Privileged** tab shows privileged roles at the scope.
+- Each subscription has a cap on assignments, so groups also keep you well below it.
+
+<TryIt labs="sec-id-custom-role,sec-id-rbac-least-privilege" text="Write a custom role as JSON, assign it on one resource group and see why a role in use cannot be deleted. The second lab lists the built-in definitions." />
+
+<Callout type="exam">
+Questions give a need and ask for the **least privileged** answer. "Restart VMs only" is a **custom role** or a narrower built-in. "Manage access, not resources" is **User Access Administrator**. "Read blob contents" is a **data** role. And if the question mentions **more than three owners**, the best practice is to reduce them.
+</Callout>
+
+<DeepDive title="Actions versus DataActions">
+
+Reader on a storage account lets you see the account in the portal but not read the blobs. Blob content is data plane, so it needs `Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read` as a **DataAction**, for example through Storage Blob Data Reader. The same split applies to Key Vault secrets with the RBAC model.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Trey Research (fictional)"
+  industry="Research"
+  problem="Contributor had been assigned to forty individuals at subscription level, and nobody could say why."
+  service="Groups per team, built-in data roles at resource scope, one custom role for restarting VMs, three owners kept in PIM, and a quarterly review of the Privileged tab."
+  why="Access matches the job, and the reviews finish in an afternoon."
+  outcome="Subscription-wide Contributor assignments fell from 40 to 4, and assignment reviews became a one-page report."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={['Giving each team only the access it needs.', 'Creating one narrow role for a special job.', 'Reviewing who can do privileged things.']}
+  avoid={['Writing a custom role when a built-in one fits.', 'Assigning roles one user at a time at subscription scope.']}
+/>

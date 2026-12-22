@@ -1,0 +1,182 @@
+---
+title: "Security as Code: Scan IaC and Enforce It in Pipelines"
+seoTitle: Security as Code and IaC Scanning | SC-500
+description: "Scan Bicep, ARM and Terraform with Microsoft Security DevOps, enforce guardrails with Azure Policy and deployment stacks, and review changes with what-if."
+answer: >-
+  **Security as code** means security rules live in the same repository and pipeline as the infrastructure. **Microsoft Security DevOps** scans **Bicep**, **ARM** and **Terraform** (with Template Analyzer, Checkov and Terrascan), pull requests run **what-if**, deployments use a **managed identity** or **federated credential**, **deployment stacks** protect resources, and **Azure Policy** is the backstop for anything that slips through.
+updated: 2026-12-21
+readingMinutes: 11
+keyTerms:
+  - term: "Infrastructure as code (IaC)"
+    definition: "Describing cloud resources in files such as Bicep or Terraform so they can be reviewed and repeated."
+  - term: "Microsoft Security DevOps"
+    definition: "A command-line tool and extension that runs security analyzers in a pipeline."
+  - term: "Template Analyzer"
+    definition: "A scanner for ARM and Bicep templates."
+  - term: "What-if"
+    definition: "A preview of the changes a deployment would make, before it runs."
+  - term: "Deployment stack"
+    definition: "An ARM resource that manages a group of resources as a unit and can deny changes or deletes."
+  - term: "Federated credential"
+    definition: "A trust between a pipeline (such as GitHub Actions) and a Microsoft Entra identity, so no secret is needed."
+interview:
+  - level: beginner
+    q: "Why scan infrastructure code?"
+    a: >-
+      Because a misconfiguration is cheaper to catch in a pull request than in production. The scanner flags things like public storage or missing encryption before anything is deployed.
+    followUps: []
+  - level: intermediate
+    q: "How would you make a pipeline secure?"
+    a: >-
+      Use workload identity federation so no secret is stored, give the identity a narrow role at one resource group, run the scanner and what-if on pull requests, require a review for changes, and deploy only from the protected branch.
+    followUps:
+      - q: "What is still missing if you only scan?"
+        a: >-
+          A backstop. Someone can create resources outside the pipeline, so I use Azure Policy to deny the risky settings regardless.
+  - level: scenario
+    q: "A Terraform scan finds a public storage account in a PR. What happens?"
+    a: >-
+      The check fails with the rule and the file line, the author fixes the template, and the PR passes. If the setting is truly needed, there is a documented suppression with an owner and a date.
+    followUps: []
+revision:
+  keyPoints:
+    - "Microsoft Security DevOps scans IaC: Template Analyzer for ARM and Bicep, Checkov, and Terrascan for Terraform."
+    - "Findings show in the pipeline and, with Defender CSPM, in Defender for Cloud."
+    - "Run what-if to preview changes before deploying."
+    - "Use a managed identity or federated credential for the pipeline, not a stored secret."
+    - "Deployment stacks can deny changes and deletes, and Policy is the backstop."
+  mistakes:
+    - "Scanning only on the main branch, after the damage is merged."
+    - "Using a client secret for the pipeline."
+    - "Assuming a clean scan means the deployed resources stay compliant."
+  examTips:
+    - "\"Catch misconfiguration before deploy\" = **IaC scanning** in the pipeline."
+    - "\"No secret in the pipeline\" = **federated credential**."
+    - "\"Stop manual changes drifting\" = **deployment stack** deny settings and **Azure Policy**."
+  quick:
+    - q: "Which tool scans ARM and Bicep templates?"
+      a: "Template Analyzer."
+    - q: "Which tool previews deployment changes?"
+      a: "What-if."
+    - q: "Which credential avoids a stored secret in GitHub Actions?"
+      a: "A federated credential."
+    - q: "What backstops anything the pipeline misses?"
+      a: "Azure Policy."
+    - q: "What can deny changes to deployed resources?"
+      a: "A deployment stack."
+references:
+  - title: "Scan for IaC misconfigurations with Microsoft Security DevOps"
+    url: https://learn.microsoft.com/azure/defender-for-cloud/iac-vulnerabilities
+  - title: "Overview of Defender for DevOps"
+    url: https://learn.microsoft.com/azure/defender-for-cloud/defender-for-devops-introduction
+  - title: "Deployment stacks"
+    url: https://learn.microsoft.com/azure/azure-resource-manager/bicep/deployment-stacks
+related:
+  - azure-policy-security-controls
+  - defender-for-cloud-standards-and-compliance
+  - managed-identities-security
+---
+
+## Start with a question
+
+<Story question="Would you rather find a public storage account in a pull request or on a news site?">
+
+If infrastructure is created by clicking in a portal, security checks come afterwards, if they come at all. If it's created from code, the same checks that review application code can review the infrastructure too.
+
+That's the idea: the rules are in the repo, the pipeline enforces them, and the platform stops anything that slips past.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine building a LEGO model from instructions.
+
+If the instructions say "leave the front door open", you'd rather catch it on paper than after you've built the house.
+
+**Security as code** is a teacher reading the instructions first (the **scan**), showing a picture of the finished model (**what-if**), and a rule that says doors can't be left open anyway (**Policy**).
+
+</Eli10>
+
+## The technical explanation
+
+### The pipeline
+
+<Flow
+  caption="Security checks from commit to running resources"
+  steps={[
+    { title: 'Commit', text: 'Bicep, ARM or Terraform files change in a branch.' },
+    { title: 'Scan', text: 'Microsoft Security DevOps runs analyzers on the PR and fails on high findings.' },
+    { title: 'What-if', text: 'The pipeline previews the changes and a reviewer reads them.' },
+    { title: 'Deploy', text: 'Only the protected branch deploys, using a federated credential and a narrow role.' },
+    { title: 'Enforce', text: 'Azure Policy and deployment stack deny settings keep the result safe.' },
+  ]}
+/>
+
+### Scanning
+
+**Microsoft Security DevOps** is a command-line tool, with extensions for Azure DevOps and a GitHub Action. For IaC it runs:
+
+| Tool | Scans |
+| --- | --- |
+| **Template Analyzer** | ARM templates and Bicep |
+| **Checkov** | Terraform, CloudFormation, ARM, Bicep, Kubernetes |
+| **Terrascan** | Terraform and others |
+
+```yaml
+- uses: microsoft/security-devops-action@v1
+  with:
+    categories: IaC
+```
+
+With **Defender CSPM** and a connected DevOps environment, findings appear in Defender for Cloud and as pull request annotations.
+
+### What-if and review
+
+```bash
+az deployment group what-if -g rg-sec-prod -f main.bicep -p environment=prod
+```
+
+The preview lists creates, modifies and deletes, so a reviewer sees "this deletes the firewall rule" before it happens.
+
+### Pipeline identity
+
+Use **workload identity federation**: the pipeline presents a short-lived token from GitHub or Azure DevOps and Microsoft Entra ID trusts it. Assign a narrow role (such as Contributor on one resource group) and no secret exists to steal.
+
+### Protect what you deployed
+
+- **Deployment stacks** manage resources as a unit, with `denySettings` (for example `denyDelete`) so manual changes are blocked, and `actionOnUnmanage` to clean up resources you removed from code.
+- **Azure Policy** denies risky settings even if someone bypasses the pipeline.
+- **Locks** protect critical resources.
+- **Branch protection** and required reviews guard the code itself.
+
+<TryIt labs="sec-id-security-as-code" text="Assign a policy, preview a change with what-if and deploy the same template twice to see that it's repeatable." />
+
+<Callout type="exam">
+Think in stages. Before deploy: **scan** and **what-if**. During deploy: **federated credential** and narrow role. After deploy: **Azure Policy** and **deployment stack** deny settings. If asked how to find "insecure Terraform settings in a pull request", pick **Microsoft Security DevOps** (Checkov or Terrascan), and **Template Analyzer** for ARM and Bicep.
+</Callout>
+
+<DeepDive title="Why the scan is not enough">
+
+A scan only sees the files you give it. Resources created in the portal, by another pipeline, or by a script never pass through it. That's why the final layer is in the platform: Azure Policy checks every request, whoever sends it. The scan gives fast feedback and Policy gives certainty.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Northwind Traders (fictional)"
+  industry="Retail"
+  problem="Teams deployed Bicep from laptops with a shared secret, and a template shipped with public network access to a database."
+  service="A GitHub Actions pipeline with a federated credential, Microsoft Security DevOps scanning on every pull request, what-if comments on the PR, deployment stacks with denyDelete, and a Policy initiative for the same rules."
+  why="Risky settings are caught at review, and unmanaged changes are blocked at the platform."
+  outcome="Pipeline secrets were removed, the scanner caught 23 findings before merge in the first month, and no public database reached production."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={['Teams that deploy cloud resources from code.', 'Catching insecure settings in a pull request.', 'Stopping drift after deployment.']}
+  avoid={['Treating a clean scan as proof of a secure running environment.', 'Giving the pipeline broad Owner access for convenience.']}
+/>

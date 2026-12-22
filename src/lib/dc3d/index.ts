@@ -40,8 +40,10 @@ import { mlodeploy } from './mlops/mlodeploy';
 import { mlogenai } from './mlops/mlogenai';
 import { mloquality } from './mlops/mloquality';
 import { mlooptimize } from './mlops/mlooptimize';
+import { secposture } from './sec/secposture';
+import { secops } from './sec/secops';
 
-const BUILDERS: Record<Mode3D, (c: Ctx) => Ctl> = { datacenter, zones, regions, redundancy, scale, network, governance, identity, responsible, genai, foundry, perception, containers, vectordata, messaging, observe, copilotflow, copilotcontext, copilotagent, copilotgov, adminidentity, adminstorage, admincompute, adminapps, adminnet, adminops, agentplan, agentgen, agentvision, agenttext, agentextract, masarch, masbuild, mastools, maseval, massecure, mloinfra, mlotrain, mlodeploy, mlogenai, mloquality, mlooptimize };
+const BUILDERS: Record<Mode3D, (c: Ctx) => Ctl> = { datacenter, zones, regions, redundancy, scale, network, governance, identity, responsible, genai, foundry, perception, containers, vectordata, messaging, observe, copilotflow, copilotcontext, copilotagent, copilotgov, adminidentity, adminstorage, admincompute, adminapps, adminnet, adminops, agentplan, agentgen, agentvision, agenttext, agentextract, masarch, masbuild, mastools, maseval, massecure, mloinfra, mlotrain, mlodeploy, mlogenai, mloquality, mlooptimize, secposture, secops };
 
 export function webglOk() {
   try {

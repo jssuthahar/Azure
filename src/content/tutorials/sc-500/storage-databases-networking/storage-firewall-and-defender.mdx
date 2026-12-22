@@ -1,0 +1,159 @@
+---
+title: "Storage Firewall Rules and Defender for Storage"
+seoTitle: "Storage Firewall and Defender for Storage | SC-500"
+description: "Lock down Azure Storage with firewall rules, virtual network rules and exceptions, then turn on Defender for Storage for threat detection and malware scanning."
+answer: "The **storage firewall** sets the account's **default network action to Deny**, then allows only listed **virtual network subnets**, **public IP ranges**, **resource instance rules** and a short list of **trusted service exceptions**. For stricter isolation you disable public network access and use a **private endpoint**. **Microsoft Defender for Storage** is a separate Defender for Cloud plan that adds **activity monitoring**, **sensitive data threat detection** and optional **malware scanning** (billed per GB scanned), enabled per subscription or per account."
+updated: 2026-12-21
+readingMinutes: 9
+keyTerms:
+  - term: "Default network action"
+    definition: "The storage account setting that decides what happens to traffic matching no rule. Deny blocks all public traffic except what the rules allow."
+  - term: "Virtual network rule"
+    definition: "Allows a subnet that has the Microsoft.Storage service endpoint enabled to reach the account."
+  - term: "IP network rule"
+    definition: "Allows a public IP address or CIDR range. Private ranges such as 10.0.0.0/8 aren't accepted here."
+  - term: "Resource instance rule"
+    definition: "Allows a specific Azure resource, such as one Synapse workspace or Azure AI Search service, through its managed identity."
+  - term: "Trusted service exception"
+    definition: "A switch that lets selected Microsoft services, such as Azure Backup or Azure Monitor, bypass the firewall."
+  - term: "Defender for Storage"
+    definition: "A Microsoft Defender for Cloud plan that detects suspicious activity, exposes sensitive data threats and can scan uploaded blobs for malware."
+interview:
+  - level: beginner
+    q: "What does setting the default action to Deny do on a storage account?"
+    a: "It blocks all traffic from the public internet and from virtual networks unless a rule allows it. You then add subnets, IP ranges or resource instances that should get in."
+    followUps: []
+  - level: intermediate
+    q: "Why can't you add 10.1.2.0/24 as an IP rule?"
+    a: "IP rules are for public addresses. Traffic from inside a VNet reaches the account through a service endpoint or a private endpoint, so you allow the subnet with a virtual network rule or deploy a private endpoint instead."
+    followUps: []
+  - level: experienced
+    q: "When do you pick private endpoints over firewall rules with service endpoints?"
+    a: "When I need the account to have a private IP in my VNet, to reach it from on-premises over VPN or ExpressRoute without public IPs, or to turn public access off completely. Service endpoints still use the public endpoint of the account, only the source is checked."
+    followUps: []
+  - level: scenario
+    q: "Uploaded customer files must be scanned for malware before an app processes them. What do you enable?"
+    a: "Defender for Storage with malware scanning on the account, on-upload scanning, and an Event Grid or Log Analytics path for the scan result so the app only reads blobs marked clean. I would also set the monthly GB cap so cost is predictable."
+    followUps: []
+revision:
+  keyPoints:
+    - "Set default action to Deny, then add rules. Without the Deny default, rules do nothing."
+    - "Rule types: virtual network (service endpoint), IP/CIDR (public only), resource instance, trusted services."
+    - "Disable public network access plus a private endpoint is the strictest option."
+    - "Defender for Storage has three parts: activity monitoring, sensitive data threat detection, malware scanning."
+    - "Malware scanning is billed per GB scanned and can have a monthly cap. The classic plan is retired for new subscriptions."
+    - "Enable at subscription level to cover new accounts, or override on one account."
+  mistakes:
+    - "Adding rules but leaving the default action on Allow, so nothing is actually restricted."
+    - "Trying to allow a private address range as an IP rule."
+    - "Expecting Defender for Storage to block access. It detects and alerts, and malware scanning labels blobs, but it doesn't replace the firewall."
+  examTips:
+    - "\"Allow a subnet\" = **virtual network rule** with the **Microsoft.Storage** service endpoint."
+    - "\"No public endpoint at all\" = **private endpoint** and **public network access Disabled**."
+    - "\"Scan uploads for malware\" = **Defender for Storage malware scanning**."
+    - "\"Detect suspicious access and data exfiltration\" = **activity monitoring** in Defender for Storage."
+  quick:
+    - q: "What must you change first so storage firewall rules take effect?"
+      a: "Set the default network action to Deny."
+    - q: "Which service endpoint does a subnet need for a storage virtual network rule?"
+      a: "Microsoft.Storage."
+    - q: "Can an IP rule use a private range like 10.0.0.0/8?"
+      a: "No. IP rules take public addresses."
+    - q: "Which Defender for Storage feature is billed per GB scanned?"
+      a: "Malware scanning."
+    - q: "Where can you enable Defender for Storage?"
+      a: "On the subscription or on a single storage account."
+references:
+  - title: "Configure Azure Storage firewalls and virtual networks"
+    url: https://learn.microsoft.com/azure/storage/common/storage-network-security
+  - title: "Microsoft Defender for Storage introduction"
+    url: https://learn.microsoft.com/azure/defender-for-cloud/defender-for-storage-introduction
+related:
+  - "storage-account-security"
+  - "private-endpoints-and-private-link"
+  - "defender-for-databases"
+---
+
+## Start with a question
+
+<Story question="Your storage account has no keys leaking, but its public endpoint answers anyone on the internet. Is that fine?">
+
+Not really. Without a SAS or a role, a stranger gets a 403, but the account still accepts connections from everywhere, so a stolen token works from anywhere too.
+
+The **storage firewall** shrinks the front door. You say "only this subnet, this office range and this one Synapse workspace". Then **Defender for Storage** watches the door and the parcels: odd access patterns, sensitive data exposure and files that carry malware.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine your storage room is in a building with the front door open to the street. The **firewall** is a guard who only lets in people on a list: kids from this classroom (a **subnet**), parents from this address (an **IP rule**), and the cleaning company (a **trusted service**).
+
+**Defender for Storage** is a camera and a sniffer dog. The camera notices someone grabbing too much at 3 a.m. The dog sniffs every package for anything nasty (**malware scanning**).
+
+</Eli10>
+
+## The technical explanation
+
+### Firewall rule types
+
+| Rule | What it allows | Needs |
+| --- | --- | --- |
+| Virtual network rule | A subnet | Microsoft.Storage service endpoint on the subnet |
+| IP network rule | Public IPv4 address or CIDR | Public addresses only |
+| Resource instance rule | One Azure resource by its managed identity | Resource must support it |
+| Trusted service exception | Selected Microsoft services such as Azure Backup | The exception setting turned on |
+| Private endpoint | A private IP in your VNet | Private endpoint and DNS |
+
+Order of work: set **default action to Deny**, add the rules, test, then decide if **public network access** should be Disabled. A service endpoint keeps traffic on the Microsoft backbone but the account still has a public endpoint; a private endpoint gives it a private address.
+
+```bash
+az storage account update -g rg-data -n stcontoso001 --default-action Deny
+az storage account network-rule add -g rg-data --account-name stcontoso001 --vnet-name vnet-app --subnet snet-app
+az storage account network-rule add -g rg-data --account-name stcontoso001 --ip-address 203.0.113.0/24
+az storage account update -g rg-data -n stcontoso001 --public-network-access Disabled
+```
+
+### Defender for Storage
+
+Defender for Storage is a plan under **Microsoft Defender for Cloud**. The current plan has three parts:
+
+| Part | What it does | Cost model |
+| --- | --- | --- |
+| Activity monitoring | Alerts on unusual access, anonymous access, data exfiltration patterns | Included with the plan |
+| Sensitive data threat detection | Raises alert severity when the data involved is sensitive | Included with the plan |
+| Malware scanning | Scans blobs on upload and on demand, results go to Event Grid, Log Analytics and blob index tags | Per GB scanned, optional monthly cap |
+
+It doesn't need diagnostic logs turned on. You can enable it for the whole subscription, so new accounts are covered, or for one account with its own settings. The older per-transaction classic plan is no longer offered to new subscriptions.
+
+<TryIt labs="sec-dn-storage-firewall" text="Set the default action to Deny, add a subnet and IP rule, then disable public network access and watch requests fail." />
+
+<Callout type="exam">
+Firewall questions test **order**: default action Deny first, then rules. A subnet needs the **Microsoft.Storage service endpoint**. A private IP range is never an IP rule. For Defender, **malware scanning** is the part that costs per GB, and **activity monitoring** is what catches suspicious access. Defender **detects and alerts**; the firewall **blocks**.
+</Callout>
+
+<DeepDive title="Service endpoint or private endpoint for storage?">
+
+A service endpoint is quick and has no extra network cost, but it only works from Azure subnets and the account still resolves to a public address. A private endpoint costs a little per hour and per GB, needs private DNS, and works from on-premises too. If the requirement says "no public access" or "reach from on-premises", the answer is the private endpoint.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Northwind Imaging (fictional)"
+  industry="Healthcare"
+  problem="A scan upload account was open to the internet, and an intern's test script uploaded a file that later infected a reviewer's laptop."
+  service="Default action Deny, a virtual network rule for the processing subnet, one IP rule for the clinic, Defender for Storage with malware scanning on upload and an Event Grid trigger that quarantines files flagged as malicious."
+  why="Network rules cut the number of places a stolen token could be used, and scanning checks the content that rules can't."
+  outcome="Unscanned files no longer reach reviewers, and alerts about unusual access reach the security team within minutes."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Every production storage account: default Deny and explicit sources.","Upload scenarios where users or partners supply files: malware scanning.","Subscription-wide Defender for Storage so new accounts start protected."]}
+  avoid={["Leaving default action on Allow while believing rules protect you.","Using IP rules for traffic that comes from inside Azure. Use subnets or private endpoints.","Relying on Defender alone as access control."]}
+  alternatives={["<strong>Private endpoints</strong> when public access must be off.","<strong>Azure Firewall</strong> to filter outbound traffic from the VNet to storage.","<strong>Microsoft Purview</strong> for classifying data in the account."]}
+/>

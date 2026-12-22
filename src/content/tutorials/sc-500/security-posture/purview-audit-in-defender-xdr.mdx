@@ -1,0 +1,190 @@
+---
+title: Query Microsoft Purview Audit in Defender XDR
+seoTitle: Query Purview Audit in Defender XDR | SC-500
+description: Search the Microsoft Purview audit log from the Defender portal, know the roles it needs, and hunt audit events with the CloudAppEvents table.
+answer: >-
+  In the **Defender portal**, open **Audit** (`security.microsoft.com/auditlogsearch`) to search the **Microsoft Purview unified audit log**. It is the same search as in the Purview portal. You need the **View-Only Audit Logs** or **Audit Logs** role in Exchange Online, held by the **Compliance Management** and **Organization Management** role groups, and **auditing must be turned on**. Defender actions such as isolating a device are audited. For queries at scale, hunt **CloudAppEvents** in advanced hunting, or use **Search-UnifiedAuditLog** or the **Audit Search Graph API**.
+updated: 2026-12-21
+readingMinutes: 8
+keyTerms:
+  - term: Unified audit log
+    definition: The Microsoft Purview record of user and admin activity across Microsoft 365 and connected services.
+  - term: Audit search
+    definition: The Defender and Purview portal feature that filters the unified audit log by date, user, activity and more.
+  - term: View-Only Audit Logs
+    definition: An Exchange Online role that lets a user search and view the audit log but not change settings.
+  - term: Search-UnifiedAuditLog
+    definition: The Exchange Online PowerShell cmdlet that searches the unified audit log.
+  - term: CloudAppEvents
+    definition: An advanced hunting table that holds activity events from cloud apps and services, including audit-style events.
+  - term: Advanced hunting
+    definition: The Defender XDR feature that runs KQL queries over raw security data.
+interview:
+  - level: beginner
+    q: Where do you search the audit log from the Defender portal?
+    a: >-
+      Under Audit in the Defender portal. It's the same search experience as in the Microsoft Purview portal, so I get the same results and filters.
+    followUps: []
+  - level: intermediate
+    q: Which permission do you need to search the audit log?
+    a: >-
+      The View-Only Audit Logs or the Audit Logs role in Exchange Online. They are held by the Compliance Management and Organization Management role groups. A Global Administrator or Compliance Administrator in Entra can also search.
+    followUps: []
+  - level: experienced
+    q: Someone changed a custom detection rule. How do you find who?
+    a: >-
+      Search the audit log for the date range and activities about the rule, or look in Defender audit records. Actions in Defender, like changing detection rules, isolating a device or changing roles, are audited. The record shows the user, time and details.
+    followUps: []
+  - level: scenario
+    q: Legal asks for all file-sharing events by one user over six months. How do you get them?
+    a: >-
+      Search the audit log with the user and activity filters, and export the results. For a large range I'd use Search-UnifiedAuditLog or the Audit Search Graph API, because the portal limits how many results it returns.
+    followUps: []
+  - level: architecture
+    q: When do you use audit search and when do you use advanced hunting?
+    a: >-
+      Audit search is for finding and exporting records for a person or an activity. Advanced hunting with CloudAppEvents is for KQL over larger volumes, such as counting events by user or joining with other tables, and for turning a query into a custom detection.
+    followUps: []
+revision:
+  keyPoints:
+    - Audit in the Defender portal is the same search as in Purview.
+    - Roles are View-Only Audit Logs or Audit Logs in Exchange Online.
+    - Compliance Management and Organization Management role groups hold those roles.
+    - Auditing must be turned on; Audit (Standard) is on by default.
+    - Defender actions are audited, such as isolating a device or changing a role.
+    - CloudAppEvents in advanced hunting holds audit-style events.
+  mistakes:
+    - Giving Security Reader and expecting audit search to work.
+    - Forgetting that retention follows the Purview retention policy.
+    - Searching a wide range in the portal when a cmdlet or the API suits the volume.
+  examTips:
+    - '"Same search as Purview" = **Audit** in the Defender portal.'
+    - '"Query audit events with KQL" = **CloudAppEvents**.'
+    - '"Script an audit search" = **Search-UnifiedAuditLog** or the **Graph API**.'
+  quick:
+    - q: Which URL path opens audit search?
+      a: security.microsoft.com/auditlogsearch.
+    - q: Which cmdlet searches the log?
+      a: Search-UnifiedAuditLog.
+    - q: Which hunting table has audit-style events?
+      a: CloudAppEvents.
+    - q: Which role group has the audit roles?
+      a: Compliance Management.
+    - q: What sets how long audit data is kept?
+      a: Purview retention policies.
+references:
+  - title: Search the audit log in the Microsoft Defender portal
+    url: https://learn.microsoft.com/defender-xdr/audit-log-search-defender-portal
+  - title: Search the audit log
+    url: https://learn.microsoft.com/purview/audit-search
+  - title: Set up Microsoft Purview Audit (Standard)
+    url: https://learn.microsoft.com/purview/audit-log-enable-disable
+  - title: CloudAppEvents table in advanced hunting
+    url: https://learn.microsoft.com/defender-xdr/advanced-hunting-cloudappevents-table
+related:
+  - sentinel-automation-and-playbooks
+  - security-copilot-setup
+---
+
+## Start with a question
+
+<Story question="A detection rule was changed last night. Who did it?">
+
+If nobody can answer, you have a problem much bigger than one rule. You can't investigate what you can't see.
+
+The **unified audit log** records who did what across Microsoft 365 and Microsoft Defender. You don't need to leave your security console to read it: the Defender portal has an **Audit** page that searches the same log as Purview, and advanced hunting lets you ask bigger questions in KQL.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine a school with a visitor book at the front door.
+
+Every time someone comes in, changes a lock or opens a cupboard, they write their name and what they did.
+
+If something goes missing, you open the book and find out who was there. The audit log is that book, for your cloud.
+
+</Eli10>
+
+## The technical explanation
+
+### Audit search in the Defender portal
+
+Open the Defender portal and go to **Audit** (`security.microsoft.com/auditlogsearch`). It runs the **Microsoft Purview unified audit log** search, so the filters and results match the Purview portal. You can filter by **date and time range**, **activities**, **users**, **file, folder or site** and keywords, and then export the results.
+
+Requirements:
+
+- **Auditing must be turned on** for the organisation. **Audit (Standard)** is on by default for eligible organisations.
+- The user needs the **View-Only Audit Logs** or **Audit Logs** role in Exchange Online. They are held by the **Compliance Management** and **Organization Management** role groups. A **Global Administrator** or **Compliance Administrator** in Entra can also search.
+- How long records are kept follows your **Purview retention policy**.
+
+Actions in Defender are audited too, for example **isolating a device**, creating or changing **detection rules**, and **role changes**. That's what you search when someone asks "who changed this?".
+
+### Other ways to query
+
+| Method | Use it for |
+| --- | --- |
+| Audit search (portal) | A quick look at one user or one activity, and export |
+| `Search-UnifiedAuditLog` (Exchange Online PowerShell) | Scripted searches and larger result sets |
+| Audit Search Graph API | Building audit search into your own tool |
+| `CloudAppEvents` in advanced hunting | KQL over large volumes, joins and custom detections |
+
+A sample hunting query that counts the most active users in a day:
+
+```kusto
+CloudAppEvents
+| where Timestamp > ago(1d)
+| summarize events = count() by AccountDisplayName, ActionType
+| top 20 by events desc
+```
+
+<Flow
+  caption="Answering who did it"
+  steps={[
+    { title: 'Confirm auditing is on', text: 'Purview Audit (Standard) by default.' },
+    { title: 'Check your role', text: 'View-Only Audit Logs or Audit Logs.' },
+    { title: 'Search', text: 'Dates, users, activities.' },
+    { title: 'Export or hunt', text: 'CSV, PowerShell, or CloudAppEvents.' },
+  ]}
+/>
+
+<Callout type="exam">
+"Search the audit log **from the Defender portal**" is the **Audit** page, and the results match **Purview**. The permission is **View-Only Audit Logs** or **Audit Logs** (Exchange Online), not **Security Reader**. For "write a query over audit events", use **CloudAppEvents** in advanced hunting. For "script it", use **Search-UnifiedAuditLog** or the **Graph API**.
+</Callout>
+
+<DeepDive title="Audit search versus Sentinel for audit data">
+
+Audit search shows you records on demand, and it's the right tool for "who did this last Tuesday". It isn't a detection engine. If you want an alert whenever someone changes a retention policy or adds a global admin, send the audit data to Sentinel with the Microsoft 365 connector and write an analytics rule. Then audit search stays your investigation tool and Sentinel is your alarm.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Litware Group (fictional)"
+  industry="Professional services"
+  problem="A custom detection rule was changed and a device was released from isolation, and nobody could say who did either."
+  service="Audit search in the Defender portal for the two activities, a custom role group with View-Only Audit Logs for the review team, and a CloudAppEvents hunting query for weekly admin activity."
+  why="One portal answered the question and the same data supported the weekly review."
+  outcome="The investigator found the account and time in minutes and added a standing review of admin actions."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'You must answer who did what in Microsoft 365 or Defender.',
+    'You need an exportable record for an investigation or auditor.',
+    'You want KQL over audit-style events.',
+  ]}
+  avoid={[
+    'Using audit search as real-time detection. It records; it doesn\'t alert.',
+    'Giving broad admin roles only so someone can read the log.',
+  ]}
+  alternatives={[
+    '<strong>Microsoft Sentinel analytics rules</strong> to alert on audit events.',
+    '<strong>The Azure activity log</strong> for subscription-level Azure operations.',
+  ]}
+/>

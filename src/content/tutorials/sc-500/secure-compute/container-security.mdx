@@ -1,0 +1,179 @@
+---
+title: "Secure Containers: Defender for Containers, AKS, ACR, ACI and Container Apps"
+seoTitle: "Secure Containers: Defender, AKS, ACR, ACI | SC-500"
+description: Protect images and clusters with Defender for Containers, then harden AKS, Azure Container Registry, Container Instances and Container Apps.
+answer: >-
+  **Defender for Containers** gives posture management, **agentless vulnerability assessment** for registry and running images, and **runtime threat protection** through the Defender sensor. Pair it with hardening: on **AKS** use Microsoft Entra ID with Azure RBAC, disable local accounts, a private cluster, workload identity and the Azure Policy add-on. On **ACR** use Premium with Private Link, turn off the admin user and anonymous pull. **ACI** and **Container Apps** use managed identity and a virtual network.
+updated: 2026-12-21
+readingMinutes: 12
+keyTerms:
+  - term: Defender for Containers
+    definition: The Defender for Cloud plan covering Kubernetes clusters, container registries and images across Azure, AWS, GCP and on-premises.
+  - term: Defender sensor
+    definition: A per-node component that provides runtime threat detection for Kubernetes workloads.
+  - term: Agentless vulnerability assessment
+    definition: Scans of images in registries and running containers without installing anything in the image.
+  - term: Private cluster
+    definition: An AKS cluster whose API server has a private IP only, reachable from inside the virtual network.
+  - term: Workload identity
+    definition: Lets a Kubernetes pod get a Microsoft Entra token through a federated credential, with no secret in the cluster.
+  - term: Azure Policy add-on for Kubernetes
+    definition: Enforces rules (such as no privileged containers) on a cluster at admission time.
+interview:
+  - level: beginner
+    q: Why scan images in a registry?
+    a: >-
+      A vulnerable image gets copied into every pod that uses it. Scanning at the registry finds the problem once, before it's deployed everywhere.
+    followUps: []
+  - level: intermediate
+    q: How do you stop someone from running a privileged container in AKS?
+    a: >-
+      Enable the Azure Policy add-on and assign a built-in policy that denies privileged containers. It's enforced at admission.
+    followUps:
+      - q: What if the cluster already has privileged pods?
+        a: >-
+          The policy flags them as non-compliant. It won't kill running pods, so you redeploy them.
+  - level: experienced
+    q: A pod needs to read Key Vault. How do you avoid putting a secret in the cluster?
+    a: >-
+      Use workload identity. A federated credential links the Kubernetes service account to a managed identity, and the pod exchanges its token for a Microsoft Entra token.
+    followUps: []
+  - level: architecture
+    q: Design a locked-down registry used by AKS across two regions.
+    a: >-
+      ACR Premium with geo-replication, Private Link, public network access off, admin user off, anonymous pull off, AKS pulling with its managed identity (AcrPull), and Defender for Containers scanning pushed images.
+    followUps: []
+revision:
+  keyPoints:
+    - "Defender for Containers: posture, agentless vulnerability assessment, runtime protection, supply chain protection."
+    - AKS hardening is Entra ID plus Azure RBAC, local accounts off, private cluster, workload identity, Azure Policy add-on and network policy.
+    - ACR Premium is needed for Private Link, geo-replication and customer-managed keys.
+    - Turn off the ACR admin user and use managed identity with AcrPull.
+    - ACI and Container Apps use managed identity and can be placed in a virtual network.
+  mistakes:
+    - Leaving the ACR admin user enabled and sharing its password in a pipeline.
+    - Expecting the Azure Policy add-on to remove already-running pods.
+    - Assuming Standard ACR supports Private Link.
+  examTips:
+    - '"Scan images with no agent" = **Defender for Containers agentless assessment**.'
+    - '"Pod needs Azure access without a secret" = **workload identity**.'
+    - '"Private endpoint for a registry" = **ACR Premium**.'
+  quick:
+    - q: Which ACR SKU supports Private Link?
+      a: Premium.
+    - q: What replaces secrets in pods?
+      a: Workload identity.
+    - q: What enforces "no privileged containers" in AKS?
+      a: The Azure Policy add-on.
+    - q: What role lets AKS pull from ACR?
+      a: AcrPull.
+    - q: What gives runtime detection on nodes?
+      a: The Defender sensor.
+references:
+  - title: Defender for Containers introduction
+    url: https://learn.microsoft.com/azure/defender-for-cloud/defender-for-containers-introduction
+  - title: Enable Defender for Containers
+    url: https://learn.microsoft.com/azure/defender-for-cloud/defender-for-containers-enable-plan
+  - title: Security concepts for applications and clusters in AKS
+    url: https://learn.microsoft.com/azure/aks/concepts-security
+  - title: Azure Container Registry best practices
+    url: https://learn.microsoft.com/azure/container-registry/container-registry-best-practices
+related:
+  - app-service-functions-logic-apps-security
+  - defender-for-servers
+  - waf-and-api-management-security
+---
+
+## Start with a question
+
+<Story question="A developer pushes a base image with a known critical vulnerability. Forty pods across three clusters pull it by Friday. Where should you have caught it?">
+
+At the registry, and again while it runs. **Defender for Containers** scans images in **Azure Container Registry** and in running containers without an agent, and its **Defender sensor** watches runtime behaviour on the nodes.
+
+Detection isn't the only job. You also reduce what a compromised container could do: no admin passwords on the registry, no secrets in pods, and no public API server.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A warehouse sends out boxes of toys (containers). A checker at the loading dock looks inside every box for broken or dangerous toys (image scanning). Guards walk the shop floor looking for anyone behaving strangely (runtime protection).
+
+You also give each worker only the key they need, keep the back door locked, and don't hand out one master key that everyone shares.
+
+</Eli10>
+
+## The technical explanation
+
+### Defender for Containers
+
+| Capability | What it does |
+| --- | --- |
+| **Posture management** | Finds misconfigurations in clusters and registries and shows attack paths |
+| **Agentless vulnerability assessment** | Scans images in ACR and running containers, and rescans daily the images pushed or pulled in the last 30 days or still running |
+| **Runtime threat protection** | The **Defender sensor** on nodes detects suspicious activity, with binary drift detection |
+| **Software supply chain protection** | Gated deployment to block images that fail your policy, and registry checks |
+
+Enable it under **Environment settings, your subscription, Containers plan, Settings**. The toggles include agentless scanning, the Defender sensor, security gating, the Azure Policy add-on and Kubernetes API access.
+
+### Hardening AKS
+
+| Control | Why |
+| --- | --- |
+| **Microsoft Entra ID with Azure RBAC for Kubernetes** | Admin rights follow Entra groups and roles, with Conditional Access |
+| **Disable local accounts** | Removes the static admin kubeconfig |
+| **Private cluster** | API server has a private IP only |
+| **Workload identity** | Pods get Entra tokens without secrets |
+| **Azure Policy add-on** | Deny privileged containers, require approved registries |
+| **Network policy** | Restrict pod-to-pod traffic |
+| **Key Vault secrets store CSI driver** | Mount secrets from Key Vault instead of Kubernetes secrets |
+
+### Hardening ACR, ACI and Container Apps
+
+| Service | Controls |
+| --- | --- |
+| **Azure Container Registry** | **Premium** SKU for **Private Link**, geo-replication and customer-managed keys. Turn **admin user off** and **anonymous pull off**. Use **AcrPull** for identities. Use repository-scoped tokens for limited external access. |
+| **Azure Container Instances** | Use a managed identity to pull from ACR and read secrets. Deploy into a virtual network subnet for private access. Use secure environment variables for secrets. |
+| **Azure Container Apps** | Managed identity, Key Vault references for secrets, internal-only environment in a virtual network, and ingress limited to what you need. |
+
+<TryIt labs="sec-cp-registry-and-containers,sec-cp-aks-hardening" text="Harden a registry, run a container from it with a managed identity, then lock down an AKS cluster with Entra RBAC, workload identity and Azure Policy." />
+
+<Callout type="exam">
+Pick by the **phrase**: "scan images without agents" is **Defender for Containers**; "no secrets in pods" is **workload identity**; "block privileged pods" is the **Azure Policy add-on**; "private registry with a private endpoint" is **ACR Premium**. A distractor will offer the ACR admin account for convenience. It's a shared password and the wrong answer.
+</Callout>
+
+<DeepDive title="Agentless versus sensor: why both?">
+
+Agentless assessment reads images and node disks, so it finds known vulnerabilities and misconfigurations without touching the workload. The Defender sensor runs on each node and sees live behaviour, such as a shell spawning inside a web container or a new binary executing. One tells you what's weak, the other tells you what's being attacked right now.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="Pipelines used the registry admin password, the AKS API server was public, and a scan of one cluster found privileged pods nobody could explain."
+  service="Defender for Containers, ACR Premium with Private Link and admin user off, AKS private cluster with Entra RBAC and local accounts disabled, and the Azure Policy add-on."
+  why="Images are scanned before and after deployment, credentials are identities instead of shared passwords, and policy stops risky pods at admission."
+  outcome="Critical image findings dropped to zero before release, and the next scan found no privileged pods."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'You run Kubernetes or container registries and need scanning, runtime detection and compliance.',
+    'Pipelines or pods currently use shared passwords or static credentials.',
+    'You need private access to clusters and registries.',
+  ]}
+  avoid={[
+    'ACR Premium for a throwaway learning registry. Basic is fine there.',
+    'Treating image scanning as the only control. It doesn\'t stop runtime attacks.',
+  ]}
+  alternatives={[
+    '<strong>Defender for Servers</strong> for VMs that host containers outside Kubernetes.',
+    '<strong>Azure Policy alone</strong> for posture rules where you don\'t need runtime detection.',
+  ]}
+/>

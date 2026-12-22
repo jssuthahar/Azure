@@ -1,0 +1,169 @@
+---
+title: "Secure a Storage Account: Keys, SAS, Entra ID and Access Policies"
+seoTitle: "Storage Account Security: Keys, SAS, Entra ID | SC-500"
+description: "Secure Azure Storage data access for SC-500: disable Shared Key, prefer Entra ID and user delegation SAS, use stored access policies, and rotate account keys."
+answer: "An Azure storage account has three ways to authorize data access: **Microsoft Entra ID** with Azure RBAC (preferred), **Shared Key** (the account keys, which are all-powerful) and **shared access signatures (SAS)**. The safest design sets **allowSharedKeyAccess to false**, which rejects account keys and every key-signed SAS, and hands out **user delegation SAS** (signed with Entra credentials, Blob only) when a client needs a time-limited link. A **stored access policy** lets you revoke a service SAS without rotating keys."
+updated: 2026-12-21
+readingMinutes: 10
+keyTerms:
+  - term: "Shared Key authorization"
+    definition: "Requests signed with one of the two account keys. A key gives full control over all data in the account, and it can't be scoped or tied to a person."
+  - term: "Account SAS and service SAS"
+    definition: "Tokens signed with an account key. They limit permissions, resources and time, but anyone holding the URL can use it until it expires or the key rotates."
+  - term: "User delegation SAS"
+    definition: "A SAS for Blob storage signed with Microsoft Entra credentials through a user delegation key. It can last at most seven days and is the only SAS type that survives disabling Shared Key."
+  - term: "Stored access policy"
+    definition: "A named set of start, expiry and permissions on a container, queue, table or file share. A service SAS that points at it can be revoked by deleting or changing the policy."
+  - term: "allowSharedKeyAccess"
+    definition: "A storage account property. When false, requests authorized with Shared Key, account SAS or service SAS are rejected with 403."
+  - term: "Azure ABAC condition"
+    definition: "An extra condition on a role assignment, such as only blobs with a given index tag, that narrows what a data role can touch."
+interview:
+  - level: beginner
+    q: "What is the difference between an account key and a SAS?"
+    a: "An account key is the master credential for the whole storage account. A SAS is a token that limits what can be done, to which resource and for how long. A SAS made from an account key is still only as safe as that key, because rotating the key kills it."
+    followUps: []
+  - level: intermediate
+    q: "Your policy says no long-lived secrets for storage. What do you configure?"
+    a: "I set allowSharedKeyAccess to false so account keys and key-signed SAS stop working, give apps and people Azure RBAC data roles such as Storage Blob Data Reader, and issue user delegation SAS for short external sharing. Then I check the sign-in and storage logs for clients that still used keys before I flip the setting."
+    followUps: []
+  - level: experienced
+    q: "A SAS URL leaked. How do you revoke it, and what decides the answer?"
+    a: "It depends on how it was signed. A service SAS tied to a stored access policy dies when I delete or edit the policy. An ad hoc service or account SAS needs the signing key rotated, which breaks every other key user. A user delegation SAS needs the user delegation key revoked or the signer's role removed. That is why I prefer stored policies or user delegation."
+    followUps: []
+  - level: scenario
+    q: "A vendor needs to upload one file to a container next Friday. What do you hand them?"
+    a: "A user delegation SAS on that container (or blob) with create and write permission only, expiring after the upload window, over HTTPS, optionally limited to the vendor's IP range. No account key leaves the building, and the signer's Entra identity is in the audit trail."
+    followUps: []
+revision:
+  keyPoints:
+    - "Three authorization methods: Entra ID with RBAC (recommended), Shared Key, SAS."
+    - "allowSharedKeyAccess = false blocks account keys, account SAS and service SAS. Entra ID and user delegation SAS still work."
+    - "User delegation SAS is Blob only, signed with Entra credentials, valid up to 7 days."
+    - "A stored access policy lets you revoke a service SAS without rotating keys."
+    - "Owner and Contributor manage the account but aren't data roles. Use Storage Blob Data roles for data."
+    - "Rotate keys with key1 and key2 alternately, and use Key Vault key rotation reminders."
+  mistakes:
+    - "Disabling Shared Key before checking which clients still use it, then breaking apps and Azure Files mounts that rely on it."
+    - "Assuming Owner can read blobs. Owner is a management role; the data needs a data role (the portal can fall back to keys, which hides the gap)."
+    - "Issuing a long-lived account SAS because it is easy. If it leaks you can only rotate the key."
+  examTips:
+    - "\"Revoke a SAS without rotating the key\" = **stored access policy**."
+    - "\"SAS with no storage account key involved\" = **user delegation SAS**."
+    - "\"Stop all key-based access\" = **allowSharedKeyAccess = false**, and Conditional Access on storage needs it."
+    - "\"Least privilege for reading blobs\" = **Storage Blob Data Reader** at the narrowest scope."
+  quick:
+    - q: "Which SAS type is signed with Entra credentials?"
+      a: "User delegation SAS."
+    - q: "What does allowSharedKeyAccess=false block?"
+      a: "Account keys, account SAS and service SAS."
+    - q: "How long can a user delegation SAS last?"
+      a: "Up to seven days."
+    - q: "How do you revoke a service SAS tied to a policy?"
+      a: "Delete or change the stored access policy."
+    - q: "Is the Owner role enough to read blob data?"
+      a: "No. It is a management role, so you need a data role."
+references:
+  - title: "Authorize access to data in Azure Storage"
+    url: https://learn.microsoft.com/azure/storage/common/authorize-data-access
+  - title: "Prevent Shared Key authorization for a storage account"
+    url: https://learn.microsoft.com/azure/storage/common/shared-key-authorization-prevent
+related:
+  - "storage-firewall-and-defender"
+  - "private-endpoints-and-private-link"
+  - "network-watcher-effective-rules"
+---
+
+## Start with a question
+
+<Story question="A developer pasted a storage connection string into a chat to “get unblocked”. Who can now read your data?">
+
+Anyone who sees that message. The connection string contains an **account key**, and the account key is the master key: every container, every blob, read, write and delete, with no name attached to the request in the logs.
+
+The fix isn't to be more careful with chat. It's to make the key useless. Turn off key-based access, give people and apps their own **Entra identities** with just the data role they need, and use short **SAS links** only when you must share something outside.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Think of a storage account as a school storage room. The **account key** is the master key that opens every cupboard, and it doesn't say who used it.
+
+A **SAS** is a sticky note that says "open cupboard 3 for one hour". A **stored access policy** is a note on the teacher's desk that the sticky notes point to, so tearing up the desk note cancels every sticky note at once.
+
+The best way is for the school to know you by name (**Entra ID**), so you don't need a key at all.
+
+</Eli10>
+
+## The technical explanation
+
+### Three ways in
+
+| Method | Signed or proven by | Scope | Revocation |
+| --- | --- | --- | --- |
+| Entra ID + Azure RBAC | A user, group, service principal or managed identity | Role at subscription, resource group, account, container | Remove the role assignment |
+| Shared Key | Account key1 or key2 | Whole account, full control | Rotate the key |
+| Account SAS / service SAS | Account key | Chosen services, resources, permissions, time | Stored policy (service SAS only) or rotate key |
+| User delegation SAS | User delegation key from Entra | Blob service only, chosen permissions | Revoke the delegation key or remove the signer's role |
+
+Microsoft recommends Entra ID first, user delegation SAS second, and key-based methods last.
+
+### Data roles and ABAC
+
+Management roles (Owner, Contributor) can create and configure the account, but reading data needs a **data role**: Storage Blob Data Reader, Storage Blob Data Contributor, Storage Blob Data Owner, and the queue, table and file equivalents. Assign them at the narrowest scope that works, usually one container. You can add an **ABAC condition** to the assignment, for example "only blobs whose index tag Project equals Alpha".
+
+### Turning Shared Key off
+
+Setting **allowSharedKeyAccess** to false makes the account reject any request authorized with the key, an account SAS or a service SAS. Requests with Entra tokens and user delegation SAS still work. Two practical notes: turn on storage logging first and look for Shared Key callers, and remember that **Conditional Access** policies only apply to storage when Shared Key is disallowed, because a key bypasses them.
+
+### Stored access policies
+
+A stored access policy lives on a container, queue, table or share (up to five per resource). A service SAS references it by identifier, so start time, expiry and permissions come from the policy. Delete the policy and every SAS that used it stops working.
+
+### Key rotation
+
+When you must keep keys, use **two keys** so you can rotate without downtime: move clients to key2, regenerate key1, move back, regenerate key2. Set a **key expiration policy** on the account so Defender for Cloud and Azure Policy flag stale keys.
+
+```bash
+# Disallow Shared Key, then confirm
+az storage account update -g rg-data -n stcontoso001 --allow-shared-key-access false
+
+# Stored access policy and a service SAS that uses it
+az storage container policy create --account-name stcontoso001 -c reports -n readonly-30d --permissions r --expiry 2027-01-31T00:00Z --auth-mode login
+az storage container generate-sas --account-name stcontoso001 -n reports --policy-name readonly-30d --auth-mode key
+
+# User delegation SAS (signed with your Entra identity)
+az storage blob generate-sas --account-name stcontoso001 -c reports -n q4.pdf --permissions r --expiry 2026-12-28T00:00Z --auth-mode login --as-user --https-only
+```
+
+<TryIt labs="sec-dn-storage-access" text="Create a stored policy and SAS, revoke it, grant a data role, issue a user delegation SAS and switch off Shared Key." />
+
+<Callout type="exam">
+Match the **revocation** need to the method. "Revoke without rotating keys" is a **stored access policy**. "No account key anywhere" is a **user delegation SAS** plus **Entra ID**. "Block everything signed with a key" is **allowSharedKeyAccess = false**. "Apply Conditional Access to storage" needs Shared Key disallowed. A user delegation SAS is **Blob only**.
+</Callout>
+
+<DeepDive title="Why does the portal still show data with Shared Key disabled?">
+
+The portal can authorize with your Entra account or fall back to the account key. If you have a data role it uses that. Without one, and with Shared Key allowed, it quietly uses the key. Once you disable Shared Key, that fallback is gone and users without a data role see an authorization error, which is the behavior you want to find before an auditor does.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fabrikam Logistics (fictional)"
+  industry="Logistics"
+  problem="Delivery photos sat in a storage account that six apps reached with one connection string. A contractor's laptop was lost and nobody could say which key use was theirs."
+  service="Entra managed identities with Storage Blob Data Contributor on each app's container, allowSharedKeyAccess set to false, user delegation SAS for customer download links, and a stored access policy for the one legacy service SAS."
+  why="Every request now carries an identity, and losing a laptop means removing one role assignment instead of rotating a key six apps depend on."
+  outcome="Key rotation stopped being an emergency, and the audit log names the caller for each read."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Any account holding data that shouldn't be public: Entra ID plus data roles first.","Short external sharing: user delegation SAS with minimum permissions, HTTPS only.","Legacy clients that need SAS: a stored access policy so you can revoke."]}
+  avoid={["Putting account keys in code, chat or pipelines.","Long-lived account SAS tokens with write and delete permissions.","Assuming Owner or Contributor grants data access."]}
+  alternatives={["<strong>Azure Key Vault</strong> to hold keys you can't remove yet, with rotation.","<strong>Private endpoints and the storage firewall</strong> to limit where requests can come from.","<strong>Managed identities</strong> so apps need no secret at all."]}
+/>

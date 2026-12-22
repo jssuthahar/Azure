@@ -1,0 +1,192 @@
+---
+title: "Microsoft Entra Agent ID: Access, Conditional Access and Blast Radius"
+seoTitle: Entra Agent ID and Conditional Access for Agents | SC-500
+description: Give AI agents their own identity, apply Conditional Access to agents and blueprints, manage their access with sponsors, and measure blast radius in Defender.
+answer: >-
+  **Microsoft Entra Agent ID** gives every AI agent its own **agent identity**, created from an **agent identity blueprint** that holds shared settings. Apply **Conditional Access** to **Agents** or to a blueprint to cover every agent of that kind, including new ones, and manage what they can reach with **sponsors**, **access packages** and **permission grants**. In **Microsoft Defender XDR**, review each agent's **blast radius** (what it could reach if compromised) alongside exposure and runtime risk. Dynamic agent risk and some Conditional Access agent features are in **preview**.
+updated: 2026-12-21
+readingMinutes: 12
+keyTerms:
+  - term: Agent identity
+    definition: The Microsoft Entra service principal an individual AI agent signs in with. It has its own object ID, a sponsor and its own permission assignments.
+  - term: Agent identity blueprint
+    definition: A template in Microsoft Entra ID that defines a kind of agent, holds its credentials and permissions, and creates many agent identities.
+  - term: Agent's user account
+    definition: An optional user object for an agent that needs a mailbox, licences or Teams presence. Create it only when required.
+  - term: Sponsor
+    definition: The person or group accountable for an agent's purpose and lifecycle. Every blueprint and agent identity should have one.
+  - term: Blast radius
+    definition: What an attacker could reach if the agent were compromised, based on its identities, tools, data and connected systems.
+  - term: Dynamic agent risk
+    definition: A preview score that combines exposure, blast radius and runtime risk into low, medium or high for an agent.
+interview:
+  - level: beginner
+    q: Why not run an AI agent as a normal app registration?
+    a: >-
+      An app registration has no agent-specific lifecycle. Agent ID gives each agent an identity with a sponsor, blueprint-level controls and risk signals, so I can govern fifty agents the way I govern users.
+    followUps: []
+  - level: intermediate
+    q: How do you apply one Conditional Access policy to every sales agent, including ones created next month?
+    a: >-
+      I target the agent identity blueprint in the policy. It covers all agent identities created from that blueprint, now and later. For a looser grouping I use custom security attributes.
+    followUps:
+      - q: Does that policy also cover the agent's user account?
+        a: >-
+          No. A policy aimed at the agent identity doesn't apply to the agent's user account, and the reverse. I write one for each token subject.
+  - level: experienced
+    q: An agent has read access to HR and finance and starts behaving oddly. What do you check in Defender?
+    a: >-
+      The AI agent inventory for that agent: runtime alerts first, then blast radius, which lists the permissions, knowledge sources and connected systems. Then the attack paths that lead from its identity to sensitive data.
+    followUps: []
+  - level: scenario
+    q: You need every agent to expire its access after 90 days unless someone renews it. How?
+    a: >-
+      An entitlement management access package assigned to the agent identity with an expiry and a sponsor. The sponsor is notified before it ends and can request an extension.
+    followUps: []
+revision:
+  keyPoints:
+    - Agent identity blueprint creates agent identities. One blueprint, many agents.
+    - Conditional Access targets Agents, All agent identities, selected agents (by ID or custom security attribute) or a blueprint.
+    - >-
+      Three access patterns need three policy targets. Delegated uses the user, app-only uses the agent identity, and agent-user uses the agent's user account.
+    - Blast radius describes potential impact. Exposure and blast radius alone cap an agent at medium risk.
+    - Disable an agent, a blueprint or all agent authentication to contain an incident.
+  mistakes:
+    - Writing a policy for the agent identity and assuming it covers the agent's user account.
+    - Granting a permission on the blueprint and assuming every agent inherits it. Inheritance needs consent and configuration.
+    - Creating an agent's user account when app credentials would do.
+  examTips:
+    - '"Apply a policy to all agents of one type, including future ones" = **target the blueprint**.'
+    - '"What could an attacker reach if this agent is compromised" = **blast radius**.'
+    - '"Block agents at high risk" = **risk-based Conditional Access** using ID Protection agent risk.'
+  quick:
+    - q: What creates agent identities?
+      a: An agent identity blueprint.
+    - q: Which Conditional Access assignment targets agents?
+      a: Users, agents (Preview) or workload identities, then Agents.
+    - q: Which Microsoft Entra feature lets sponsors renew an agent's access?
+      a: Entitlement management access packages assigned to the agent identity.
+    - q: What does disabling a blueprint do?
+      a: It blocks new agent identities and stops its existing agent identities from authenticating.
+    - q: Where do you review an agent's blast radius?
+      a: In Microsoft Defender, under Assets, AI agents.
+references:
+  - title: Agent identities in Microsoft Entra Agent ID
+    url: https://learn.microsoft.com/entra/agent-id/agent-identities
+  - title: Agent identity blueprints in Microsoft Entra Agent ID
+    url: https://learn.microsoft.com/entra/agent-id/agent-blueprint
+  - title: Conditional Access for agents
+    url: https://learn.microsoft.com/entra/identity/conditional-access/agent-id
+  - title: Manage agent identities in your organization
+    url: https://learn.microsoft.com/entra/agent-id/manage-agent-identities-admin
+  - title: Best practices for Microsoft Entra Agent ID
+    url: https://learn.microsoft.com/entra/agent-id/best-practices-agent-id
+  - title: Risky agents (preview)
+    url: https://learn.microsoft.com/entra/id-protection/concept-risky-agents
+  - title: Understand AI agent risk in Microsoft Defender
+    url: https://learn.microsoft.com/defender-xdr/security-for-ai/ai-agent-risk-assessment
+related:
+  - copilot-studio-agent-protection
+  - foundry-agent-guardrails
+  - defender-for-ai-services
+---
+
+## Start with a question
+
+<Story question="Forty agents run in your tenant, and half of them sign in with one shared service principal. One of them is compromised. Which one?">
+
+You can't tell. The sign-in logs show the same identity for all forty, so you can't block one without breaking the rest, and you can't tell the owner of any of them.
+
+**Microsoft Entra Agent ID** fixes that by giving each agent its own identity, with a named sponsor and a blueprint that groups agents of the same kind. Now you can block one agent, or all agents of one type, with a single action.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Picture a school where every helper robot wears a badge with its own name and number, and a teacher's name on the back.
+
+Robots built from the same kit share a "robot type" card that says what they're allowed to do. If a robot goes wrong, you take back that one badge. If the whole kit turns out to be faulty, you cancel the type card and every robot of that type stops at the door.
+
+</Eli10>
+
+## The technical explanation
+
+### The identity model
+
+Three objects, and not every agent uses all three.
+
+| Object | What it is |
+| --- | --- |
+| **Agent identity blueprint** | A template for a kind of agent. Holds credentials, declared permissions, the verified publisher and app roles. One blueprint creates many agent identities. Can be multitenant. |
+| **Agent identity** | The account an individual agent signs in as: a service principal with its own object ID, display name, sponsor and permissions. Single-tenant. |
+| **Agent's user account** | Optional. Only for agents that need a user object, such as a mailbox or Teams presence. Zero or one per agent. |
+
+Blueprints can be **single-instance** or **multi-instance** (both preview). A multi-instance blueprint can create a fleet of agent identities, each with its own client ID. Create agents through the supported Agent ID channels, not as plain app registrations, so they get sponsor and lifecycle controls.
+
+### Conditional Access for agents
+
+An agent reaches resources in one of three ways, and each one has a different policy target.
+
+| Access pattern | Token subject | Policy target |
+| --- | --- | --- |
+| On behalf of a human | The user | Users and groups (assistive-agent protections are preview) |
+| App-only, no signed-in user | The agent identity | Agent identity or **blueprint** |
+| Through its own user account | The agent's user account | Agent's user account (preview) |
+
+In the policy builder, under **Assignments** choose **Users, agents (Preview) or workload identities**, then **Agents**. Options: **All agent identities**, **All agent users (Preview)**, **Select agent identities** (individually or by **custom security attributes**), or a **blueprint**. Targeting a blueprint also covers agents created later. Controls include **Block**, and the **agent risk** condition (high, medium, low) from Microsoft Entra ID Protection. Always try a new policy in **report-only mode** first.
+
+Enforcement applies when an agent identity or agent's user account asks for a token for a resource. It does **not** apply when a blueprint gets a token to *create* agent identities.
+
+### Manage access and contain problems
+
+- **Sponsors and owners.** Assign both at creation. Sponsor is accountable for purpose, owner is the technical admin.
+- **Access packages.** Entitlement management can assign an access package to an agent identity with an expiry date. As expiry nears, the sponsor is notified and can request an extension, which can start a new approval.
+- **Permissions.** Declared permissions on a blueprint aren't inherited automatically. Fleet inheritance needs consent and **inheritable permissions** configuration.
+- **Disable at three scopes.** One agent identity (admin center, or the owner or sponsor in My Account), a whole **blueprint** (blocks existing and new agents), or **tenant-wide** with Conditional Access that blocks all agent authentication. Tenant-wide blocking can break existing agents, so prefer targeted blocks.
+
+### Blast radius in Defender XDR
+
+Dynamic agent risk (preview) combines three things: **exposure** (how attackable the agent is: configuration, authentication, instructions), **blast radius** (what it could reach if compromised) and **runtime risk** (alerts about its activity). In **Microsoft Defender, Assets, AI agents** you open an agent and read each part.
+
+For blast radius, review the **permissions**, **tools**, **knowledge sources**, connected systems and the **blueprint** configuration, then look at **attack paths** that start from the agent identity. Exposure and blast radius alone can raise an agent only to **medium**. High needs medium or high runtime risk, or an admin's confirmation of compromise. In **Entra ID Protection, Risky agents** you can **confirm compromise**, **disable**, **dismiss risk** or **confirm safe**.
+
+<Callout type="exam">
+Policy scope is the trap. "Every agent created from this template, now and later" is a **blueprint**. "One policy for the agent and its mailbox" needs **two policies**, because the agent identity and the agent's user account are different token subjects. "What could be reached if it's compromised" is **blast radius**, not exposure. Features marked preview, such as Dynamic agent risk and agent users, are worth naming as preview in an answer.
+</Callout>
+
+<DeepDive title="Why risk-based blocking needs report-only first">
+
+Dynamic agent risk is recalculated as configuration and access change, a few times a day, and runtime alerts fade over time. A risk-based policy that blocks at **high** can switch off a busy agent within minutes of a spike. Running the policy in report-only mode shows which agents would have been blocked and why, so the sponsor can fix exposure first. It also explains why exposure alone can't push an agent to high: Microsoft caps it at medium so that a risky setup gets fixed without triggering a block.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Tailspin Support (fictional)"
+  industry="Customer service software"
+  problem="Twelve Copilot Studio and Foundry agents shared two service principals with broad Graph permissions, and nobody owned them."
+  service="Microsoft Entra Agent ID with one blueprint per agent type, sponsors on every agent identity, a Conditional Access policy targeting the support blueprint, access packages with 90-day expiry, and Defender blast radius reviews."
+  why="Each agent signs in as itself, so blocking one doesn't touch the others, and the blueprint policy covers agents added next quarter."
+  outcome="The two shared principals were retired, three agents with excess mail permissions were trimmed, and every agent now has a named sponsor."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'You run more than a handful of agents and need to block, review or expire them individually.',
+    'You want one Conditional Access policy for a whole class of agents.',
+    'Security needs to see what each agent could reach if it were compromised.',
+  ]}
+  avoid={[
+    'Creating an agent\'s user account just because it\'s familiar. Use it only when the agent needs a mailbox or Teams presence.',
+    'Blocking all agent identities tenant-wide as a first move. It can break working agents.',
+  ]}
+  alternatives={[
+    '<strong>Managed identities</strong> for ordinary Azure workloads that aren\'t AI agents.',
+    '<strong>Workload identity Conditional Access</strong> for service principals outside the agent model.',
+  ]}
+/>

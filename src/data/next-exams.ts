@@ -25,6 +25,7 @@ export const NEXT_EXAMS: Record<string, NextExam[]> = {
   'az-104': [
     { slug: 'ai-200', why: 'Move from running Azure to building on it.' },
     { slug: 'ai-103', why: 'Add AI apps and agents to the platform you manage.' },
+    { slug: 'sc-500', why: 'Secure the identities, networks and workloads you run.' },
   ],
   'ai-103': [
     { slug: 'ai-500', why: 'Go expert: design and run whole teams of agents.' },
@@ -41,6 +42,11 @@ export const NEXT_EXAMS: Record<string, NextExam[]> = {
     { slug: 'ai-500', why: 'Go expert: design and run whole teams of agents.' },
     { slug: 'ai-103', why: 'Build the AI apps and agents you now know how to run.' },
     { slug: 'gh-300', why: 'Automate more of your pipelines with GitHub Copilot.' },
+  ],
+  'sc-500': [
+    { slug: 'ai-500', why: 'Design the agent systems you now know how to secure.' },
+    { slug: 'ai-103', why: 'Build the AI apps and agents you can now protect.' },
+    { slug: 'az-104', why: 'Deepen the day-to-day Azure admin skills behind security.' },
   ],
   'gh-300': [
     { slug: 'ai-103', why: 'Go from using AI to building AI apps and agents.' },

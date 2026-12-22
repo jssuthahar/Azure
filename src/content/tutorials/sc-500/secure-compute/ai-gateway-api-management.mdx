@@ -1,0 +1,205 @@
+---
+title: "AI Gateway in API Management for Microsoft Foundry"
+seoTitle: AI Gateway in API Management for Foundry | SC-500
+description: Put Azure API Management in front of Foundry models with token limits, content safety, managed identity and metrics, and learn how Foundry routes traffic to it.
+answer: >-
+  An **AI gateway** is **Azure API Management** (APIM) placed between your apps and your **Microsoft Foundry** model deployments. Policies do the security work: **llm-token-limit** caps token use per caller, **llm-content-safety** screens prompts with Azure AI Content Safety, **llm-emit-token-metric** sends usage to Application Insights, and a **managed identity** replaces API keys on the backend. Traffic only passes through the gateway when callers use the **gateway endpoint** or a Foundry **connected model** that points to it. Azure AI Gateway is a separate resource type, and the Foundry integration is in **preview**.
+updated: 2026-12-21
+readingMinutes: 11
+keyTerms:
+  - term: AI gateway
+    definition: A gateway between AI apps and model or tool endpoints that applies authentication, limits, safety checks and logging in one place.
+  - term: llm-token-limit
+    definition: An APIM policy that limits prompt and completion tokens per counter key, as a tokens-per-minute rate, a quota, or both.
+  - term: llm-content-safety
+    definition: An APIM policy that sends prompts to Azure AI Content Safety before the backend model sees them, and can also check for prompt attacks.
+  - term: llm-emit-token-metric
+    definition: An APIM policy that sends token usage metrics, with custom dimensions, to Application Insights.
+  - term: Connected model
+    definition: A Foundry connection that points a project at a gateway-routed model, so requests using it pass through the gateway.
+  - term: Azure AI Gateway
+    definition: A newer, separate resource type for governed access to models and tools. It isn't the same as API Management with AI policies.
+interview:
+  - level: beginner
+    q: Why put API Management in front of a model instead of calling it directly?
+    a: >-
+      One place enforces who may call, how many tokens they get and what content is allowed, and one place logs usage. Without it, every app has its own keys and its own limits.
+    followUps: []
+  - level: intermediate
+    q: Two apps share one model deployment and one app eats the whole token quota. What do you do?
+    a: >-
+      Add llm-token-limit to the gateway with a counter key per subscription or per caller identity, and set tokens per minute for each. Then no single app can starve the others.
+    followUps:
+      - q: Where do you edit it if the limit was originally set in Foundry?
+        a: >-
+          In the API Management policy XML in the Azure portal or in code. Foundry now shows existing token settings as read-only.
+  - level: experienced
+    q: You've linked a gateway to a Foundry project, but your policies never fire. Why?
+    a: >-
+      Linking doesn't route traffic. Only requests that use the gateway-backed connected model or the full gateway endpoint go through it. A call to the regular deployment goes straight to the backend and skips every policy.
+    followUps: []
+  - level: architecture
+    q: How should the gateway authenticate to the model backend?
+    a: >-
+      With a managed identity that has a role on the Foundry resource, so no API key lives in APIM or in app code. Callers authenticate to the gateway separately, with a subscription key, OAuth or a managed identity.
+    followUps: []
+revision:
+  keyPoints:
+    - "AI gateway policies: llm-token-limit, llm-emit-token-metric, llm-content-safety, llm-semantic-cache-lookup and llm-semantic-cache-store."
+    - Token limits apply per counter key, such as a subscription ID or caller IP. You can set a rate, a quota or both.
+    - Use a managed identity from the gateway to the backend so there are no API keys to leak.
+    - A Foundry link alone doesn't route traffic. Use the gateway endpoint or a gateway-backed connected model.
+    - Token-limit settings in Foundry are read-only now. Edit the APIM policy XML.
+  mistakes:
+    - Assuming linking APIM to a Foundry project forces all traffic through it.
+    - Putting the backend API key in a named value or app setting instead of using a managed identity.
+    - Using the Consumption tier and expecting llm-token-limit to work. It isn't available there.
+  examTips:
+    - '"Stop one team using all the model tokens" = **llm-token-limit** with a **counter-key**.'
+    - '"Block hateful prompts before the model" = **llm-content-safety**.'
+    - '"Avoid storing backend keys" = **managed identity** from APIM to the model.'
+  quick:
+    - q: Which policy limits tokens per consumer?
+      a: llm-token-limit.
+    - q: Which policy sends token usage to Application Insights?
+      a: llm-emit-token-metric.
+    - q: Which attribute adds a prompt-attack check to llm-content-safety?
+      a: shield-prompt set to true.
+    - q: Does linking APIM to a Foundry project route all traffic through it?
+      a: No. Only gateway-routed requests do.
+    - q: Which APIM tier doesn't support llm-token-limit?
+      a: Consumption.
+references:
+  - title: AI gateway in Azure API Management
+    url: https://learn.microsoft.com/azure/api-management/genai-gateway-capabilities
+  - title: Limit large language model API token usage
+    url: https://learn.microsoft.com/azure/api-management/llm-token-limit-policy
+  - title: Enforce content safety checks on LLM requests
+    url: https://learn.microsoft.com/azure/api-management/llm-content-safety-policy
+  - title: Configure Azure AI Gateway in your Foundry resources
+    url: https://learn.microsoft.com/azure/foundry/configuration/enable-ai-api-management-gateway-portal
+  - title: Azure API Management policy reference
+    url: https://learn.microsoft.com/azure/api-management/api-management-policies
+related:
+  - foundry-agent-guardrails
+  - defender-for-ai-services
+  - waf-and-api-management-security
+---
+
+## Start with a question
+
+<Story question="Three product teams share one Foundry model deployment. On Monday the quota runs out at 10 a.m. Who used it, and how do you stop it happening again?">
+
+Without a gateway you can't answer the first part, because everyone calls the model with the same key. The second part is a guess.
+
+An **AI gateway** puts one front door on the model. Every team gets its own subscription or identity at the door. The door counts tokens for each caller, turns away anyone over their share, screens prompts, and writes the numbers to a dashboard. The model itself only trusts the door.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine a popular ice-cream stand with a single freezer behind it. Without a queue, one hungry class could eat every scoop.
+
+So you put a helper at the window. The helper gives each class a card, counts every scoop, says "that's your share for now" when it's used up, and won't serve anyone shouting rude things. The freezer only opens for the helper.
+
+</Eli10>
+
+## The technical explanation
+
+### What the gateway does
+
+Azure API Management (APIM) has AI-specific policies that sit on the request path to a Foundry or Azure OpenAI backend.
+
+| Need | Policy or feature | Notes |
+| --- | --- | --- |
+| Limit use per caller | `llm-token-limit` | Tokens per minute, a quota (hour to year), or both, per `counter-key`. Can pre-count prompt tokens to avoid sending a request that is already over. |
+| Screen prompts | `llm-content-safety` | Calls Azure AI Content Safety. Categories such as Hate and Violence with a severity threshold. `shield-prompt="true"` checks for adversarial attacks. Put it inbound for prompts and outbound for responses. |
+| See usage | `llm-emit-token-metric` | Sends token metrics to Application Insights with your own dimensions. |
+| Save cost | `llm-semantic-cache-lookup` and `-store` | Reuses answers to similar prompts. |
+| Keep keys out | Managed identity | The gateway authenticates to the backend with a managed identity and an Azure role. |
+| Stay up | Backend load balancer and circuit breaker | Round-robin, weighted, priority-based or session-aware. |
+
+A typical inbound policy chains them:
+
+```xml
+<inbound>
+  <base />
+  <llm-token-limit counter-key="@(context.Subscription.Id)" tokens-per-minute="5000" estimate-prompt-tokens="true" />
+  <llm-content-safety backend-id="content-safety-backend" shield-prompt="true">
+    <categories output-type="EightSeverityLevels">
+      <category name="Hate" threshold="4" />
+      <category name="Violence" threshold="4" />
+    </categories>
+  </llm-content-safety>
+  <llm-emit-token-metric namespace="ai-gateway">
+    <dimension name="Subscription ID" />
+  </llm-emit-token-metric>
+  <authentication-managed-identity resource="https://cognitiveservices.azure.com" />
+</inbound>
+```
+
+Raising a category threshold makes the filter more tolerant, and lowering it blocks more. `llm-token-limit` and `llm-emit-token-metric` aren't available on the **Consumption** tier.
+
+<TryIt labs="sec-cp-apim-ai-gateway" text="Create an API Management gateway, import a model API and apply a token limit, then see why the Consumption tier refuses it." />
+
+### Connecting it to Microsoft Foundry
+
+There are two products with similar names. **API Management** with AI policies is the one SC-500 names. **Azure AI Gateway** is a separate resource type with its own portal and `az aigateway` commands. Both can feed Foundry. The Foundry integration is rolling out gradually and is in **preview**.
+
+For an APIM gateway, the steps in Foundry are:
+
+1. Configure backends, authentication, token limits and networking in APIM first.
+2. In Foundry, open **Connections** and select **Add connection, Model**, then choose the **Gateway** source.
+3. Enter the gateway base URL and authentication, and assign the connection to the right projects.
+4. Test using the **connected model**, not a regular deployment.
+
+<Callout type="warning">
+Connecting a gateway to a Foundry resource **doesn't send all traffic through it**. Only a request that uses the gateway-backed connected model, or the full gateway endpoint, passes through the policies. A call to the normal model deployment goes direct and skips every policy. Foundry also no longer lets you create or edit token limits for linked APIM. You change the **policy XML** in the Azure portal or in code.
+</Callout>
+
+To see gateway activity in Foundry **Traces**, use one Application Insights resource for the project and the gateway, set up the logger and diagnostics in APIM, and check sampling (use 100% while testing).
+
+### Securing the path both ways
+
+Two authentications exist and they're separate. **Callers to the gateway**: subscription keys, OAuth or a managed identity. **Gateway to the backend**: a managed identity with a role on the Foundry resource. Add a **private endpoint** or network rules on the Foundry resource so that only the gateway can reach it, otherwise a caller who finds the backend URL walks around your policies.
+
+<Callout type="exam">
+Match the symptom to the policy. "One team used all the tokens" is **llm-token-limit**. "Block violent prompts before the model" is **llm-content-safety**. "See token use per department" is **llm-emit-token-metric**. "No API keys in the gateway" is a **managed identity**. And remember the trap: associating a gateway with a Foundry project doesn't enforce anything until requests actually go through it.
+</Callout>
+
+<DeepDive title="Choosing between API Management and Azure AI Gateway">
+
+Microsoft describes them as complementary. Choose **API Management** when the goal is full API management: business APIs, products, developer onboarding, with AI endpoints as one more API. Choose **Azure AI Gateway** when the goal is governed access to models and tools for apps and agents, with stable model aliases and MCP tool endpoints. You can run both. Existing AI workloads on API Management keep working, and nothing forces a migration.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Bank (fictional)"
+  industry="Banking"
+  problem="Four teams called a shared model with a shared key. One batch job exhausted the quota every Monday, and the key was found in a script."
+  service="API Management as an AI gateway with llm-token-limit per subscription, llm-content-safety with shield-prompt, token metrics in Application Insights, a managed identity to the Foundry resource, and Foundry connected models for each project."
+  why="Each team has its own limit and its own metrics, the key is gone, and the Foundry resource accepts calls only from the gateway's identity and network."
+  outcome="Monday quota failures stopped, the finance team can charge usage back by team, and a blocked-prompt report goes to security each week."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Several apps or teams share model deployments and need separate limits.',
+    'You need prompt screening and usage reporting in one place.',
+    'You want models reachable only through a governed endpoint with no shared keys.',
+  ]}
+  avoid={[
+    'A single team, single workload setup where Foundry\'s own controls are enough. The gateway adds a runtime dependency.',
+    'Expecting the gateway to protect traffic that still calls the backend directly.',
+  ]}
+  alternatives={[
+    '<strong>Foundry guardrails</strong> for content safety on a model or agent inside Foundry.',
+    '<strong>Azure AI Gateway</strong> when you want model aliases and MCP tool governance as a dedicated resource.',
+  ]}
+/>

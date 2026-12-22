@@ -1,0 +1,185 @@
+---
+title: "Azure Bastion and Just-in-Time VM Access"
+seoTitle: Secure VM Access with Bastion and JIT | SC-500
+description: Plan Azure Bastion SKUs and subnets, then use just-in-time access in Defender for Servers to open management ports only on request.
+answer: >-
+  **Azure Bastion** lets admins open RDP and SSH sessions to VMs over TLS from the Azure portal or a native client, so the VMs need **no public IP and no open management port**. It lives in a subnet named **AzureBastionSubnet** (/26 or larger) and comes in **Developer, Basic, Standard and Premium** SKUs. **Just-in-time (JIT) VM access** is for VMs that keep a public IP: Defender for Cloud keeps ports such as **22 and 3389** denied and opens them for **one requester, one source IP and a limited time** (3 hours by default). JIT needs **Defender for Servers Plan 2**.
+updated: 2026-12-21
+readingMinutes: 11
+keyTerms:
+  - term: Azure Bastion
+    definition: A managed service in your virtual network that gives browser or native-client RDP and SSH to VMs over TLS, without public IPs on the VMs.
+  - term: AzureBastionSubnet
+    definition: The subnet Bastion must be deployed into. It needs this exact name and a /26 or larger prefix (except the Developer SKU).
+  - term: Just-in-time (JIT) VM access
+    definition: A Defender for Servers Plan 2 feature that keeps management ports denied and opens them on approved request for a set time and source.
+  - term: Maximum request time
+    definition: The longest window a JIT request can open a port for. The portal default is 3 hours.
+  - term: Native client support
+    definition: A Bastion Standard or Premium feature that lets az network bastion ssh or rdp connect from your own computer's client.
+  - term: Session recording
+    definition: A Bastion Premium feature that records RDP and SSH sessions for audit.
+interview:
+  - level: beginner
+    q: Why is opening RDP to the internet a bad idea?
+    a: >-
+      Bots scan for port 3389 constantly and try stolen or guessed passwords. If the port isn't reachable at all, there's nothing to attack, which is what Bastion and JIT are about.
+    followUps: []
+  - level: intermediate
+    q: Bastion or JIT. How do you choose?
+    a: >-
+      If the VM doesn't need a public IP, use Bastion and remove the public IP. If the VM must keep a public IP, for example a legacy appliance, use JIT so the port is only open on request. Some teams use both for different VMs.
+    followUps:
+      - q: Can one Bastion reach VMs in other virtual networks?
+        a: >-
+          Yes, with Standard or Premium, in a hub-and-spoke design. One Bastion in the hub reaches VMs in peered spokes.
+  - level: experienced
+    q: JIT is enabled but the Request access button does nothing for a VM behind Azure Firewall. Why?
+    a: >-
+      JIT works with Azure Firewall only when the firewall uses classic rules. A firewall managed through Azure Firewall Manager with a firewall policy isn't supported.
+    followUps: []
+  - level: scenario
+    q: Auditors want every admin session to a payment server recorded. What do you deploy?
+    a: >-
+      Azure Bastion Premium, which records RDP and SSH sessions, and can be deployed private-only so the Bastion host itself has no public IP.
+    followUps: []
+revision:
+  keyPoints:
+    - Bastion needs a subnet named AzureBastionSubnet (/26 or larger) and a Standard SKU static public IP, except Developer and Premium private-only.
+    - "SKUs: Developer, Basic (browser access), Standard (native client, file transfer, shareable links, IP-based connections, scaling 2 to 50), Premium (private-only, session recording)."
+    - JIT needs Defender for Servers Plan 2, an NSG or classic Azure Firewall rules, and ARM-deployed VMs.
+    - JIT recommends ports 22, 3389, 5985 and 5986. The default window is 3 hours.
+    - After the window, rules revert to deny. Existing sessions continue, new connections are blocked.
+  mistakes:
+    - Creating a Bastion subnet smaller than /26 or with a different name.
+    - Leaving an NSG rule that allows RDP from any source alongside JIT.
+    - Expecting JIT on classic VMs or on firewalls managed by Firewall Manager.
+  examTips:
+    - '"No public IP on the VM, browser RDP" = **Azure Bastion**.'
+    - '"Keep the public IP but open port 22 only when needed" = **JIT VM access**.'
+    - '"Record sessions" = **Bastion Premium**.'
+  quick:
+    - q: What must the Bastion subnet be named?
+      a: AzureBastionSubnet.
+    - q: Which Bastion SKU adds native client support?
+      a: Standard (and Premium).
+    - q: Which Defender plan includes JIT?
+      a: Defender for Servers Plan 2.
+    - q: What is the default JIT access window?
+      a: 3 hours.
+    - q: Which Bastion SKU records sessions?
+      a: Premium.
+references:
+  - title: Developer and admin access to Azure VMs
+    url: https://learn.microsoft.com/azure/networking/design-guide/developer-admin-access
+  - title: What is Azure Bastion?
+    url: https://learn.microsoft.com/azure/bastion/bastion-overview
+  - title: Enable just-in-time access
+    url: https://learn.microsoft.com/azure/defender-for-cloud/enable-just-in-time-access
+  - title: Just-in-time machine access in Microsoft Defender for Cloud
+    url: https://learn.microsoft.com/azure/defender-for-cloud/just-in-time-access-overview
+related:
+  - defender-for-servers
+  - vm-disk-encryption-and-trusted-launch
+  - azure-machine-configuration
+---
+
+## Start with a question
+
+<Story question="Your VM has a public IP and port 3389 open 'just for the admins'. The log shows 40,000 failed sign-ins last night. What's the better design?">
+
+Two good answers, and which one you pick depends on whether the VM needs to be public at all.
+
+If it doesn't, remove the public IP and connect through **Azure Bastion**. The admin signs in to the Azure portal and gets a browser session to the VM's private address. No port is open to the internet.
+
+If it must stay public, keep the port **closed**, and open it only when an admin asks, for their own IP, for an hour. That's **just-in-time access**.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A treehouse has a ladder that anyone in the street can climb. Strangers keep trying it.
+
+Bastion is like pulling the ladder up and building a secure lift inside the garden. You ride the lift, nobody outside sees a ladder.
+
+Just-in-time is like keeping the ladder locked in the shed. When you need it, you ask a grown-up, they put the ladder out for one hour, and then it goes back in.
+
+</Eli10>
+
+## The technical explanation
+
+### Azure Bastion
+
+Bastion is a managed service **inside your virtual network**. The admin connects to the Azure portal over TLS (port 443), and Bastion connects to the VM's **private IP** over RDP or SSH. The VM needs no public IP and no inbound management rule from the internet.
+
+| SKU | Adds | Typical use |
+| --- | --- | --- |
+| **Developer** | Free, shared pool, one VM at a time, no dedicated subnet needed | Dev and test |
+| **Basic** | Dedicated host instances, browser RDP and SSH | Simple production access |
+| **Standard** | **Native client** support, file transfer, shareable links, IP-based connections, custom ports, **2 to 50 scale units** | Teams and hub-and-spoke |
+| **Premium** | **Private-only deployment** (no public IP on Bastion), **session recording** | High-security environments |
+
+Plan three things before you deploy:
+
+1. **Subnet**: a subnet named exactly **AzureBastionSubnet**, **/26 or larger**.
+2. **Public IP**: a **Standard** SKU static public IP (not needed for Developer or private-only Premium).
+3. **Network rules**: apply an NSG to the Bastion subnet following Microsoft's required inbound and outbound rules. Don't use a user-defined route that forces Bastion traffic through a firewall.
+
+One Bastion in a **hub** virtual network can reach VMs in peered **spoke** networks, so you don't deploy one per spoke. Use Standard or Premium for that design.
+
+### Just-in-time VM access
+
+JIT is a **Defender for Servers Plan 2** feature, managed in **Microsoft Defender for Cloud**. For a protected port, Defender for Cloud makes sure a **deny** rule exists in the **network security group** (and in Azure Firewall classic rules, if used). When someone requests access, it adds a temporary **allow** rule for their IP and port. When the time ends, the rule is removed.
+
+| Setting | Detail |
+| --- | --- |
+| Recommended ports | 22 (SSH), 3389 (RDP), 5985 and 5986 (WinRM) |
+| **Maximum request time** | Default **3 hours**, configurable per port |
+| Allowed source | Any, or a chosen IP range, or "my IP" at request time |
+| Who can request | Needs Azure RBAC rights on the VM. View status with Reader and Security Reader. |
+| Not supported | Classic VMs, VMs behind Azure Firewall managed by Firewall Manager (policy mode) |
+
+You can enable JIT from Defender for Cloud (**Workload protections, Just-in-time VM access**), or from the VM's **Configuration** page. You request access from the VM's **Connect** page by selecting **Request access**. Existing connections stay up when the window closes, but new ones are blocked. If other NSG rules already cover the port, the existing rules keep priority over the new deny rule, so remove broad allow rules.
+
+<TryIt labs="sec-cp-bastion-and-port-lockdown" text="Turn on Defender for Servers Plan 2, deny RDP from the internet, open it for one approved source, close it again, then reach the VM through Bastion with no public port." />
+
+<Callout type="exam">
+The deciding question is "does the VM need a public IP?" **No public IP, browser or native client access** is **Bastion** (the **Basic** SKU is enough for portal access, **Standard** adds native client, **Premium** adds recording and private-only). **Keep the public IP, open the port only on request** is **JIT**, and it needs **Defender for Servers Plan 2**. A distractor will offer "NSG rule allowing RDP from my IP". That's a permanent hole, not a time-limited one.
+</Callout>
+
+<DeepDive title="Why JIT and Bastion both exist">
+
+Bastion removes the exposure by changing the path: management traffic never touches a public port. JIT reduces the exposure by changing time: the port exists, but is open for minutes. Bastion costs a managed host per hour and needs a subnet. JIT costs a Defender for Servers Plan 2 licence per server and needs an NSG. For a new design, Bastion is the cleaner pattern. JIT earns its place for existing public VMs you can't re-architect this quarter.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Wingtip Logistics (fictional)"
+  industry="Logistics"
+  problem="Forty VMs had public IPs with RDP open to the internet. Two were brute-forced in one month, and nobody could say which admin had connected when."
+  service="Azure Bastion Standard in the hub network for the 30 VMs that no longer need public IPs, plus JIT in Defender for Servers Plan 2 for 10 legacy VMs that must keep one."
+  why="Bastion removes the open port entirely for most VMs, and JIT shrinks the exposure window for the rest and leaves a request log."
+  outcome="Public IPs were removed from 30 VMs, the remaining ten show an access request for every connection, and failed sign-in noise dropped to nearly nothing."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Admins connect to VMs by RDP or SSH and the VMs don\'t need to be reachable from the internet.',
+    'A VM must keep a public IP and you want management ports closed by default.',
+    'You want an audit trail of who asked for access and when.',
+  ]}
+  avoid={[
+    'Bastion for a single test VM you\'ll delete tomorrow. The Developer SKU or a short-lived rule may be enough.',
+    'JIT as the only protection for a VM with other broad inbound allow rules.',
+  ]}
+  alternatives={[
+    '<strong>Point-to-site VPN</strong> when admins need network-level access to many resources, not just VMs.',
+    '<strong>Azure Arc and Run Command</strong> for management without any inbound path.',
+  ]}
+/>

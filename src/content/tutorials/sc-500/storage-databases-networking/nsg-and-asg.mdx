@@ -1,0 +1,160 @@
+---
+title: "Network Security Groups and Application Security Groups"
+seoTitle: "NSGs and Application Security Groups | SC-500"
+description: "Design NSG rules for SC-500: priority and default rules, subnet versus NIC evaluation, service tags, ASGs for role-based rules and flow troubleshooting."
+answer: "A **network security group (NSG)** filters traffic with stateful **allow and deny rules** ordered by **priority 100 to 4096** (lowest number first, first match wins), above built-in **default rules** at 65000 and up that end in **deny all inbound**. Attach it to a **subnet**, a **NIC** or both; inbound traffic must pass the subnet NSG and then the NIC NSG. An **application security group (ASG)** groups NICs so rules say \"web to database on 1433\" instead of listing IPs. **Service tags** replace IP lists for Azure services."
+updated: 2026-12-21
+readingMinutes: 9
+keyTerms:
+  - term: "Network security group (NSG)"
+    definition: "A list of stateful inbound and outbound rules attached to subnets and network interfaces."
+  - term: "Rule priority"
+    definition: "A number from 100 to 4096. Azure processes the lowest number first and stops at the first match."
+  - term: "Default rules"
+    definition: "Rules at 65000, 65001 and 65500 that allow VNet traffic and load balancer probes, allow outbound internet and deny the rest. They can't be removed."
+  - term: "Application security group (ASG)"
+    definition: "A tag you put on NICs so a rule can use it as source or destination in place of IP addresses."
+  - term: "Service tag"
+    definition: "A Microsoft-managed name for a group of IP prefixes, such as Storage, Sql, AzureLoadBalancer or Internet."
+  - term: "Stateful filtering"
+    definition: "Reply traffic for an allowed connection is allowed automatically, so you don't write a rule for it."
+interview:
+  - level: beginner
+    q: "Two rules match the same packet, one Allow at 200 and one Deny at 150. Which wins?"
+    a: "The Deny at 150. Lower priority numbers are processed first and the first match ends processing."
+    followUps: []
+  - level: intermediate
+    q: "Why do ASGs beat IP-based rules?"
+    a: "The rule describes a role. When you add a web server you put its NIC in the ASG and the existing rules already apply. With IP rules every scale-out means a rule edit. All NICs in an ASG have to be in the same VNet."
+    followUps: []
+  - level: experienced
+    q: "A subnet NSG allows 443 but connections time out. What do you check?"
+    a: "The NIC NSG, because inbound traffic must be allowed by both. I open the NIC's effective security rules or run IP flow verify to see the exact rule that denies it, then check UDRs and the VM's own firewall if the NSGs are clean."
+    followUps: []
+  - level: scenario
+    q: "Management ports must never be open to the internet, but admins need remote access. What do you do?"
+    a: "Add a Deny rule from Internet to 22 and 3389 with a high priority, and give admins Azure Bastion or Just-in-Time VM access so ports open only for a short approved window."
+    followUps: []
+revision:
+  keyPoints:
+    - "Rules: priority 100 to 4096, 5-tuple match, Allow or Deny, first match wins."
+    - "Default rules (65000 and above) allow VNet and load balancer, deny the rest inbound."
+    - "NSGs are stateful and must be in the same region as the resources."
+    - "Inbound: subnet NSG then NIC NSG. Outbound: NIC NSG then subnet NSG. Both must allow."
+    - "ASGs make role-based rules. Service tags replace IP lists for Azure services."
+    - "Troubleshoot with effective security rules and IP flow verify."
+  mistakes:
+    - "Allowing a port in the subnet NSG and forgetting a NIC NSG with its own deny."
+    - "Blocking AzureLoadBalancer with a custom deny, which fails health probes."
+    - "Using a Deny rule with a lower priority number than the allow you meant to win."
+  examTips:
+    - "\"Rules without listing IPs\" = **ASG**."
+    - "\"Allow traffic to Azure Storage in a region\" = **service tag** such as Storage.EastUS."
+    - "\"Why is the VM still unreachable\" = **effective security rules** on the NIC."
+    - "\"Deny rule priority 100 vs allow 200\" = deny wins."
+  quick:
+    - q: "What priority range can you use?"
+      a: "100 to 4096."
+    - q: "Which rule denies everything inbound by default?"
+      a: "DenyAllInBound at 65500."
+    - q: "Are NSGs stateful?"
+      a: "Yes."
+    - q: "Inbound traffic hits which NSG first?"
+      a: "The subnet NSG, then the NIC NSG."
+    - q: "What tool shows the rule that blocked a packet?"
+      a: "IP flow verify."
+references:
+  - title: "Network security groups overview"
+    url: https://learn.microsoft.com/azure/virtual-network/network-security-groups-overview
+  - title: "Application security groups"
+    url: https://learn.microsoft.com/azure/virtual-network/application-security-groups
+related:
+  - "virtual-network-manager-security-admin-rules"
+  - "azure-firewall"
+  - "network-watcher-effective-rules"
+---
+
+## Start with a question
+
+<Story question="Why does a visitor pass reception and still not get into the lab?">
+
+Reception checks one list for the building. The lab has its own card reader with its own list. Being at the front desk doesn't put you on the lab's list.
+
+A **subnet NSG** is reception and a **NIC NSG** is the lab door. Traffic has to pass both. And "everyone with a contractor badge" is the **application security group**: you don't write names, you write the badge.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+An **NSG** is a list taped to a door. Each line says "let this kid in" or "keep this kid out", and the lines are numbered. You read from the smallest number and stop at the first line that fits.
+
+An **ASG** is a team shirt. Instead of writing every name, the list says "red shirts can go to the gym", and anyone who puts on a red shirt is covered.
+
+</Eli10>
+
+## The technical explanation
+
+### Rules and defaults
+
+Each rule has a **name**, **priority**, **source**, **destination** (IP, CIDR, service tag or ASG), **ports**, **protocol** and **action**. Azure walks the rules from the lowest priority number and stops at the first match.
+
+| Direction | Default rule | Priority | Effect |
+| --- | --- | --- | --- |
+| Inbound | AllowVnetInBound | 65000 | VNet, peered VNets and gateway-connected networks |
+| Inbound | AllowAzureLoadBalancerInBound | 65001 | Load balancer probes |
+| Inbound | DenyAllInBound | 65500 | Everything else |
+| Outbound | AllowVnetOutBound | 65000 | To the VNet |
+| Outbound | AllowInternetOutBound | 65001 | To the internet |
+| Outbound | DenyAllOutBound | 65500 | Everything else |
+
+### Where the NSG sits
+
+Inbound traffic is evaluated by the **subnet NSG first, then the NIC NSG**. Outbound is the reverse. A packet needs an Allow in each NSG it meets. A common design keeps **one layer** (subnet) to stay readable, and uses the NIC NSG only for a special case.
+
+### ASGs and service tags
+
+```bash
+az network asg create -g rg-net -n asg-web
+az network asg create -g rg-net -n asg-db
+az network nsg rule create -g rg-net --nsg-name nsg-app -n web-to-db --priority 200 \
+  --source-asgs asg-web --destination-asgs asg-db --destination-port-ranges 1433 --access Allow --protocol Tcp
+az network nsg rule create -g rg-net --nsg-name nsg-app -n deny-mgmt --priority 100 \
+  --source-address-prefixes Internet --destination-port-ranges 22 3389 --access Deny --protocol '*'
+```
+
+### Seeing what applies
+
+On a NIC, **Effective security rules** merges every NSG that applies. **IP flow verify** in Network Watcher gives a yes or no for one packet and names the rule. **NSG diagnostics** goes further and shows each NSG on the path.
+
+<TryIt labs="sec-dn-nsg-network-watcher" text="Put NICs in ASGs, write a rule against them, get blocked by a NIC NSG and prove which rule did it." />
+
+<Callout type="exam">
+Given a table of rules, **sort by priority number**, take the first match, and remember the **65500 deny** at the bottom. With NSGs at both subnet and NIC, the packet needs **Allow in both**. "Without editing rules when VMs are added" is an **ASG**. Remember that NSGs **don't** filter by domain name or inspect content. That is Azure Firewall.
+</Callout>
+
+<DeepDive title="Augmented rules and flow limits">
+
+One rule can hold several IP ranges, ports and service tags, so a list of twenty sources doesn't need twenty rules. NSGs also track connections, and a very high number of flows through a VM can hit the platform limit. If you hit it, that is a design problem for a firewall or NVA, not a rule problem.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Litware Health (fictional)"
+  industry="Healthcare"
+  problem="The portal's NSGs listed sixty individual IP addresses, and a forgotten NIC NSG kept new web servers dark for a day."
+  service="Three ASGs (web, api, db) with role-based rules, one subnet-level NSG each, a high-priority deny for management ports from the internet and Bastion for admins."
+  why="Rules describe roles, so scale-out needs no edits, and one NSG layer makes effective rules easy to read."
+  outcome="The rule count dropped from sixty to nine and new servers serve traffic once they join their ASG."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Allowing only the ports each tier needs, on every subnet.","Role-based rules with ASGs.","Service tags for outbound access to Azure services."]}
+  avoid={["NSGs on both subnet and NIC without a reason.","Domain-name filtering or threat intelligence, which NSGs can't do.","Opening RDP or SSH to the internet."]}
+  alternatives={["<strong>Azure Firewall</strong> for FQDN rules and threat intelligence.","<strong>Virtual Network Manager security admin rules</strong> for rules applied across many VNets.","<strong>Azure Bastion</strong> and <strong>just-in-time VM access</strong> for admin sessions."]}
+/>

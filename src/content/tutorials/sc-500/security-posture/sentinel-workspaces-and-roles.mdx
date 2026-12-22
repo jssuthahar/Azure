@@ -1,0 +1,192 @@
+---
+title: "Microsoft Sentinel: Workspaces and Roles"
+seoTitle: Sentinel Workspaces, Defender Portal and Roles | SC-500
+description: Create a Sentinel workspace, connect it to the Defender portal and assign Sentinel Reader, Responder, Contributor and Playbook Operator roles.
+answer: >-
+  A **Microsoft Sentinel workspace** is a **Log Analytics workspace** with Sentinel turned on. Connect it to the **Defender portal** under **System → Settings → Microsoft Sentinel → Connect a workspace**, and mark one workspace **primary**. The Azure portal experience retires on **31 March 2027**. Assign roles on the **resource group**: **Reader** views, **Responder** manages incidents, **Contributor** edits rules and content, **Playbook Operator** runs playbooks, and **Logic App Contributor** builds them.
+updated: 2026-12-21
+readingMinutes: 10
+keyTerms:
+  - term: Microsoft Sentinel
+    definition: Microsoft's cloud-native SIEM and SOAR, built on a Log Analytics workspace.
+  - term: Log Analytics workspace
+    definition: The Azure Monitor store that holds the logs Sentinel analyses.
+  - term: Primary workspace
+    definition: The workspace in the Defender portal that Sentinel incidents and alerts are correlated with Defender XDR data from.
+  - term: Microsoft Sentinel Responder
+    definition: A built-in role that can view data and manage incidents, such as assigning and closing them.
+  - term: Microsoft Sentinel Contributor
+    definition: A built-in role that can also create and edit analytics rules, workbooks and content hub solutions.
+  - term: Playbook Operator
+    definition: A built-in role that can list and manually run playbooks, but not edit them.
+  - term: Microsoft Sentinel Automation Contributor
+    definition: A role for the Sentinel service account, so automation rules can run playbooks. It isn't meant for users.
+interview:
+  - level: beginner
+    q: What is a Sentinel workspace?
+    a: >-
+      It's a Log Analytics workspace that has Microsoft Sentinel turned on. The logs are stored in the workspace, and Sentinel adds detection, investigation and response on top.
+    followUps: []
+  - level: intermediate
+    q: Which role would you give a tier 1 analyst who triages incidents?
+    a: >-
+      Microsoft Sentinel Responder on the resource group of the workspace. They can see data and manage incidents, but they can't change analytics rules or delete anything.
+    followUps: []
+  - level: experienced
+    q: Why does the Sentinel service account need the Automation Contributor role?
+    a: >-
+      For an automation rule to run a playbook, Sentinel itself has to be allowed to trigger the Logic App. That permission is Microsoft Sentinel Automation Contributor on the playbook's resource group, assigned to the Sentinel service account. It's set under Settings, Playbook permissions.
+    followUps: []
+  - level: scenario
+    q: You must onboard a workspace to the Defender portal. What permissions do you need?
+    a: >-
+      Security Administrator in Microsoft Entra ID, and either unconditional Owner on the subscription, or User Access Administrator plus Microsoft Sentinel Contributor on the workspace's resource group. Then System, Settings, Microsoft Sentinel, Connect a workspace.
+    followUps: []
+  - level: architecture
+    q: How many workspaces should a company have?
+    a: >-
+      As few as meet the data residency, ownership and access needs. There's no workspace limit in the Defender portal, and one is marked primary while others are secondary. More workspaces means more places to manage rules, so I split only for real boundaries such as region or legal separation.
+    followUps: []
+revision:
+  keyPoints:
+    - A Sentinel workspace is a Log Analytics workspace with Sentinel enabled.
+    - The Azure portal experience for Sentinel retires on 31 March 2027, so use the Defender portal.
+    - Connect with System → Settings → Microsoft Sentinel → Connect a workspace, and choose a primary.
+    - Reader, Responder and Contributor are the three main roles; assign them at the resource group.
+    - Playbook Operator runs playbooks; Logic App Contributor builds them.
+    - Automation Contributor is for the Sentinel service account only.
+  mistakes:
+    - Giving Contributor to every analyst when Responder is enough.
+    - Assigning roles on the subscription when the resource group would do.
+    - Assigning Automation Contributor to people.
+  examTips:
+    - '"Manage incidents but not edit rules" = **Responder**.'
+    - '"Run a playbook manually" = **Playbook Operator**.'
+    - '"Automation rule must run a playbook" = **Automation Contributor** for the Sentinel service account, set in **Playbook permissions**.'
+  quick:
+    - q: Which role installs content hub solutions?
+      a: Microsoft Sentinel Contributor.
+    - q: Where do you connect a workspace to the Defender portal?
+      a: System, Settings, Microsoft Sentinel.
+    - q: When does Sentinel in the Azure portal retire?
+      a: 31 March 2027.
+    - q: What role builds playbooks?
+      a: Logic App Contributor.
+    - q: At what scope do you assign Sentinel roles?
+      a: The resource group of the workspace.
+references:
+  - title: Roles and permissions in Microsoft Sentinel
+    url: https://learn.microsoft.com/azure/sentinel/roles
+  - title: Onboard Microsoft Sentinel
+    url: https://learn.microsoft.com/azure/sentinel/quickstart-onboard
+  - title: Connect Microsoft Sentinel to the Microsoft Defender portal
+    url: https://learn.microsoft.com/azure/sentinel/microsoft-sentinel-defender-portal
+  - title: Permissions to run playbooks
+    url: https://learn.microsoft.com/azure/sentinel/automate-responses-with-playbooks
+related:
+  - sentinel-content-hub-and-connectors
+  - sentinel-automation-and-playbooks
+---
+
+## Start with a question
+
+<Story question="Should every analyst be able to delete the workspace?">
+
+Of course not. But on day one, it's tempting to make the whole SOC **Contributor** so nobody gets blocked. A month later someone edits a detection rule at 2 a.m. and a whole class of alerts goes quiet.
+
+Sentinel has built-in roles for exactly this: read, respond, contribute. You give each person only what the job needs, and you give it on the **resource group**, so it follows the workspace.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Think of a security control room in a mall.
+
+Some people may only watch the screens. Some may also call the guards when something happens. A few may change which cameras exist and what counts as suspicious.
+
+Each person gets a badge for just their job. That's what Sentinel roles are.
+
+</Eli10>
+
+## The technical explanation
+
+### The workspace and the Defender portal
+
+A **Microsoft Sentinel workspace** is a **Log Analytics workspace** with Sentinel enabled. You can create one from the Azure portal, CLI or template, then connect it to the **Microsoft Defender portal**, where Sentinel joins Defender XDR in one place.
+
+Key facts:
+
+- Sentinel in the Azure portal **retires on 31 March 2027** (it was extended from July 2026). After that, you use the Defender portal only.
+- Sentinel in the Defender portal is generally available, even without Defender XDR or an E5 licence.
+- New customers who started from July 2025 are onboarded to the Defender portal automatically.
+- There is **no limit on the number of workspaces**. One is **primary** (its incidents and alerts correlate with Defender XDR) and the others are **secondary**.
+
+To connect a workspace: Defender portal → **System → Settings → Microsoft Sentinel → Connect a workspace**, select the workspace, and choose **Primary** where it applies. You need **Security Administrator** in Microsoft Entra ID, plus unconditional **Owner** on the subscription, or **User Access Administrator** plus **Microsoft Sentinel Contributor** on the workspace.
+
+<TryIt labs="sec-ps-sentinel-workspace-connectors" text="Onboard a workspace to Sentinel and give an analyst the Microsoft Sentinel Responder role at resource group scope." />
+
+### Sentinel roles
+
+Assign roles on the **resource group** that contains the workspace, so they apply to all of Sentinel in it.
+
+| Role | Can do | Typical person |
+| --- | --- | --- |
+| Microsoft Sentinel Reader | View data, incidents, workbooks and rules | Auditor, junior analyst |
+| Microsoft Sentinel Responder | Everything Reader can, plus manage incidents (assign, change status, comment) | Tier 1 and tier 2 analyst |
+| Microsoft Sentinel Contributor | Everything Responder can, plus create and edit rules, workbooks, content hub solutions | Detection engineer |
+| Microsoft Sentinel Playbook Operator | List and manually run playbooks | Analyst who runs a response |
+| Logic App Contributor | Create and edit the Logic Apps that become playbooks | Automation engineer |
+| Microsoft Sentinel Automation Contributor | Lets automation rules run playbooks | The Sentinel service account only |
+
+For an automation rule to run a playbook, go to **Settings → Playbook permissions → Configure permissions** and grant Sentinel access to the playbook's resource group. You need **Owner** or **User Access Administrator** on that resource group to do it.
+
+<Callout type="exam">
+Questions give a duty and ask for the **least** role. "Close and assign incidents" is **Responder**. "Create analytics rules" or "install a solution" is **Contributor**. "Run a playbook on demand" is **Playbook Operator**. "Build a playbook" is **Logic App Contributor**. **Automation Contributor** is the trap: it belongs to the Sentinel service account, not to users.
+</Callout>
+
+<Flow
+  caption="Set up Sentinel for a SOC"
+  steps={[
+    { title: 'Create workspace', text: 'Log Analytics workspace, then enable Sentinel.' },
+    { title: 'Connect to Defender', text: 'System, Settings, Microsoft Sentinel.' },
+    { title: 'Assign roles', text: 'On the resource group, least privilege.' },
+    { title: 'Grant playbook permission', text: 'So automation rules can run playbooks.' },
+  ]}
+/>
+
+<DeepDive title="Resource-level access and splitting workspaces">
+
+Sentinel roles apply to everything in the workspace. If one team must see only its own tables, you can use table-level or resource-context RBAC on the workspace, but that's more to maintain. Separate workspaces make sense for different regions with data residency rules, or different business owners. Otherwise, one primary workspace keeps queries, rules and costs simple.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Northwind Insurance (fictional)"
+  industry="Insurance"
+  problem="Every analyst was Contributor on the subscription, and a detection rule was edited by mistake and silenced a whole alert type."
+  service="Sentinel Reader for auditors, Responder for analysts, Contributor for two detection engineers and Playbook Operator for the response team, all assigned on the workspace resource group."
+  why="Each person had the least role for the job, and the change was one assignment, not a redesign."
+  outcome="Rule edits are now limited to the detection engineers, and analysts still close incidents without waiting."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'You run a SOC and need separate duties for viewing, responding and engineering.',
+    'You want roles that follow the workspace through its resource group.',
+    'You want Sentinel and Defender XDR in one portal.',
+  ]}
+  avoid={[
+    'Giving Contributor or Owner to analysts as a shortcut.',
+    'Splitting into many workspaces without a residency or ownership reason.',
+  ]}
+  alternatives={[
+    '<strong>Azure RBAC on the Log Analytics workspace</strong> if you only need to share log data.',
+    '<strong>Unified RBAC in the Defender portal</strong> for XDR permissions that sit alongside Sentinel.',
+  ]}
+/>

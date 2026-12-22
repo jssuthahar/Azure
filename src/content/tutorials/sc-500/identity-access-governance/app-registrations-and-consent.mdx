@@ -1,0 +1,174 @@
+---
+title: "App Registrations, Enterprise Apps and OAuth Consent"
+seoTitle: App Registrations, Enterprise Apps, Consent | SC-500
+description: "Understand app registrations, service principals, delegated and application permissions, and how to restrict user consent and use an admin consent workflow."
+answer: >-
+  An **app registration** is the definition of an application in Microsoft Entra ID, and an **enterprise application** is its **service principal** in a tenant. Apps ask for **delegated** (as the signed-in user) or **application** (as itself) permissions, and **consent** records the approval. Restrict user consent to **verified publishers** and **low-impact permissions**, turn on the **admin consent workflow**, and review grants. Prefer certificates, federated credentials or **managed identities** over client secrets.
+updated: 2026-12-21
+readingMinutes: 11
+keyTerms:
+  - term: "App registration"
+    definition: "The application object that defines an app, its redirect URIs, credentials and requested permissions."
+  - term: "Enterprise application"
+    definition: "The service principal that represents the app in your tenant, with assignments and consent."
+  - term: "Delegated permission"
+    definition: "A permission the app uses while acting as the signed-in user."
+  - term: "Application permission"
+    definition: "A permission the app uses as itself, with no user present, and always needs admin consent."
+  - term: "Admin consent"
+    definition: "Approval by an administrator for the whole tenant."
+  - term: "Verified publisher"
+    definition: "An app publisher whose identity Microsoft has verified."
+  - term: "Admin consent workflow"
+    definition: "A feature that lets users request approval from named reviewers."
+interview:
+  - level: beginner
+    q: "What is the difference between an app registration and an enterprise application?"
+    a: >-
+      The registration is the global definition of the app. The enterprise application is the copy of it that lives in my tenant, where I assign users, set conditions and review what it was allowed to do.
+    followUps: []
+  - level: intermediate
+    q: "How do you stop users approving risky apps?"
+    a: >-
+      I set user consent to verified publishers and low-impact permissions only, enable the admin consent workflow so people can request approval, and review existing grants regularly.
+    followUps:
+      - q: "Which role can change the consent settings?"
+        a: >-
+          At least Privileged Role Administrator, and Global Administrator when using the admin center.
+  - level: scenario
+    q: "An app has Files.Read.All as an application permission and nobody owns it. What do you do?"
+    a: >-
+      I check who consented in the audit logs, ask for a business owner, and if there is none I revoke the permission. If it's needed, I move it to a certificate or managed identity and a narrower permission.
+    followUps: []
+revision:
+  keyPoints:
+    - "An app registration is the definition, an enterprise application is the service principal in your tenant."
+    - "Delegated permissions act as the user, application permissions act as the app and need admin consent."
+    - "Recommended user consent: verified publishers, selected low-impact permissions."
+    - "The admin consent workflow lets users request approval instead of working around a block."
+    - "Prefer managed identities, certificates or federated credentials to client secrets."
+  mistakes:
+    - "Disabling all user consent and giving users no way to ask."
+    - "Granting tenant-wide admin consent without reading the permissions."
+    - "Leaving a client secret in code or a pipeline variable."
+  examTips:
+    - "\"Acts without a signed-in user\" = **application permission**."
+    - "\"Let users request approval\" = **admin consent workflow**."
+    - "\"No stored credential for an Azure-hosted app\" = **managed identity**."
+  quick:
+    - q: "Which permission type always needs admin consent?"
+      a: "Application permissions."
+    - q: "Where do you review what an app was granted?"
+      a: "The enterprise application, Permissions page."
+    - q: "What is the recommended user consent setting?"
+      a: "Verified publishers, for selected permissions."
+    - q: "Which credential type is best for an app on Azure?"
+      a: "A managed identity."
+    - q: "What does an enterprise application represent?"
+      a: "The service principal of the app in your tenant."
+references:
+  - title: "Overview of user and admin consent"
+    url: https://learn.microsoft.com/entra/identity/enterprise-apps/user-admin-consent-overview
+  - title: "Configure how users consent to applications"
+    url: https://learn.microsoft.com/entra/identity/enterprise-apps/configure-user-consent
+  - title: "Application consent management and evaluation of consent requests"
+    url: https://learn.microsoft.com/entra/identity/enterprise-apps/manage-consent-requests
+related:
+  - managed-identities-security
+  - conditional-access-policies
+  - mfa-and-passwordless
+---
+
+## Start with a question
+
+<Story question="You click Accept on a free PDF tool, and later find it has been reading your whole mailbox. What did you agree to?">
+
+That screen with a list of permissions isn't a formality. When you click **Accept**, you hand the app a pass to your data, and it keeps working after you close the tab. Attackers build fake apps just to collect those clicks, and it needs no stolen password.
+
+That click is **consent**. In Microsoft Entra ID you decide who may give it, for which permissions, and who gets to review what was already approved.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Say a stranger asks, "Can I borrow your house key to water your plants?" and you say yes.
+
+Now they have a key that works whether or not you're home, and you may forget you gave it.
+
+**Consent** is handing out that key. The tenant's rules say who may hand them out, and when it's risky they have to ask the grown-up (the **administrator**) first.
+
+</Eli10>
+
+## The technical explanation
+
+### Registration, service principal, enterprise application
+
+| Object | Where | What it holds |
+| --- | --- | --- |
+| **Application object** (App registration) | Home tenant only | Client ID, redirect URIs, credentials, requested permissions, app roles |
+| **Service principal** (Enterprise application) | Each tenant that uses the app | Users and groups assigned, Conditional Access, granted permissions |
+
+Single-tenant apps use one tenant. A multitenant app has one registration and a service principal in each tenant that consents.
+
+### Permissions and consent
+
+| | Delegated | Application |
+| --- | --- | --- |
+| Acts as | The signed-in user | The app itself |
+| User present? | Yes | No |
+| Who consents | User or admin, depending on the permission | Always an admin |
+| Example | `Mail.Read` for the signed-in user | `Mail.Read` for every mailbox |
+
+Application permissions are the dangerous ones, because they work without a user and often cover the whole tenant.
+
+### Tenant settings
+
+1. **User consent** (Enterprise applications → Consent and permissions): *Do not allow*, **verified publishers for selected permissions (recommended)**, or *allow all*.
+2. **Permission classifications**: mark permissions as **low impact** so users can consent to them.
+3. **Admin consent workflow**: reviewers, email notification, expiry of requests.
+4. **Review and revoke**: Enterprise application → Permissions, then **Revoke permission**. Updates to settings don't change existing grants.
+
+You need the **Privileged Role Administrator** role to change these settings. Roles that can consent for the whole tenant should be rare, and hold them through PIM.
+
+### Credentials for the app
+
+| Credential | Verdict |
+| --- | --- |
+| **Managed identity** | Best for apps on Azure. No credential to store |
+| **Federated credential** | Best for GitHub Actions or other external workloads. No secret |
+| **Certificate** | Good. Store the private key in Key Vault |
+| **Client secret** | Last resort. Short expiry, in Key Vault, never in code |
+
+An **owner** on the app registration can change its credentials, so treat ownership like a privileged role.
+
+<Callout type="exam">
+Spot the consent trap. If the app "runs as a background service with no signed-in user", it needs **application permissions** and **admin consent**. If "users must not approve unknown apps but should be able to ask", that is **restricted user consent plus the admin consent workflow**. If "no secret stored in code", choose **managed identity**, or a **federated credential** outside Azure.
+</Callout>
+
+<DeepDive title="Illicit consent grant attacks">
+
+In an **illicit consent grant** an attacker registers a convincing multitenant app and sends a link. The victim signs in with the real Microsoft page and approves broad permissions, so MFA doesn't help. The defence is the tenant setting: restrict user consent to verified publishers and low-impact permissions, review enterprise applications for unusual grants, and revoke them from the Permissions page.
+
+</DeepDive>
+
+<TryIt labs="sec-id-app-consent" text="Register an app, see why an application permission needs admin consent, remove the over-broad one and add a federated credential instead of a secret." />
+
+## Real-world business scenario
+
+<Scenario
+  company="Tailwind Traders (fictional)"
+  industry="Retail"
+  problem="Staff approved an unknown calendar add-in that requested mailbox access, and nobody knew which apps had consent."
+  service="User consent limited to verified publishers and low-impact permissions, the admin consent workflow with two reviewers, a quarterly review of enterprise application permissions, and certificates replacing client secrets in the order app."
+  why="Unknown apps need a human decision, and nothing keeps a forgotten grant alive."
+  outcome="Consent requests went to named reviewers, three unused tenant-wide grants were revoked, and the order app had no client secret left."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Setting the tenant's consent rules once instead of app by app.", 'Reviewing which apps hold broad permissions.', 'Replacing client secrets with certificates or identities.']}
+  avoid={['Allowing all user consent because it is the default.', 'Granting admin consent just because a user asked.']}
+/>

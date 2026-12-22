@@ -1,0 +1,148 @@
+{
+  "cert": "sc-500",
+  "domain": 2,
+  "topic": "storage-account-security",
+  "questions": [
+    {
+      "id": "sec-dn-sa-01",
+      "type": "single",
+      "question": "A storage account must reject every request that is authorized with an account key, including shared access signatures created from a key. Which setting meets this requirement?",
+      "options": [
+        {
+          "text": "Set allowSharedKeyAccess to false on the storage account",
+          "why": "Correct. This property rejects Shared Key, account SAS and service SAS requests."
+        },
+        {
+          "text": "Enable infrastructure encryption on the storage account",
+          "why": "Infrastructure encryption adds a second layer of encryption at rest and has no effect on authorization."
+        },
+        {
+          "text": "Set the minimum TLS version to 1.2",
+          "why": "TLS version controls the transport protocol, not which credential type is accepted."
+        },
+        {
+          "text": "Enable blob soft delete",
+          "why": "Soft delete recovers deleted data and does not restrict credentials."
+        }
+      ],
+      "answer": [
+        0
+      ],
+      "explanation": "Disabling Shared Key authorization makes the account reject account keys, account SAS and service SAS. Entra ID and user delegation SAS remain valid.",
+      "objective": "2.1.1"
+    },
+    {
+      "id": "sec-dn-sa-02",
+      "type": "single",
+      "question": "An application needs to share a single blob with an external partner for 24 hours. No storage account key may be used to sign the link. Which approach should be used?",
+      "options": [
+        {
+          "text": "A user delegation SAS signed with Microsoft Entra credentials",
+          "why": "Correct. A user delegation SAS is signed by a user delegation key obtained with Entra credentials."
+        },
+        {
+          "text": "An account SAS signed with key1",
+          "why": "An account SAS is signed with an account key."
+        },
+        {
+          "text": "A service SAS signed with key2",
+          "why": "A service SAS is also signed with an account key."
+        },
+        {
+          "text": "Share key1 over an encrypted channel",
+          "why": "This exposes full control of the account and is not a SAS."
+        }
+      ],
+      "answer": [
+        0
+      ],
+      "explanation": "Only a user delegation SAS avoids account keys. It applies to Blob storage and may be valid for at most seven days.",
+      "objective": "2.1.1"
+    },
+    {
+      "id": "sec-dn-sa-03",
+      "type": "single",
+      "question": "A service SAS was issued directly with explicit permissions and expiry, and it has leaked. The team wants to be able to revoke such tokens in future without rotating account keys. What should they do?",
+      "options": [
+        {
+          "text": "Issue service SAS tokens that reference a stored access policy",
+          "why": "Correct. Deleting or changing the policy invalidates the tokens that reference it."
+        },
+        {
+          "text": "Shorten the key rotation schedule to weekly",
+          "why": "Rotation still invalidates every token signed by that key and does not target one token."
+        },
+        {
+          "text": "Enable the storage firewall",
+          "why": "The firewall limits network sources and does not revoke tokens."
+        },
+        {
+          "text": "Move the account to the Cool access tier",
+          "why": "Access tier affects cost and has no effect on token validity."
+        }
+      ],
+      "answer": [
+        0
+      ],
+      "explanation": "A stored access policy supplies start, expiry and permissions for a service SAS. Removing the policy revokes every SAS that references it.",
+      "objective": "2.1.4"
+    },
+    {
+      "id": "sec-dn-sa-04",
+      "type": "multi",
+      "question": "Which TWO statements about authorizing access to Azure Blob data with Microsoft Entra ID are correct?",
+      "options": [
+        {
+          "text": "A user with only the Owner role on the account may be unable to read blob data",
+          "why": "Correct. Owner is a management role and does not include data actions."
+        },
+        {
+          "text": "A role assignment can carry an ABAC condition that narrows access by blob index tag",
+          "why": "Correct. Azure ABAC conditions refine data role assignments."
+        },
+        {
+          "text": "Entra ID authorization requires allowSharedKeyAccess to be true",
+          "why": "Entra ID works regardless of the Shared Key setting."
+        },
+        {
+          "text": "Entra ID can only be used with the Queue service",
+          "why": "Entra ID is supported for Blob, Queue and Table services, among others."
+        }
+      ],
+      "answer": [
+        0,
+        1
+      ],
+      "explanation": "Data access needs a data role such as Storage Blob Data Reader, and ABAC conditions can restrict that assignment further.",
+      "objective": "2.1.1"
+    },
+    {
+      "id": "sec-dn-sa-05",
+      "type": "single",
+      "question": "A security engineer wants Conditional Access policies to control who can reach storage data. What must also be configured on the storage account?",
+      "options": [
+        {
+          "text": "Disallow Shared Key authorization",
+          "why": "Correct. Keys and key-signed SAS do not evaluate Conditional Access, so they must be blocked."
+        },
+        {
+          "text": "Enable the static website feature",
+          "why": "This feature hosts public web content and is unrelated."
+        },
+        {
+          "text": "Create a second storage account for logging",
+          "why": "A separate account does not change how requests are authorized."
+        },
+        {
+          "text": "Enable change feed",
+          "why": "Change feed records blob changes and does not affect authorization."
+        }
+      ],
+      "answer": [
+        0
+      ],
+      "explanation": "Conditional Access applies to Entra-authenticated requests. A request with an account key bypasses it, so Shared Key must be disallowed.",
+      "objective": "2.1.1"
+    }
+  ]
+}

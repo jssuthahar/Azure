@@ -1,0 +1,158 @@
+---
+title: "Network Watcher: Prove Which Rule Blocks Traffic"
+seoTitle: "Network Watcher Effective Rules and IP Flow | SC-500"
+description: "Diagnose blocked traffic with Network Watcher: effective security rules, IP flow verify, NSG diagnostics, connection troubleshoot and virtual network flow logs."
+answer: "**Azure Network Watcher** answers \"which rule blocked this?\" with evidence. **Effective security rules** show the combined result of every NSG on a NIC (and can be exported to CSV), **IP flow verify** tests one packet and names the allowing or denying rule, and **NSG diagnostics** checks each NSG on the path. **Connection troubleshoot** tests reachability, **next hop** shows routing, and **flow logs** record traffic. **NSG flow logs retire on 30 September 2027**, so use **virtual network flow logs** instead."
+updated: 2026-12-21
+readingMinutes: 9
+keyTerms:
+  - term: "Effective security rules"
+    definition: "The merged view of every NSG rule that applies to a network interface, including default rules."
+  - term: "IP flow verify"
+    definition: "Checks whether a packet to or from a VM is allowed, given five-tuple details, and returns the name of the rule that decides it."
+  - term: "NSG diagnostics"
+    definition: "Evaluates traffic against all NSGs on the path, in order, and shows which rule at each layer allows or denies."
+  - term: "Next hop"
+    definition: "Shows the route a packet takes from a VM and the next hop type, useful for UDR and firewall problems."
+  - term: "Connection troubleshoot"
+    definition: "Tests TCP connectivity from a VM to a target and reports latency, hops and the blocking cause."
+  - term: "Virtual network flow logs"
+    definition: "Logs IP traffic at the VNet level. They replace NSG flow logs, which retire on 30 September 2027."
+interview:
+  - level: beginner
+    q: "What does IP flow verify tell you?"
+    a: "Whether one packet would be allowed or denied for a VM, and the name of the security rule that decided it. It's the fast way to find the exact rule."
+    followUps: []
+  - level: intermediate
+    q: "Where do you look to see what rules apply to a NIC with both subnet and NIC NSGs?"
+    a: "The NIC's effective security rules in the portal, or az network nic list-effective-nsg. It merges everything and shows the priority order."
+    followUps: []
+  - level: experienced
+    q: "NSGs look fine, yet traffic fails. What is your next move?"
+    a: "Run next hop to check for a UDR sending traffic to a firewall or NVA, then connection troubleshoot to find the failing hop, then check the destination host firewall. I would also look at flow logs for evidence of denied attempts."
+    followUps: []
+  - level: scenario
+    q: "An auditor wants proof of denied traffic from last month. What do you have?"
+    a: "Only what I turned on before. I would enable virtual network flow logs with Traffic Analytics, not NSG flow logs, since NSG flow logs can't be created for new resources after 30 June 2025 and retire in 2027."
+    followUps: []
+revision:
+  keyPoints:
+    - "Effective security rules: merged NSG view per NIC, exportable."
+    - "IP flow verify: one packet, names the rule."
+    - "NSG diagnostics: checks every NSG on the path."
+    - "Next hop and connection troubleshoot for routing and reachability."
+    - "Flow logs: use virtual network flow logs. NSG flow logs retire 30 Sep 2027."
+    - "Network Watcher is enabled per region, and you need the right Azure RBAC role to run checks."
+  mistakes:
+    - "Relying on NSG flow logs for new deployments."
+    - "Reading only the subnet NSG and ignoring the NIC NSG."
+    - "Blaming NSGs when a UDR sends traffic into an NVA that drops it."
+  examTips:
+    - "\"Which rule blocks this packet\" = **IP flow verify**."
+    - "\"All rules on a NIC combined\" = **effective security rules**."
+    - "\"Where does traffic go next\" = **next hop**."
+    - "\"Log traffic for audits going forward\" = **virtual network flow logs**."
+  quick:
+    - q: "Which tool names the rule that denies one packet?"
+      a: "IP flow verify."
+    - q: "Where do you find the combined rules on a NIC?"
+      a: "Effective security rules."
+    - q: "When do NSG flow logs retire?"
+      a: "30 September 2027."
+    - q: "What replaces NSG flow logs?"
+      a: "Virtual network flow logs."
+    - q: "Which tool shows the route a VM uses?"
+      a: "Next hop."
+references:
+  - title: "NSG flow logs overview"
+    url: https://learn.microsoft.com/azure/network-watcher/nsg-flow-logs-overview
+  - title: "Network Watcher overview"
+    url: https://learn.microsoft.com/azure/network-watcher/network-watcher-overview
+related:
+  - "nsg-and-asg"
+  - "azure-firewall"
+  - "virtual-network-manager-security-admin-rules"
+---
+
+## Start with a question
+
+<Story question="The app can't reach the database. Four teams say “not our firewall”. Who is right?">
+
+Everyone has an opinion and nobody has proof. **Network Watcher** gives you proof. You ask it about one exact packet, and it says "denied by rule DenyAllInBound at the NIC NSG" or "allowed, but the next hop is a firewall in another subnet".
+
+The argument ends because the answer is a rule name, not a guess.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine a lost parcel. **IP flow verify** is asking the post office "would parcel number 7 be allowed through your doors?" and getting the name of the clerk who stops it.
+
+**Effective rules** is the whole rulebook for that building in one list, and **next hop** is the map that shows where the parcel goes next. **Flow logs** are the camera tapes.
+
+</Eli10>
+
+## The technical explanation
+
+### The toolbox
+
+| Tool | Question it answers | Output |
+| --- | --- | --- |
+| Effective security rules | What rules apply to this NIC? | Merged rule list, CSV export |
+| IP flow verify | Is this packet allowed? | Allow or deny and the rule name |
+| NSG diagnostics | What does each NSG on the path do with this flow? | Per-NSG result |
+| Next hop | Where does traffic go? | Next hop type and IP, route table |
+| Connection troubleshoot | Can A reach B on this port? | Pass or fail with hops and the cause |
+| Flow logs | What traffic happened? | Records in Storage and Log Analytics |
+
+### Flow logs
+
+NSG flow logs record per-flow data at the NSG, but you **can't create new ones after 30 June 2025** and they **retire on 30 September 2027**. **Virtual network flow logs** cover whole VNets, subnets or NICs (including traffic that NSG logs missed) and feed **Traffic Analytics**. Move existing log groups before the retirement date.
+
+### Typical flow of an investigation
+
+1. Run **IP flow verify** with the real source, destination, port and protocol.
+2. Open **effective security rules** on the NIC to see priorities.
+3. If NSGs allow it, run **next hop** to check routes.
+4. Use **connection troubleshoot** for a live end-to-end test.
+5. Check **flow logs** for history.
+
+```bash
+az network watcher test-ip-flow -g rg-net --vm vm-web --direction Inbound --protocol TCP \
+  --local 10.20.1.4:443 --remote 203.0.113.10:50000
+az network nic list-effective-nsg -g rg-net -n nic-web01
+az network watcher show-next-hop -g rg-net --vm vm-web --source-ip 10.20.1.4 --dest-ip 10.30.0.4
+```
+
+<TryIt labs="sec-dn-nsg-network-watcher" text="Block traffic with a NIC NSG, then prove the rule with IP flow verify and effective security rules, and fix it." />
+
+<Callout type="exam">
+Match the tool to the question. **IP flow verify** gives the **rule name**. **Effective security rules** gives the **merged list**. **Next hop** gives the **route**. For audit logging, the safe answer today is **virtual network flow logs**, since **NSG flow logs retire on 30 September 2027**.
+</Callout>
+
+<DeepDive title="Why NSG diagnostics beats reading rules by hand">
+
+A packet can cross a subnet NSG, a NIC NSG and a security admin rule, each with its own priority list. NSG diagnostics walks the real path with your five-tuple and tells you the verdict at each layer, which avoids reading two exported CSV files side by side and arguing about priorities.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Alpine Ski House (fictional)"
+  industry="Hospitality"
+  problem="Booking traffic to a database failed after a change window, and three teams spent half a day checking rules by eye."
+  service="IP flow verify and effective security rules added to the runbook, next hop checks for UDRs, and virtual network flow logs with Traffic Analytics on the data subnet."
+  why="The runbook turns a debate into a two-minute check that names the rule and its owner."
+  outcome="The next incident was closed in minutes, and flow logs now keep a month of evidence."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Any blocked-traffic ticket on Azure VMs.","Proving a rule change had the intended effect.","Audit trails using virtual network flow logs."]}
+  avoid={["Building new logging on NSG flow logs.","Reading rules by eye when the tools can answer.","Skipping routing checks when NSGs are clean."]}
+  alternatives={["<strong>Azure Monitor and Traffic Analytics</strong> for trends over time.","<strong>Azure Firewall logs</strong> when a firewall is on the path.","<strong>Microsoft Defender for Cloud</strong> for recommendations on open ports."]}
+/>

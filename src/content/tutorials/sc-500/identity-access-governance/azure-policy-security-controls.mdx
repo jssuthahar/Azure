@@ -1,0 +1,173 @@
+---
+title: "Azure Policy for Security Controls: Audit, Deny and Remediate"
+seoTitle: Azure Policy for Security Controls | SC-500
+description: "Use Azure Policy to enforce security controls with audit, deny, DeployIfNotExists and modify effects, initiatives, exemptions and remediation tasks."
+answer: >-
+  **Azure Policy** evaluates resources against rules and applies an **effect**: **Audit** reports, **Deny** blocks, **DeployIfNotExists** adds a missing setting and **Modify** changes properties like tags. Group policies into an **initiative**, assign at a management group, subscription or resource group, and use **remediation tasks** for existing resources. Policy controls what's allowed to exist, while RBAC controls who can act.
+updated: 2026-12-21
+readingMinutes: 11
+keyTerms:
+  - term: "Policy definition"
+    definition: "A rule written in JSON with a condition and an effect."
+  - term: "Initiative"
+    definition: "A group of policy definitions assigned together, such as the Microsoft cloud security benchmark."
+  - term: "Assignment"
+    definition: "A policy or initiative applied to a scope."
+  - term: "Effect"
+    definition: "What happens when the rule matches: Audit, Deny, Modify, DeployIfNotExists and others."
+  - term: "Remediation task"
+    definition: "A job that brings existing non-compliant resources into line."
+  - term: "Exemption"
+    definition: "A documented exception for a resource or scope, with an optional expiry."
+  - term: "Managed identity (policy)"
+    definition: "The identity DeployIfNotExists and Modify use to make changes."
+interview:
+  - level: beginner
+    q: "What is the difference between Azure Policy and RBAC?"
+    a: >-
+      RBAC answers who can do what. Policy answers what can exist. A Contributor can create a storage account, but Policy can still deny it if it allows public blob access.
+    followUps: []
+  - level: intermediate
+    q: "When would you choose Audit over Deny?"
+    a: >-
+      At the start. I assign the policy in Audit to see how many resources would break, fix or exempt them, and switch to Deny when the noise is gone. Deny straight away can stop deployments with no warning.
+    followUps:
+      - q: "Does Deny fix existing resources?"
+        a: >-
+          No. It only affects new or updated requests, so I report the old ones as non-compliant and use remediation or clean-up.
+  - level: scenario
+    q: "Every storage account must have secure transfer on, including ones created by teams you don't control. How?"
+    a: >-
+      Assign the built-in initiative or policy at the management group with Deny, plus a Modify or DeployIfNotExists policy for existing accounts and a remediation task. Exemptions go through a documented request.
+    followUps: []
+revision:
+  keyPoints:
+    - "Effects include Audit, Deny, Modify, DeployIfNotExists, AuditIfNotExists and Disabled."
+    - "Deny only affects new or updated resources. Existing ones are shown as non-compliant until fixed."
+    - "Modify and DeployIfNotExists need a managed identity with the right role, and a remediation task for existing resources."
+    - "Assign at the highest scope that makes sense. Child scopes inherit."
+    - "Exemptions record exceptions, ideally with an expiry date."
+  mistakes:
+    - "Starting with Deny in production without testing in Audit."
+    - "Expecting Deny to remove non-compliant resources that already exist."
+    - "Forgetting that the policy's managed identity needs permissions for remediation."
+  examTips:
+    - "\"Block creation\" = **Deny**. \"Report only\" = **Audit**."
+    - "\"Add a setting if it is missing\" = **DeployIfNotExists**."
+    - "\"Fix existing resources\" = **remediation task**."
+  quick:
+    - q: "Which effect blocks a request?"
+      a: "Deny."
+    - q: "Which effect adds a missing child setting?"
+      a: "DeployIfNotExists."
+    - q: "What fixes existing non-compliant resources?"
+      a: "A remediation task."
+    - q: "What groups several policies?"
+      a: "An initiative."
+    - q: "Where can you assign a policy?"
+      a: "Management group, subscription or resource group."
+references:
+  - title: "Overview of Azure Policy"
+    url: https://learn.microsoft.com/azure/governance/policy/overview
+  - title: "Understand Azure Policy effects"
+    url: https://learn.microsoft.com/azure/governance/policy/concepts/effect-basics
+  - title: "Remediate non-compliant resources with Azure Policy"
+    url: https://learn.microsoft.com/azure/governance/policy/how-to/remediate-resources
+related:
+  - defender-for-cloud-standards-and-compliance
+  - rbac-built-in-and-custom-roles
+  - security-as-code
+---
+
+## Start with a question
+
+<Story question="If you tell every team to “please use encryption”, how many will remember on a busy Friday?">
+
+Rules in a wiki don't stop anyone. They get read once, then forgotten, and someone creates a public storage account at 5 p.m.
+
+**Azure Policy** puts the rule in the platform. The request is checked when it arrives, and either passes, is reported, or is turned away with a clear message.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A school has a rule: no food in the library.
+
+You can write it on a poster (that's **Audit**: someone counts the crumbs later). Or you can put a guard at the door who checks your bag (that's **Deny**).
+
+You could even hire someone who puts a "no food" sticker on every desk that lacks one (that's **DeployIfNotExists**).
+
+</Eli10>
+
+## The technical explanation
+
+### Definition, initiative, assignment
+
+A **definition** has a rule (`if` condition, `then` effect). An **initiative** is a set of definitions. An **assignment** attaches either one to a **scope** with parameter values. Scopes inherit downward: management group → subscription → resource group → resource.
+
+### Effects
+
+| Effect | What happens | Notes |
+| --- | --- | --- |
+| **Audit** | Marks non-compliant | Safe start |
+| **Deny** | Blocks create or update | Doesn't touch existing resources |
+| **Modify** | Adds or changes properties such as tags or network settings | Needs a managed identity, supports remediation |
+| **DeployIfNotExists** | Deploys a related resource if missing, such as diagnostic settings | Needs a managed identity |
+| **AuditIfNotExists** | Reports when a related resource is missing | |
+| **Disabled** | Turned off for testing | |
+
+### Typical security controls
+
+- Allowed locations and allowed SKUs.
+- **Storage accounts should restrict network access**, secure transfer required.
+- **Key Vault should have purge protection enabled**.
+- Require **diagnostic settings** for Key Vault and SQL (DeployIfNotExists).
+- Require tags such as `owner` and `data-class`.
+- Deny public IP addresses on network interfaces.
+
+### Roll out safely
+
+1. Assign in **Audit** and read the compliance report.
+2. Fix or exempt the exceptions. Exemptions have a category (**Waiver** or **Mitigated**) and an optional expiry.
+3. Switch to **Deny** for new deployments.
+4. Create a **remediation task** for existing resources when the effect is Modify or DeployIfNotExists.
+
+```bash
+az policy assignment create --name need-owner --display-name "Require owner tag" \
+  --policy <definition-id> --scope /subscriptions/<sub> --params '{"tagName":{"value":"owner"}}'
+az policy state summarize --resource-group rg-sec-prod
+```
+
+Compliance data refreshes about every 24 hours for a full scan, and new or changed resources are evaluated shortly after the change.
+
+<TryIt labs="sec-id-policy-compliance" text="Assign a Deny policy, watch a resource get blocked, then see why existing resources stay non-compliant." />
+
+<Callout type="exam">
+Read the verb. "Prevent" is **Deny**. "Report" is **Audit**. "Automatically configure" is **DeployIfNotExists** or **Modify** with a **managed identity**. "Fix existing" is a **remediation task**. And remember Policy is not a permission system: it never gives access.
+</Callout>
+
+<DeepDive title="Policy versus Defender recommendations">
+
+The Microsoft cloud security benchmark in Defender for Cloud is delivered as an Azure Policy **initiative**. Each recommendation maps to a policy definition, and the compliance percentage comes from policy evaluation. So when you add or exempt a policy, you're changing what Defender for Cloud reports.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fourth Coffee (fictional)"
+  industry="Food and beverage"
+  problem="Teams created storage accounts with public network access, and a clean-up took weeks every quarter."
+  service="A management-group initiative with Deny for public network access, DeployIfNotExists for diagnostic settings, Audit for missing tags first, and exemptions that expire after 90 days."
+  why="The rule is checked at deploy time, and old resources are fixed by remediation."
+  outcome="New public storage accounts stopped appearing, and compliance rose from 62 to 96 percent in six weeks."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={['Enforcing the same security rules across many subscriptions.', 'Automatically adding diagnostic settings.', 'Showing auditors a compliance percentage.']}
+  avoid={['Granting or removing access to people. That is RBAC.', 'Rolling out Deny without an Audit phase.']}
+/>

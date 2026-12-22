@@ -1,0 +1,162 @@
+---
+title: "Azure Virtual Network Manager: Security Admin Rules"
+seoTitle: "Virtual Network Manager Security Admin Rules | SC-500"
+description: "Use Azure Virtual Network Manager security admin rules to enforce Allow, Always allow and Deny rules across VNets before NSGs, with scopes and deployment."
+answer: "**Azure Virtual Network Manager (AVNM)** lets a central team define **security admin rules** once and apply them to many virtual networks through **network groups**. A security admin rule can **Allow**, **Always allow** or **Deny**, with priority 1 to 4096, and it is evaluated **before NSG rules**. **Deny** and **Always allow** stop evaluation, while **Allow** still passes the traffic to NSGs. Rules live in a **security admin configuration** that you must **deploy to regions**, and only one active configuration per region per network manager is allowed."
+updated: 2026-12-21
+readingMinutes: 9
+keyTerms:
+  - term: "Network manager"
+    definition: "The AVNM resource that holds a scope (subscriptions or management groups), the features it manages and its configurations."
+  - term: "Network group"
+    definition: "A static or dynamic set of virtual networks or subnets that a configuration targets. Dynamic membership uses Azure Policy conditions."
+  - term: "Security admin configuration"
+    definition: "A collection of rule collections, each with rules and a target network group. It must be deployed to take effect."
+  - term: "Allow, Always allow, Deny"
+    definition: "Allow passes traffic on to NSGs. Always allow permits it and skips NSGs. Deny blocks it and skips NSGs."
+  - term: "Rule collection"
+    definition: "A group of security admin rules that apply to the same network groups."
+  - term: "Deployment"
+    definition: "The commit that pushes a configuration to chosen regions. Nothing is enforced until you deploy."
+interview:
+  - level: beginner
+    q: "How is a security admin rule different from an NSG rule?"
+    a: "A security admin rule is created centrally and applied across many VNets, and it is evaluated before the NSG. A Deny or Always allow ends evaluation, so a local NSG can't override it."
+    followUps: []
+  - level: intermediate
+    q: "What does the Allow action do compared with Always allow?"
+    a: "Allow lets the traffic continue to the NSGs, which can still deny it. Always allow permits it right away and the NSG isn't consulted, so I use it only for traffic that must never be blocked, such as monitoring."
+    followUps: []
+  - level: experienced
+    q: "You created the rules but nothing changes in the spoke VNets. Why?"
+    a: "A security admin configuration does nothing until it is deployed to the regions of those VNets. I would also check the network group membership, that the VNets are in the manager's scope, and that another configuration isn't already active for the region."
+    followUps: []
+  - level: scenario
+    q: "Central security wants SSH and RDP from the internet blocked in every subscription, even when app teams have permissive NSGs. How?"
+    a: "A security admin configuration with a rule collection of Deny rules for 22 and 3389 from Internet, targeting a dynamic network group that holds all VNets, deployed to every region in use. App teams keep control of their own NSGs for everything else."
+    followUps: []
+revision:
+  keyPoints:
+    - "Security admin rules: Allow, Always allow, Deny; priority 1 to 4096; evaluated before NSGs."
+    - "Deny and Always allow end the evaluation. Allow continues to NSGs."
+    - "Targets are network groups, static or dynamic (Azure Policy)."
+    - "Nothing applies until you deploy the configuration to regions."
+    - "One active security admin configuration per region per network manager."
+    - "Some subnets are exempt, such as Azure Firewall, Bastion, VPN Gateway and Route Server subnets."
+  mistakes:
+    - "Creating rules and forgetting to deploy."
+    - "Using Always allow where Allow was meant, which bypasses NSG protection."
+    - "Expecting rules to apply to private endpoints in managed virtual networks."
+  examTips:
+    - "\"Enforce a rule that app teams can't override\" = **security admin rule (Deny)**."
+    - "\"Applied before NSGs\" = **security admin rules**."
+    - "\"Dynamic membership of VNets\" = **network group with Azure Policy**."
+    - "\"Changes not taking effect\" = **deploy the configuration**."
+  quick:
+    - q: "Which actions can a security admin rule take?"
+      a: "Allow, Always allow and Deny."
+    - q: "Are they evaluated before or after NSGs?"
+      a: "Before."
+    - q: "What makes the configuration take effect?"
+      a: "Deploying it to regions."
+    - q: "How many active security admin configurations per region?"
+      a: "One per network manager."
+    - q: "What defines which VNets are targeted?"
+      a: "Network groups."
+references:
+  - title: "Security admin rules in Azure Virtual Network Manager"
+    url: https://learn.microsoft.com/azure/virtual-network-manager/concept-security-admins
+  - title: "Azure Virtual Network Manager overview"
+    url: https://learn.microsoft.com/azure/virtual-network-manager/overview
+related:
+  - "nsg-and-asg"
+  - "azure-firewall"
+  - "network-watcher-effective-rules"
+---
+
+## Start with a question
+
+<Story question="Forty app teams each own their NSGs. One of them opens RDP to the internet on a Friday. How does the central team stop this for everyone?">
+
+They don't chase forty teams. They write one rule at the top of the building that says "no RDP from the internet" and it applies before any team's own rules.
+
+That is a **security admin rule** in **Azure Virtual Network Manager**: set once, deployed to every VNet in scope, and not something an NSG owner can switch off.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Each classroom has its own rules on the door (the NSGs). The principal adds a school-wide rule that is checked **first**: "nobody leaves through the back gate".
+
+Some principal rules say "no" and that's final (**Deny**). Some say "always yes" (**Always allow**). Some say "fine with me, now ask the classroom" (**Allow**). And the rule only counts once the principal **announces** it over the loudspeaker (**deploy**).
+
+</Eli10>
+
+## The technical explanation
+
+### Building blocks
+
+| Piece | Purpose |
+| --- | --- |
+| Network manager | Holds the scope (management group or subscriptions) and the features, such as Security admin |
+| Network group | The VNets or subnets to target. Static (you pick) or dynamic (Azure Policy conditions) |
+| Security admin configuration | Contains rule collections and the groups they apply to |
+| Rule collection | Rules sharing the same target groups |
+| Deployment | Pushes the configuration to named regions |
+
+### How the evaluation works
+
+For each packet, security admin rules run **first**, in priority order (1 to 4096). The action decides what happens next:
+
+| Action | Result |
+| --- | --- |
+| **Deny** | Blocked. NSGs aren't evaluated. |
+| **Always allow** | Allowed. NSGs aren't evaluated. |
+| **Allow** | Passed on. NSGs and then the default rules can still deny it. |
+
+Only one active **security admin configuration** can exist per region, per network manager, so you grow one configuration instead of adding competing ones. Deployment is eventually consistent, so give it a few minutes before testing.
+
+### Exceptions to know
+
+Security admin rules are not enforced on subnets that host Application Gateway, Azure Bastion, Azure Firewall, Route Server, VPN Gateway, Virtual WAN or ExpressRoute gateways, and they do not apply to private endpoints in managed virtual networks. Plan other controls for those.
+
+```bash
+az network manager security-admin-config create -g rg-net --network-manager-name avnm-central --configuration-name org-baseline
+az network manager security-admin-config rule-collection create -g rg-net --network-manager-name avnm-central \
+  --configuration-name org-baseline --rule-collection-name deny-mgmt --applies-to-groups network-group-id=<id>
+az network manager post-commit -g rg-net --network-manager-name avnm-central --commit-type SecurityAdmin \
+  --target-locations westeurope --configuration-ids <config-id>
+```
+
+<TryIt labs="sec-dn-vnm-admin-rules" text="Prove an NSG allows RDP, then commit a security admin rule that denies it before the NSG is read." />
+
+<Callout type="exam">
+The giveaway words are "**centrally**", "**many virtual networks**" and "**can't be overridden by NSGs**". Remember the three actions: **Deny** and **Always allow** end evaluation, **Allow** continues to NSGs. If it "doesn't take effect", the answer is **deploy** the configuration to the region.
+</Callout>
+
+<DeepDive title="Static or dynamic network groups?">
+
+A static group is a list you maintain. A dynamic group uses an Azure Policy definition (for example "VNets tagged env=prod") so new VNets join automatically. Dynamic membership is how you keep coverage without a ticket for every new spoke, but it depends on the tag being set, so protect that tag with policy too.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="Dozens of store-app teams owned their own VNets, and an audit found RDP open to the internet in nine of them."
+  service="One network manager over the production management group, a dynamic network group, a security admin configuration denying inbound 22 and 3389 from Internet, deployed to all four regions."
+  why="The central team gets one place to enforce a baseline, while teams keep NSGs for their own app rules."
+  outcome="The nine exposures closed in one deployment, and new VNets are covered the moment they get the production tag."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["A central baseline across many subscriptions.","Blocking high-risk ports regardless of local NSGs.","Keeping app-team autonomy for everything else."]}
+  avoid={["A single VNet. An NSG is enough.","Always allow rules unless bypassing NSGs is intended.","Counting on rules for gateway or Bastion subnets, which are exempt."]}
+  alternatives={["<strong>NSGs</strong> for local, app-specific rules.","<strong>Azure Policy</strong> to deny non-compliant NSG rules at creation time.","<strong>Azure Firewall</strong> for central inspection and logging."]}
+/>

@@ -1,0 +1,187 @@
+---
+title: "VM Disk Encryption and Trusted Launch: Secure Boot and vTPM"
+seoTitle: VM Disk Encryption and Trusted Launch Explained | SC-500
+description: Compare server-side encryption, encryption at host, Azure Disk Encryption and confidential disks, then harden a VM with trusted launch, Secure Boot and vTPM.
+answer: >-
+  Azure encrypts managed disks at rest by default (**server-side encryption**). **Encryption at host** goes further: it also covers the **temp disk**, the **disk caches** and the data flowing to storage, and it's the option Microsoft recommends for new VMs. **Azure Disk Encryption (ADE)** uses BitLocker or DM-Crypt inside the VM and is **scheduled for retirement on 15 September 2028**. For the VM itself, the **trusted launch** security type adds **Secure Boot**, a **virtual TPM (vTPM)** and **boot integrity monitoring** on Generation 2 VMs.
+updated: 2026-12-21
+readingMinutes: 12
+keyTerms:
+  - term: Server-side encryption (SSE)
+    definition: Always-on 256-bit AES encryption of managed disks at rest. It doesn't cover the temp disk or caches.
+  - term: Encryption at host
+    definition: Encrypts the temp disk, OS and data disk caches and the data flowing to storage, without using the VM's CPU.
+  - term: Azure Disk Encryption (ADE)
+    definition: BitLocker (Windows) or DM-Crypt (Linux) inside the VM, with keys in Key Vault. Retiring on 15 September 2028.
+  - term: Disk encryption set (DES)
+    definition: An Azure resource that ties managed disks to a customer-managed key in Key Vault or Managed HSM.
+  - term: Trusted launch
+    definition: A VM security type for Generation 2 VMs that adds Secure Boot, vTPM and boot integrity monitoring.
+  - term: vTPM
+    definition: A virtualised Trusted Platform Module that stores measurements and keys for the VM, used for attestation.
+interview:
+  - level: beginner
+    q: Disks are already encrypted at rest in Azure. Why would you still turn on encryption at host?
+    a: >-
+      Because default encryption stops at the storage service. The temp disk and the caches on the host aren't covered, and data between the host and storage isn't encrypted by SSE alone. Encryption at host closes those gaps.
+    followUps: []
+  - level: intermediate
+    q: A team uses ADE and asks whether to keep it. What do you say?
+    a: >-
+      Move to encryption at host. ADE retires on 15 September 2028, after which encrypted disks fail to unlock after a reboot. There's no in-place conversion, so migration means new disks and VMs, and that takes planning time.
+    followUps:
+      - q: Can both run on the same VM?
+        a: >-
+          No. Encryption at host and ADE can't be combined on one VM.
+  - level: experienced
+    q: What does trusted launch protect against that disk encryption doesn't?
+    a: >-
+      Boot-level tampering such as bootkits and rootkits. Secure Boot only lets signed components start, vTPM records measurements, and boot integrity monitoring compares them with a known good baseline.
+    followUps: []
+  - level: scenario
+    q: An auditor wants the VM's disk key to be usable only inside that VM. What do you offer?
+    a: >-
+      Confidential VMs with confidential disk encryption, which binds the disk keys to the VM's TPM. It's a different VM family, so it's a design decision, not a toggle.
+    followUps: []
+revision:
+  keyPoints:
+    - SSE is always on. It covers OS and data disks at rest, not the temp disk or caches.
+    - Encryption at host covers temp disk, caches and data to storage. Register the feature once per subscription, and change it only while the VM is deallocated.
+    - ADE retires on 15 September 2028. Migrate to encryption at host (no in-place conversion).
+    - Customer-managed keys use a disk encryption set with Key Vault Premium or Managed HSM.
+    - Trusted launch needs Generation 2 and adds Secure Boot, vTPM and boot integrity monitoring.
+  mistakes:
+    - Assuming SSE with a customer-managed key encrypts the temp disk. It doesn't.
+    - Trying to enable encryption at host on a running VM.
+    - Planning to convert ADE disks in place.
+  examTips:
+    - '"Encrypt the temp disk and caches with no VM CPU cost" = **encryption at host**.'
+    - '"Protect against boot-level malware" = **trusted launch** with **Secure Boot**.'
+    - '"Disk keys bound to the VM TPM" = **confidential disk encryption**.'
+  quick:
+    - q: Which option encrypts temp disks and disk caches without using VM CPU?
+      a: Encryption at host.
+    - q: When does Azure Disk Encryption retire?
+      a: 15 September 2028.
+    - q: What do you need for customer-managed keys on managed disks?
+      a: A disk encryption set linked to Key Vault Premium or Managed HSM.
+    - q: Which VM generation does trusted launch need?
+      a: Generation 2.
+    - q: What does vTPM provide?
+      a: A virtual TPM that stores measurements and keys so the VM can attest its boot state.
+references:
+  - title: Overview of managed disk encryption options
+    url: https://learn.microsoft.com/azure/virtual-machines/disk-encryption-overview
+  - title: Migrate from Azure Disk Encryption to encryption at host
+    url: https://learn.microsoft.com/azure/virtual-machines/disk-encryption-migrate
+  - title: Azure Virtual Machines security overview
+    url: https://learn.microsoft.com/azure/security/fundamentals/virtual-machines-overview
+  - title: Trusted launch for Azure virtual machines
+    url: https://learn.microsoft.com/azure/virtual-machines/trusted-launch
+related:
+  - bastion-and-just-in-time-access
+  - defender-for-servers
+  - azure-machine-configuration
+---
+
+## Start with a question
+
+<Story question="An auditor asks: 'Is everything on this VM encrypted, including the temporary disk and whatever sits in the host cache?' You say 'Azure encrypts disks by default.' Is that enough?'">
+
+Not quite. The default **server-side encryption** protects the OS and data disks once they're written to storage. The temporary disk and the caches sit on the host the VM runs on, and SSE doesn't cover them.
+
+**Encryption at host** covers those, and the data on its way to storage. Then there's a second question the auditor didn't ask: could someone tamper with the VM before the disk is even unlocked? That's what **trusted launch** is for.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Your notebook is locked in a cupboard at night. That's the default.
+
+But while you're doing homework, your scrap paper sits on the desk, and your notes travel to the cupboard in a bag. Encryption at host puts a lock on the scrap paper and the bag too.
+
+Trusted launch is different. It checks that nobody swapped your pencil case for a fake one before you started working.
+
+</Eli10>
+
+## The technical explanation
+
+### Four ways to encrypt VM data
+
+<Compare
+  caption="What each option covers"
+  columns={[
+    { title: 'Server-side encryption', icon: '🗄️', tone: 'neutral', items: ['Always on, AES-256', 'OS and data disks at rest', 'Not temp disk, not caches', 'Platform or customer-managed key (via DES)'] },
+    { title: 'Encryption at host', icon: '🛡️', tone: 'ok', items: ['Temp disk, caches, data to storage', 'No VM CPU cost', 'Works with custom images', 'Recommended for new VMs'] },
+    { title: 'Azure Disk Encryption', icon: '🔑', tone: 'warn', items: ['BitLocker or DM-Crypt in the guest', 'Keys in Key Vault, optional KEK', 'Uses VM CPU', 'Retires 15 September 2028'] },
+    { title: 'Confidential disk encryption', icon: '🧊', tone: 'accent', items: ['OS disk only', 'Keys bound to the VM TPM', 'Confidential VM sizes', 'Temp disk encryption is opt-in'] },
+  ]}
+/>
+
+Defender for Cloud reports SSE alone as **unhealthy** for disk encryption, and reports encryption at host and ADE as healthy. There's no applicable recommendation for confidential disk encryption yet.
+
+**Customer-managed keys:** create a **Key Vault Premium** or **Managed HSM** key, create a **disk encryption set (DES)** that points to it, and give the DES identity access to the key. Attach the DES to disks, or to the VM for encryption at host. The temp disk with encryption at host still uses platform-managed keys.
+
+**Enable encryption at host:**
+
+1. Register the feature once per subscription: `az feature register --name EncryptionAtHost --namespace Microsoft.Compute`, then refresh the provider.
+2. **Deallocate** the VM.
+3. Turn it on: `az vm update -g rg -n vm --set securityProfile.encryptionAtHost=true`.
+4. Start the VM.
+
+<TryIt labs="sec-cp-vm-encryption-at-host,sec-cp-trusted-launch" text="Register the feature and turn on encryption at host, then create a trusted launch VM and learn why a Gen1 image or a B-series size is refused." />
+
+**Migrating from ADE:** there's no in-place conversion. You create new disks and VMs (from snapshots, with ADE removed) and enable encryption at host on the new VM. All ADE VMs and their backups must be migrated before the retirement date, or disks fail to unlock after a reboot.
+
+### Harden the VM: trusted launch
+
+**Trusted launch** is a security type for **Generation 2** VMs. It combines three things:
+
+| Feature | What it does |
+| --- | --- |
+| **Secure Boot** | Allows only signed operating system and driver components to load, which blocks bootkits and rootkits. |
+| **vTPM** | A virtual TPM that holds boot measurements and keys, so the VM can attest what it started with. |
+| **Boot integrity monitoring** | Uses the guest attestation extension and vTPM measurements, and reports to Microsoft Defender for Cloud when the boot chain differs from a trusted baseline. |
+
+The **security type** setting chooses between **Standard**, **Trusted launch virtual machines** and **Confidential virtual machines**. Pick it on the **Basics** tab when you create the VM, together with the Secure Boot, vTPM and integrity monitoring boxes. Trusted launch works with encryption at host, and the two cover different layers.
+
+<Callout type="exam">
+Name the layer. "Encrypt the temporary disk and caches" is **encryption at host**. "Customer controls the key" adds a **disk encryption set**. "Protect against boot-level malware" is **trusted launch** with **Secure Boot** and **vTPM**. "Which option can't be combined with encryption at host" is **ADE**. If a scenario says the company must leave ADE before 2028, expect **migrate to encryption at host**, since there's no in-place conversion.
+</Callout>
+
+<DeepDive title="Why temp disk and cache gaps matter">
+
+On many VM sizes the temp disk holds the page file or swap, and the OS caches recently read and written blocks on the host. Secrets and personal data can pass through both. SSE protects the blocks once they're in storage and has nothing to say about those host-side copies. Encryption at host encrypts them with keys the platform manages, and keeps the data encrypted on the path to storage, which is why auditors who ask for "end-to-end" encryption are describing it.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Tailwind Finance (fictional)"
+  industry="Financial services"
+  problem="A regulator asked for proof that scratch space and caches on payment-processing VMs were encrypted. The fleet used ADE, which has a retirement date."
+  service="Encryption at host with a customer-managed key in Key Vault Premium through a disk encryption set, trusted launch with Secure Boot and vTPM on new Generation 2 VMs, and Defender for Cloud recommendations to track coverage."
+  why="Encryption at host covers the temp disk and caches without CPU overhead, and trusted launch protects the boot chain that disk encryption can't."
+  outcome="New VMs launch with both on by default, the ADE fleet is migrating on a schedule, and Defender for Cloud shows every VM as healthy."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'Any new VM that handles regulated or sensitive data.',
+    'You need temp disk and cache encryption with no performance hit.',
+    'You want boot-chain protection and attestation on Generation 2 VMs.',
+  ]}
+  avoid={[
+    'Starting a new project on ADE. It retires on 15 September 2028.',
+    'Expecting trusted launch to encrypt data. It protects the boot, not the disks.',
+  ]}
+  alternatives={[
+    '<strong>Confidential VMs</strong> when even the host operator must not see memory or disk contents.',
+    '<strong>Server-side encryption with customer-managed keys</strong> when you only need key control for disks at rest.',
+  ]}
+/>

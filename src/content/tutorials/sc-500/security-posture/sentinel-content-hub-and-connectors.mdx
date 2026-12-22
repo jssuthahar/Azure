@@ -1,0 +1,187 @@
+---
+title: Sentinel Content Hub and Azure Data Connectors
+seoTitle: Sentinel Content Hub and Azure Connectors | SC-500
+description: Install Sentinel content hub solutions and connect Azure sources such as Azure Activity and Key Vault with data connectors and diagnostic settings.
+answer: >-
+  The **content hub** is where you install **solutions**: bundles of **data connectors, analytics rules, workbooks and playbooks** for one product or scenario. Installing needs **Microsoft Sentinel Contributor** on the resource group. Many Azure connectors work through **diagnostic settings** that send logs to the workspace. The **Azure Activity** connector uses an **Azure Policy assignment**. Connecting a source needs read and write permission on the workspace.
+updated: 2026-12-21
+readingMinutes: 9
+keyTerms:
+  - term: Content hub
+    definition: The Microsoft Sentinel catalogue of solutions and standalone content that you install in your workspace.
+  - term: Solution
+    definition: A packaged set of Sentinel content, such as connectors, rules, workbooks and playbooks, for one product or scenario.
+  - term: Data connector
+    definition: A Sentinel component that brings logs from a source into the workspace.
+  - term: Diagnostic setting
+    definition: An Azure Monitor setting that sends a resource's logs and metrics to a destination such as a Log Analytics workspace.
+  - term: Azure Activity connector
+    definition: The connector that brings the subscription activity log into Sentinel, deployed through an Azure Policy assignment.
+  - term: Install with dependencies
+    definition: A content hub option that installs a piece of content together with the other items it needs.
+interview:
+  - level: beginner
+    q: What is in a content hub solution?
+    a: >-
+      A bundle for one product or scenario: usually a data connector, some analytics rules, workbooks and sometimes playbooks. I install it once and get all the pieces instead of building them.
+    followUps: []
+  - level: intermediate
+    q: Which role do you need to install a solution?
+    a: >-
+      Microsoft Sentinel Contributor on the resource group of the workspace. Reader and Responder can't install content.
+    followUps: []
+  - level: experienced
+    q: How does the Azure Activity connector get data into the workspace?
+    a: >-
+      Through an Azure Policy assignment wizard that creates a diagnostic setting on each subscription in scope. That's why it can cover many subscriptions at once, and why I need rights to assign policy.
+    followUps: []
+  - level: scenario
+    q: You need Key Vault audit events in Sentinel. What do you do?
+    a: >-
+      Install the Azure Key Vault solution from the content hub if I want the rules and workbook, and make sure the vault has a diagnostic setting that sends the AuditEvent logs to the workspace. The data arrives in AzureDiagnostics or the resource-specific table.
+    followUps: []
+  - level: architecture
+    q: How do you stop a new solution from drowning the SOC in new alerts?
+    a: >-
+      Install, then review the rules before enabling them. Solution rules are templates. I turn on the ones that match my threats, tune thresholds on a copy, and use automation rules to set severity or tags while I learn what's noisy.
+    followUps: []
+revision:
+  keyPoints:
+    - Solutions bundle connectors, rules, workbooks and playbooks.
+    - Install with Microsoft Sentinel Contributor on the resource group.
+    - Use Install with dependencies to get the content a piece relies on.
+    - Azure Activity uses an Azure Policy assignment; many other Azure sources use diagnostic settings.
+    - In the Defender portal, content hub is under Content management, and connectors under Data management.
+    - Connecting needs read and write permission on the workspace.
+  mistakes:
+    - Installing a solution and assuming the rules are already enabled.
+    - Forgetting that a connector needs a diagnostic setting at the resource.
+    - Giving Responder to someone who must install content.
+  examTips:
+    - '"Bundle of connector, rules and workbooks" = **solution**.'
+    - '"Send resource logs to the workspace" = **diagnostic setting**.'
+    - '"Activity log from many subscriptions" = **Azure Activity connector** and Azure Policy.'
+  quick:
+    - q: What role installs a solution?
+      a: Microsoft Sentinel Contributor.
+    - q: Where is content hub in the Defender portal?
+      a: Content management.
+    - q: What brings the activity log into Sentinel?
+      a: The Azure Activity connector.
+    - q: What does Install with dependencies do?
+      a: Installs the other content an item needs.
+    - q: Which table do many diagnostic logs land in?
+      a: AzureDiagnostics.
+references:
+  - title: About Microsoft Sentinel content and solutions
+    url: https://learn.microsoft.com/azure/sentinel/sentinel-solutions
+  - title: Discover and manage Microsoft Sentinel out-of-the-box content
+    url: https://learn.microsoft.com/azure/sentinel/sentinel-solutions-deploy
+  - title: Connect Azure Activity data to Microsoft Sentinel
+    url: https://learn.microsoft.com/azure/sentinel/data-connectors/azure-activity
+  - title: Microsoft Sentinel data connectors
+    url: https://learn.microsoft.com/azure/sentinel/connect-data-sources
+related:
+  - sentinel-workspaces-and-roles
+  - sentinel-syslog-cef-windows-events
+---
+
+## Start with a question
+
+<Story question="You just built a SIEM. Why is it empty?">
+
+Because a SIEM without data is a very expensive empty screen. Detection rules need logs, and logs need a **connector**.
+
+You could build every connector, rule and workbook by hand. Or you can open the **content hub**, install a **solution** for the product you care about, and get all of them at once. Then you point your Azure resources at the workspace and the first events appear.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine buying a board game.
+
+You could make all the pieces yourself: the board, the cards, the dice. Or you could open a box that has everything inside and the rules on top.
+
+A content hub solution is that box. The connector is the part that brings in the game pieces (the logs), and the rules tell you what to look for.
+
+</Eli10>
+
+## The technical explanation
+
+### Content hub
+
+The **content hub** is the Sentinel catalogue. In the Defender portal it sits under **Content management → Content hub**. It has two kinds of items:
+
+| Item | What it is | Example |
+| --- | --- | --- |
+| Solution | A bundle of connectors, analytics rules, hunting queries, workbooks, parsers and playbooks for one product or scenario | Azure Key Vault, Microsoft Entra ID |
+| Standalone content | A single rule, workbook or connector, not tied to a solution | A one-off workbook |
+
+To install, you select the item and choose **Install** or **Install with dependencies**. The second option also installs the other items it relies on. You need **Microsoft Sentinel Contributor** on the workspace's resource group.
+
+Installed rules are **templates**: you still create the active rule from the template and tune it. Solutions get updates in the hub, and you update them from there.
+
+### Data connectors for Azure resources
+
+In the Defender portal, connectors are under **Data management → Data & connectors**. A connector page shows prerequisites, the status and a **Connect** or **Open connector page** step. You need **read and write** permission on the workspace to connect.
+
+Two common patterns for Azure sources:
+
+1. **Diagnostic settings.** For a resource like a Key Vault, storage account or firewall, add a diagnostic setting with **Send to Log Analytics workspace**, choose the log categories, and pick the Sentinel workspace. Many connectors only guide you to this.
+2. **Azure Policy assignment.** The **Azure Activity** connector (subscription activity log) uses a wizard that assigns an Azure Policy to create the diagnostic setting on every subscription in scope, so new subscriptions are covered too.
+
+The data lands in tables such as **AzureActivity**, **AzureDiagnostics** or a resource-specific table. Check the ingestion in the connector page, then confirm it with a KQL query.
+
+<TryIt labs="sec-ps-sentinel-workspace-connectors" text="Connect Defender for Cloud and Microsoft Entra ID to Sentinel, send Key Vault audit logs, and list the rule templates." />
+
+<Flow
+  caption="From solution to data"
+  steps={[
+    { title: 'Install solution', text: 'Content hub, with dependencies.' },
+    { title: 'Open connector', text: 'Check prerequisites and permissions.' },
+    { title: 'Connect source', text: 'Diagnostic setting or Azure Policy.' },
+    { title: 'Verify', text: 'Run a query on the table.' },
+    { title: 'Enable rules', text: 'Create active rules from the templates.' },
+  ]}
+/>
+
+<Callout type="exam">
+Look at the verb. "Install a solution" is **Sentinel Contributor** in the content hub. "Collect resource logs" means a **diagnostic setting** that sends to a **Log Analytics workspace**. "Collect the activity log for all subscriptions" is the **Azure Activity connector**, which uses **Azure Policy**. A solution is not active until you turn its rules on.
+</Callout>
+
+<DeepDive title="Why rules from a solution can be noisy">
+
+Solution rules are written for a general customer. Your environment has its own normal: a build server that logs in at night, a scanner that triggers a port-scan rule. Install, then review each rule, run it in your data for a week, and tune with watchlists or exclusions. If you edit a rule that came from a solution, a solution update will not overwrite your copy, but you also won't get fixes. Keep a note of which rules you customised.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="Sentinel was deployed, but the SOC had no useful alerts because only a few sources were connected and every rule was written from scratch."
+  service="Content hub solutions for Azure Key Vault and Microsoft Entra ID, the Azure Activity connector assigned with Azure Policy, and diagnostic settings on the payment-system vaults."
+  why="Solutions gave ready connectors, rules and workbooks, and policy covered every subscription."
+  outcome="Within a day the SOC had data in the key tables and its first reviewed detections."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'You want ready-made connectors, rules and workbooks for a product.',
+    'You need the same activity log setup across many subscriptions.',
+    'Your resources already support diagnostic settings.',
+  ]}
+  avoid={[
+    'Enabling every rule from a solution without a review.',
+    'Collecting every log category when the SOC will never query them.',
+  ]}
+  alternatives={[
+    '<strong>Custom analytics rules</strong> when no solution covers your source.',
+    '<strong>Azure Monitor alerts</strong> for operational events that don\'t need a SIEM.',
+  ]}
+/>

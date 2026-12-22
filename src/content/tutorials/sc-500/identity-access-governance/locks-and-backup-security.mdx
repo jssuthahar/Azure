@@ -1,0 +1,174 @@
+---
+title: "Resource Locks and Azure Backup Security"
+seoTitle: Resource Locks and Backup Security | SC-500
+description: "Protect resources from deletion with resource locks, and secure Azure Backup with soft delete, immutable vaults, multi-user authorization and encryption."
+answer: >-
+  A **resource lock** (**CanNotDelete** or **ReadOnly**) stops deletion or changes on a resource, resource group or subscription, even for an Owner, until the lock is removed. **Azure Backup** adds layers: **soft delete** (14 to 180 days, **always-on** option), **immutable vaults**, **multi-user authorization** with a **Resource Guard** in a separate subscription or tenant, and encryption (optionally with a **customer-managed key**).
+updated: 2026-12-21
+readingMinutes: 11
+keyTerms:
+  - term: "Resource lock"
+    definition: "A setting on a scope that blocks deletion (CanNotDelete) or changes and deletion (ReadOnly)."
+  - term: "Soft delete (Backup)"
+    definition: "Deleted backup data is kept for a period so it can be recovered."
+  - term: "Always-on soft delete"
+    definition: "A setting that can't be disabled, so attackers can't switch the protection off."
+  - term: "Immutable vault"
+    definition: "A vault where recovery points can't be deleted or shortened before they expire."
+  - term: "Multi-user authorization (MUA)"
+    definition: "A control where a critical operation needs approval from another person who holds a role on a Resource Guard."
+  - term: "Resource Guard"
+    definition: "A separate resource that protects the vault, kept in another subscription or tenant."
+  - term: "Recovery Services vault"
+    definition: "The container that stores backup data and policies."
+interview:
+  - level: beginner
+    q: "What does a CanNotDelete lock do?"
+    a: >-
+      Authorized users can still read and change the resource, but nobody can delete it until the lock is removed. It prevents accidental deletion.
+    followUps: []
+  - level: intermediate
+    q: "Why are locks not enough to protect against ransomware?"
+    a: >-
+      A user with the right permission can remove the lock and then delete. For backups I add soft delete with always-on, immutable vaults and multi-user authorization, so removing protection needs a second person and can't be done instantly.
+    followUps:
+      - q: "Where should the Resource Guard live?"
+        a: >-
+          In a different subscription, ideally owned by another team or tenant, so a compromised backup admin can't approve their own request.
+  - level: scenario
+    q: "A backup admin's account is compromised. How do you limit the damage?"
+    a: >-
+      With MUA, the attacker needs approval from the Resource Guard owner for sensitive actions. Always-on soft delete keeps deleted data for the retention period, and an immutable vault blocks deletion of recovery points.
+    followUps: []
+revision:
+  keyPoints:
+    - "CanNotDelete blocks delete. ReadOnly blocks delete and update, and can break things like starting a VM."
+    - "Locks apply to all users including Owners, but need Microsoft.Authorization/locks permissions to change them."
+    - "Backup soft delete keeps deleted data 14 to 180 days. Always-on can't be disabled."
+    - "An immutable vault stops early deletion of recovery points. Locking it is irreversible."
+    - "MUA uses a Resource Guard in a separate subscription or tenant."
+  mistakes:
+    - "Using ReadOnly on a resource that needs to write, such as a storage account whose keys are listed."
+    - "Putting the Resource Guard in the same subscription and same hands as the backup admin."
+    - "Locking an immutable vault before testing."
+  examTips:
+    - "\"Prevent accidental delete\" = **CanNotDelete lock**."
+    - "\"Second person must approve\" = **multi-user authorization** with Resource Guard."
+    - "\"Attacker disables protection\" = **always-on soft delete** and **immutable vault**."
+  quick:
+    - q: "Which lock stops deletion but allows changes?"
+      a: "CanNotDelete."
+    - q: "Which soft-delete setting can't be turned off?"
+      a: "Always-on."
+    - q: "What protects against deleting recovery points early?"
+      a: "An immutable vault."
+    - q: "Where should the Resource Guard be?"
+      a: "In another subscription or tenant."
+    - q: "Does a lock stop an Owner?"
+      a: "Yes, until the lock is removed."
+references:
+  - title: "Security overview for Azure Backup"
+    url: https://learn.microsoft.com/azure/backup/security-overview
+  - title: "Multi-user authorization for Azure Backup"
+    url: https://learn.microsoft.com/azure/backup/multi-user-authorization-concept
+  - title: "Lock your Azure resources to protect your infrastructure"
+    url: https://learn.microsoft.com/azure/azure-resource-manager/management/lock-resources
+related:
+  - azure-policy-security-controls
+  - rbac-built-in-and-custom-roles
+  - security-as-code
+---
+
+## Start with a question
+
+<Story question="If someone gets admin access, can they delete your production database and its backups in the same minute?">
+
+That's the ransomware playbook: get an admin account, delete the data, delete the backups, then ask for money.
+
+Defence is layers that make each step slower or impossible: a **lock** against accidents, **soft delete** to undo deletes, an **immutable** vault so backups can't be altered, and **a second person** for the dangerous actions.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A bank vault has a door that needs two keys held by two different people.
+
+Even if a thief steals one key, they can't open it alone. And everything put inside is kept in a box with a timer, so it can't be thrown away early.
+
+The **lock** is the warning sign, **soft delete** is the recycle bin, **immutable** is the timer box, and **MUA** is the second key.
+
+</Eli10>
+
+## The technical explanation
+
+### Resource locks
+
+| Lock | Authorized users can | Cannot |
+| --- | --- | --- |
+| **CanNotDelete** | Read and modify | Delete |
+| **ReadOnly** | Read | Modify or delete |
+
+- Locks are inherited by child resources.
+- They apply to the **management plane** only. A CanNotDelete lock on a storage account doesn't stop someone deleting blobs.
+- **ReadOnly** can have side effects: a ReadOnly lock on a storage account blocks listing keys, since that is a POST operation.
+- Removing a lock needs `Microsoft.Authorization/locks/*`, held by Owner and User Access Administrator.
+
+```bash
+az lock create --name keep-prod-db --lock-type CanNotDelete \
+  --resource-group rg-sec-prod --resource-name sql-orders-prod \
+  --resource-type Microsoft.Sql/servers
+```
+
+### Azure Backup security layers
+
+| Layer | What it does |
+| --- | --- |
+| **Soft delete** | Deleted backup data stays for 14 to 180 days. **Always-on** can't be disabled |
+| **Immutable vault** | Blocks operations that could lose data, such as deleting recovery points or reducing retention. **Locked** immutability is irreversible |
+| **Multi-user authorization** | Sensitive operations (disable soft delete, change policy, reduce retention) need approval through a **Resource Guard** |
+| **Encryption** | Data encrypted at rest with platform keys, or a **customer-managed key** in Key Vault |
+| **RBAC and managed identity** | Backup Contributor and Backup Operator roles limit who does what |
+| **Private endpoints** | Keep traffic to the vault off the public internet |
+
+### Resource Guard setup
+
+1. Create a **Resource Guard** in a different subscription (or tenant), owned by a security team.
+2. Give the backup admins **Reader** on it, and the approvers the **Backup MUA Operator** role.
+3. Associate the vault with the guard.
+4. When an admin runs a protected operation, they request access and the guard owner approves it.
+
+### Order of defence
+
+Lock to stop accidents, RBAC to limit who, soft delete to recover, immutability to prevent tampering, MUA to prevent a single person doing harm, and logs and alerts to see attempts.
+
+<TryIt labs="sec-id-locks-backup" text="Add a CanNotDelete lock and see the blocked delete, then turn on always-on soft delete and recover deleted backup data." />
+
+<Callout type="exam">
+Match the threat to the control. "Accidental deletion" is a **lock**. "Attacker disables backup protection" is **always-on soft delete** and **MUA**. "Backups must not be altered for 30 days" is an **immutable vault**. "A single admin can't approve their own change" is a **Resource Guard** in another subscription.
+</Callout>
+
+<DeepDive title="Locks and Azure Policy are different">
+
+A lock prevents a particular resource from being deleted or changed. A policy decides which resources may exist and how they're configured. Use both: Policy to require locks or deny risky settings, and locks for resources that must never disappear, such as the vault holding keys for encryption.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Tailspin Manufacturing (fictional)"
+  industry="Manufacturing"
+  problem="A script run in the wrong subscription deleted a resource group, and the backup vault with it."
+  service="CanNotDelete locks on the production resource groups, a Recovery Services vault with always-on soft delete (30 days), a locked immutable vault for the finance data, and a Resource Guard in the security subscription."
+  why="Deleting data takes a second person and leaves a recovery window."
+  outcome="A later test of a compromised-admin scenario failed to remove any recovery point, and the restore drill finished in under an hour."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={['Protecting critical resources from accidental deletion.', 'Defending backups against ransomware and insider threats.', 'Meeting rules for tamper-proof retention.']}
+  avoid={['ReadOnly locks on resources that must write or list keys.', 'Using locks as a replacement for RBAC.']}
+/>

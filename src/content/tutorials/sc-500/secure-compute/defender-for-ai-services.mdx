@@ -1,0 +1,182 @@
+---
+title: "Defender for AI Services and the Data and AI Security Dashboard"
+seoTitle: Defender for AI Services and Data and AI Dashboard | SC-500
+description: Turn on Defender for AI Services in Defender for Cloud, choose its components, and read the Data and AI security dashboard to monitor AI workload risk.
+answer: >-
+  **Defender for AI Services** is the Defender for Cloud plan that watches your Azure AI workloads for attacks such as **prompt injection**, **data leakage** and **wallet abuse**. Turn it on under **Environment settings**, then choose its components: **suspicious prompt evidence**, **data security for AI interactions** (a paid Purview feature, not part of the plan) and **AI model security**. The **Data and AI security dashboard** brings posture, attack paths, recommendations and AI alerts into one view, and it needs **Defender CSPM** and the Microsoft.Security resource provider for full results.
+updated: 2026-12-21
+readingMinutes: 10
+keyTerms:
+  - term: Defender for AI Services
+    definition: A Defender for Cloud workload protection plan that detects threats against Azure AI services, including prompt attacks and data leaks.
+  - term: Suspicious prompt evidence
+    definition: A plan component that adds redacted snippets of suspicious prompts and responses to alerts. When off, Defender still analyses them but masks the content.
+  - term: Data security for AI interactions
+    definition: A component that lets Microsoft Purview analyse prompts and responses for classification, audit and compliance. It's a paid Purview feature.
+  - term: AI model security
+    definition: Scanning of models registered in Azure Machine Learning registries for malware, serialization problems and missing scans.
+  - term: Data and AI security dashboard
+    definition: A Defender for Cloud page that shows data and AI resources, protection coverage, attack paths, recommendations and threat alerts together.
+  - term: Prompt Shields
+    definition: An Azure AI Content Safety capability that detects direct and indirect prompt injection. Defender for AI Services uses it to produce alerts.
+interview:
+  - level: beginner
+    q: What does Defender for AI Services add that content filters don't?
+    a: >-
+      Content filters sit in the model path and block or annotate. Defender watches the workload as a security team would: it raises alerts about attacks, ties them to the resource and sends them to the same incident queue as other threats.
+    followUps: []
+  - level: intermediate
+    q: Alerts show up but the prompt text is masked. What setting do you change?
+    a: >-
+      User prompt evidence under the AI services plan settings. With it off, Defender keeps analysing prompts for threats, but the alert hides the content.
+    followUps:
+      - q: Is prompt evidence your data?
+        a: >-
+          Yes. Prompts and responses are customer data, so the setting is a decision for the data owner, and sensitive values are redacted automatically.
+  - level: experienced
+    q: The Data and AI security dashboard shows empty tiles for sensitive data. What's missing?
+    a: >-
+      Probably Defender CSPM with sensitive data discovery, or the storage and database plans, or the Microsoft.Security resource provider isn't registered on that subscription. The dashboard shows only what the enabled plans can see.
+    followUps: []
+  - level: scenario
+    q: A team asks you to monitor their Foundry agents for jailbreak attempts. What do you enable, and where?
+    a: >-
+      The AI services threat protection plan on their subscription in Defender for Cloud, with prompt evidence on if their data owner agrees. Alerts then flow to the Defender portal for triage.
+    followUps: []
+revision:
+  keyPoints:
+    - "Enable under Defender for Cloud, Environment settings, subscription, AI services plan."
+    - "Components: suspicious prompt evidence, data security for AI interactions (paid Purview), AI model security."
+    - Threat protection uses Prompt Shields and Microsoft threat intelligence to detect prompt injection, data leaks and wallet abuse.
+    - The Data and AI dashboard is subscription-level and depends on the plans you enable, mainly Defender CSPM.
+    - Register Microsoft.Security on each subscription you want in the dashboard.
+  mistakes:
+    - Assuming data security for AI interactions is included in the Defender for AI Services price.
+    - Turning on the plan and expecting the dashboard to show sensitive data without Defender CSPM sensitive data discovery.
+    - Forgetting the Microsoft.Security resource provider registration.
+  examTips:
+    - '"Alerts show masked prompts" = enable **user prompt evidence**.'
+    - '"Scan models in Azure Machine Learning registries" = **AI model security**.'
+    - '"One page for AI and data risk" = the **Data and AI security dashboard**.'
+  quick:
+    - q: Where do you turn on Defender for AI Services?
+      a: Defender for Cloud, Environment settings, the subscription, AI services plan.
+    - q: Which component lets Purview inspect prompts and responses?
+      a: Data security for AI interactions.
+    - q: Which service provides the prompt-attack detection that feeds the alerts?
+      a: Azure AI Content Safety Prompt Shields.
+    - q: Which plan must be on for full Data and AI dashboard coverage?
+      a: Defender CSPM, with its sensitive data discovery extension.
+    - q: At what level does the dashboard feature work?
+      a: Subscription level.
+references:
+  - title: Enable threat protection for AI services
+    url: https://learn.microsoft.com/azure/defender-for-cloud/ai-onboarding
+  - title: Data and AI security dashboard
+    url: https://learn.microsoft.com/azure/defender-for-cloud/data-aware-security-dashboard-overview
+  - title: What is Microsoft Defender for Cloud?
+    url: https://learn.microsoft.com/azure/defender-for-cloud/defender-for-cloud-introduction
+  - title: Protect your organization's use of AI apps and data
+    url: https://learn.microsoft.com/security/security-for-ai/protect
+related:
+  - ai-gateway-api-management
+  - foundry-agent-guardrails
+  - ai-data-oversharing-and-dspm
+---
+
+## Start with a question
+
+<Story question="Someone is sending thousands of crafted prompts to your company's Foundry chatbot, trying to make it leak customer data and run up a bill. Who tells you?">
+
+The model's content filter blocks some of it, and that's useful, but it won't page you. Your security team lives in Defender and the incident queue. They need an alert that says "prompt injection against this AI resource, from this source, here's the suspicious prompt".
+
+**Defender for AI Services** is the plan that creates those alerts. The **Data and AI security dashboard** is the page where you check, at any time, which AI and data resources exist, which are covered and what the top risks are.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A shop already has a filter on its front door that turns away people carrying water balloons. That's the content filter.
+
+Defender is the security guard in the control room. The guard watches the cameras, notices the same person trying six different doors, and rings the alarm so a manager comes.
+
+The dashboard is the big map on the wall that shows every door in the shop and which ones have a camera.
+
+</Eli10>
+
+## The technical explanation
+
+### Enable the plan
+
+In the **Azure portal**, open **Microsoft Defender for Cloud**, then **Environment settings**, select the **subscription**, find **AI services** and turn the plan **On**. Select **Settings** to choose components. You need **Owner** or **Contributor** on the subscription.
+
+| Component | What it does | Cost note |
+| --- | --- | --- |
+| **Suspicious prompt evidence** | Adds suspicious parts of prompts and responses to alerts, with sensitive data redacted. Off means Defender still analyses them but masks the content in alerts. | In the plan |
+| **Data security for AI interactions** | Lets Microsoft Purview see prompts, responses and metadata for classification, audit, insider risk, communication compliance and eDiscovery. | A **paid Purview feature**, not part of the plan |
+| **AI model security** | Scans models in Azure Machine Learning registries for serialization issues, malware and missing scans. | In the plan |
+
+Threat protection for AI uses native integration with Azure OpenAI and **Azure AI Content Safety Prompt Shields**, plus Microsoft threat intelligence. It watches for direct and indirect **prompt injection**, **sensitive data leaks**, **data poisoning**, and **wallet abuse** or denial-of-service patterns. Alerts show in Defender for Cloud and in the Defender portal, where prompt evidence appears as part of the alert.
+
+<TryIt labs="sec-cp-defender-for-ai" text="Use the right plan name, switch on AI threat protection with prompt evidence, then add the Containers and App Service plans next to it." />
+
+### Read the Data and AI security dashboard
+
+Open **Defender for Cloud** and find **Data and AI security**. It works at **subscription level**, and it only shows what the enabled plans can see. For full results turn on:
+
+- **Defender CSPM** and its **sensitive data discovery** extension
+- **Defender for Storage** and **Defender for Databases**
+- **Threat protection for AI workloads**
+
+Then register each subscription for the **Microsoft.Security** resource provider and make sure your account has `Microsoft.Security/assessments/read`, `assessments/subassessments/read` and `alerts/read` (the lowest role the page names is **Security explorer**).
+
+What the page shows:
+
+| Area | Contents |
+| --- | --- |
+| Overview | Data and AI resources, protection coverage, attack paths, recommendations |
+| Data closer look | Sensitive data discovery, data threat protection, security explorer queries, internet-exposed data resources |
+| **AI closer look** | **AI discovery** of all AI resources, **AI threat protection** (prompts scanned and alerts by severity), **AI queries** in security explorer (for example sensitive data used for grounding), and **internet-exposed resources used for grounding** |
+
+Use the security explorer queries to answer practical questions, such as "which storage accounts that ground an AI app are public and contain sensitive data". Then follow the recommendation or attack path to fix it.
+
+<Callout type="exam">
+Keep plan, component and dashboard apart. The **plan** is Defender for AI Services. **Prompt evidence** changes what an alert shows. **Data security for AI interactions** is Purview's feature and costs extra. The **dashboard** needs **CSPM** (and the other plans) to be useful, and is **subscription-level**. If a scenario says alerts hide prompt text, the answer is **prompt evidence**, not a role or a policy.
+</Callout>
+
+<DeepDive title="Where Defender for AI sits among the other AI controls">
+
+Think in three phases. Before runtime, **CSPM and the dashboard** find exposed grounding data and weak configuration. At runtime, **Defender for AI Services** raises alerts about attacks, and Foundry **guardrails** or an **AI gateway** can block them inline. After the fact, **Defender XDR** and **Purview** help you investigate and prove what happened. None of these replaces the others. The plan watches and alerts, and it doesn't block.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Northwind Health (fictional)"
+  industry="Healthcare"
+  problem="A patient-help assistant on Foundry used a storage account of clinic documents. Security had no alerts for prompt attacks and didn't know the storage account was reachable from the internet."
+  service="Defender for AI Services with prompt evidence on, Defender CSPM with sensitive data discovery, and the Data and AI security dashboard for weekly review."
+  why="The plan gives security alerts for prompt attacks in their normal queue, and the dashboard's internet-exposed grounding resources view found the open storage account."
+  outcome="The storage account moved behind a private endpoint, and a jailbreak attempt two weeks later produced an alert with the redacted prompt attached."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={[
+    'You run Azure OpenAI or Foundry workloads in production and want security alerts for attacks against them.',
+    'You need a single view of AI and data resources, coverage gaps and exposed grounding data.',
+    'Security operations already works in Defender for Cloud or the Defender portal.',
+  ]}
+  avoid={[
+    'Expecting the plan to block prompts. It detects and alerts, so pair it with guardrails or a gateway for prevention.',
+    'Turning on prompt evidence without agreeing with the data owner, since prompts are customer data.',
+  ]}
+  alternatives={[
+    '<strong>Foundry guardrails</strong> to block harmful content inside the model or agent.',
+    '<strong>Purview DSPM</strong> for AI data posture across Microsoft 365 as well as Azure.',
+  ]}
+/>

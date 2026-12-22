@@ -1,0 +1,156 @@
+---
+title: "Secure Virtual WAN Hubs and VPN Connections"
+seoTitle: "Secure Virtual WAN Hubs and VPN Connections | SC-500"
+description: "Secure Azure Virtual WAN for SC-500: secured hubs, routing intent, point-to-site Entra authentication, and IPsec policies for site-to-site VPN."
+answer: "**Azure Virtual WAN** puts a managed **hub** in each region that connects branches, users and VNets. To inspect traffic you convert it to a **secured hub** with **Azure Firewall** (or a supported NVA or SaaS security solution) and set **routing intent** with one **private traffic** policy and one **internet traffic** policy per hub. **Point-to-site** users can sign in with **Microsoft Entra ID**, which needs the **OpenVPN** protocol and the Azure VPN Client. **Site-to-site** tunnels can use custom **IPsec/IKE policies** instead of the defaults."
+updated: 2026-12-21
+readingMinutes: 10
+keyTerms:
+  - term: "Virtual WAN hub"
+    definition: "A Microsoft-managed virtual network per region that hosts gateways (VPN, ExpressRoute, point-to-site) and optional security appliances."
+  - term: "Secured hub"
+    definition: "A hub with Azure Firewall deployed in it, managed through Azure Firewall Manager."
+  - term: "Routing intent"
+    definition: "A hub setting that sends private traffic, internet traffic or both through a chosen next hop such as the hub's Azure Firewall, an NVA or a SaaS solution."
+  - term: "Point-to-site VPN"
+    definition: "Client-to-hub connectivity. Authentication choices include Entra ID, certificates and RADIUS, depending on the tunnel type."
+  - term: "IPsec/IKE policy"
+    definition: "The negotiated encryption, integrity and key exchange settings on a site-to-site tunnel. A custom policy overrides the defaults."
+  - term: "Azure Firewall Manager"
+    definition: "The place where you define firewall policies and convert hubs to secured hubs."
+interview:
+  - level: beginner
+    q: "What makes a Virtual WAN hub a secured hub?"
+    a: "Azure Firewall (or a supported security solution) is deployed in it and routing intent sends traffic through it. Without those, the hub only routes."
+    followUps: []
+  - level: intermediate
+    q: "Which tunnel type do you need for Entra ID sign-in on point-to-site, and why?"
+    a: "OpenVPN, using the Azure VPN Client. Entra authentication relies on tokens from the client and isn't available over IKEv2 or SSTP."
+    followUps: []
+  - level: experienced
+    q: "How does routing intent change how you inspect branch-to-branch traffic?"
+    a: "I set a private traffic policy that points at the hub firewall, so branch to VNet and branch to branch traffic is sent through it, and an internet traffic policy so outbound internet goes through it too. I get one control point per hub, but each secured hub needs its own firewall."
+    followUps: []
+  - level: scenario
+    q: "A partner site's VPN device only supports specific ciphers. What do you configure?"
+    a: "A custom IPsec/IKE policy on that site-to-site connection with the cipher, hash, DH group and PFS the device supports, then confirm the tunnel comes up and the device uses the same policy."
+    followUps: []
+revision:
+  keyPoints:
+    - "A hub is a managed VNet per region. A secured hub adds Azure Firewall."
+    - "Routing intent has one private and one internet policy per hub, next hop firewall, NVA or SaaS."
+    - "Each secured hub needs its own firewall."
+    - "Entra ID authentication for point-to-site needs OpenVPN and the Azure VPN Client."
+    - "Custom IPsec/IKE policies suit partner devices with fixed cipher requirements."
+    - "Manage security policy centrally in Azure Firewall Manager."
+  mistakes:
+    - "Choosing IKEv2 for point-to-site and expecting Entra sign-in."
+    - "Assuming one firewall protects every hub."
+    - "Forgetting that the internet and private policies are separate settings."
+  examTips:
+    - "\"Inspect traffic between branches in Virtual WAN\" = **secured hub + routing intent (private traffic)**."
+    - "\"Users sign in to VPN with Entra ID\" = **OpenVPN + Azure VPN Client**."
+    - "\"Manage firewall policy across hubs\" = **Azure Firewall Manager**."
+    - "\"Partner device needs specific ciphers\" = **custom IPsec/IKE policy**."
+  quick:
+    - q: "What is routing intent?"
+      a: "A hub setting that sends private and/or internet traffic to a chosen security next hop."
+    - q: "Which protocol is needed for Entra ID on point-to-site?"
+      a: "OpenVPN."
+    - q: "How many routing policies per hub of each type?"
+      a: "One private and one internet."
+    - q: "Which service manages secured hubs?"
+      a: "Azure Firewall Manager."
+    - q: "Can one firewall cover all hubs?"
+      a: "No. Each secured hub needs its own."
+references:
+  - title: "How to configure Virtual WAN Hub routing intent and routing policies"
+    url: https://learn.microsoft.com/azure/virtual-wan/how-to-routing-policies
+  - title: "Virtual WAN FAQ"
+    url: https://learn.microsoft.com/azure/virtual-wan/virtual-wan-faq
+related:
+  - "azure-firewall"
+  - "entra-private-access"
+  - "network-watcher-effective-rules"
+---
+
+## Start with a question
+
+<Story question="Twelve branches, three regions and a hundred remote workers. Where does the inspection happen?">
+
+If every branch builds its own tunnels and its own firewall, the answer is "twelve places, inconsistently". **Virtual WAN** gives each region one managed hub that everything connects to.
+
+Put **Azure Firewall** in the hub, set **routing intent** and every packet to or from the branches takes a turn through it. Remote workers join the same hub with **point-to-site VPN** and sign in with their work account.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Think of an airport hub. Every plane (branch, laptop, VNet) lands at the hub instead of flying to every other city directly.
+
+The hub has a **security checkpoint** (Azure Firewall). **Routing intent** is the sign that says "everyone goes through the checkpoint, even if you are only changing planes". Travelers show their **work ID** (Entra ID) at the point-to-site door, and each partner tunnel can use its own secret handshake (**IPsec policy**).
+
+</Eli10>
+
+## The technical explanation
+
+### Hubs and secured hubs
+
+A Virtual WAN is a global resource, and each **hub** is a Microsoft-managed VNet in one region with an address range you choose. The hub hosts the **site-to-site VPN**, **point-to-site VPN** and **ExpressRoute** gateways. To filter traffic you deploy Azure Firewall into the hub, which makes it a **secured hub**. You manage it with **Azure Firewall Manager** and share a **firewall policy** across hubs.
+
+### Routing intent
+
+| Policy | Traffic it sends to the next hop |
+| --- | --- |
+| Private traffic | Branch to VNet, VNet to VNet, branch to branch (RFC 1918 and other private prefixes) |
+| Internet traffic | Traffic going out to the internet, including a default route |
+
+Each hub can have **one private and one internet policy**. The next hop is the hub's Azure Firewall, a network virtual appliance or a SaaS security solution. A secured hub needs its own firewall, so a three-region design has three.
+
+### Point-to-site and site-to-site
+
+| Feature | Notes |
+| --- | --- |
+| P2S authentication | Entra ID (OpenVPN + Azure VPN Client), Azure certificate, RADIUS |
+| P2S tunnel types | OpenVPN, IKEv2, or both. Entra ID needs OpenVPN |
+| S2S IPsec policy | Defaults negotiate common ciphers. A custom policy fixes cipher, integrity, DH group, PFS and SA lifetimes |
+| Redundancy | Active-active tunnels to two gateway instances |
+
+```bash
+# VPN gateway used in the practice lab (a regular VNet gateway)
+az network public-ip create -g rg-vpn -n pip-gw --sku Standard --allocation-method Static
+az network vnet-gateway create -g rg-vpn -n vgw-hub --vnet vnet-hub --public-ip-addresses pip-gw --gateway-type Vpn --vpn-type RouteBased --sku VpnGw1
+```
+
+<TryIt labs="sec-dn-vpn-gateway,sec-dn-vwan-secured-hub" text="Build the VPN gateway prerequisites and see why a Basic public IP is refused, then create a secured Virtual WAN hub with routing intent. Branch tunnels are not simulated." />
+
+<Callout type="exam">
+Words to match: "**inspect branch-to-branch traffic**" is **routing intent with a private traffic policy**. "**Sign in with Entra ID**" is **OpenVPN and the Azure VPN Client**. "**Manage firewalls for several hubs**" is **Azure Firewall Manager**. A hub does not filter anything until a **firewall** is in it **and** routing intent points at it.
+</Callout>
+
+<DeepDive title="Why is the hub firewall not enough for spoke VNet to spoke VNet in the same hub?">
+
+Without routing intent, VNet connections to the same hub can talk to each other directly through the hub router and skip the firewall. A private traffic policy changes the route so those flows go through the firewall, which is the setting the "inspect all east-west traffic" requirement is really asking for.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Wingtip Manufacturing (fictional)"
+  industry="Manufacturing"
+  problem="Plants connected with individual tunnels and local firewalls, with different rules in each, and remote engineers using a certificate VPN no one could audit."
+  service="A Virtual WAN with secured hubs in two regions, routing intent for private and internet traffic, one firewall policy shared through Firewall Manager, and Entra ID sign-in for point-to-site users."
+  why="One policy governs every site, and users are identified by their work account in the logs."
+  outcome="Rule drift between plants disappeared, and removing a leaver's access takes one account change."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Many branches and users across regions.","Central inspection of branch and VNet traffic.","Entra-based VPN sign-in with Conditional Access."]}
+  avoid={["A single VNet and one office. A VPN gateway is enough.","Assuming one firewall covers all regional hubs.","IKEv2-only tunnels when Entra sign-in is required."]}
+  alternatives={["<strong>Hub-and-spoke with Azure Firewall</strong> in your own VNet when you want full control.","<strong>Microsoft Entra Private Access</strong> to replace the user VPN altogether.","<strong>ExpressRoute</strong> for private, non-internet connectivity."]}
+/>
