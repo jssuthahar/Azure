@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-undo-the-update', lesson: 'design-database-backup-and-recovery',
+  main: 'UPDATE without WHERE. <em>Now what?</em>', sub: 'Point-in-time restore, long-term retention and geo-restore.',
+  summary: 'A developer changes every price by mistake. Point-in-time restore creates a new database from the minute before. Long-term retention answers an auditor years later, geo-restore covers a lost region, and Cosmos DB and SQL in a VM have their own backup choices.',
+  nodes: { dev: 'user|Developer|10:42 am|0,0', db: 'db|Azure SQL|live prices|1,0', pit: 'clock|Restored copy|as of 10:41|2,0', aud: 'file|Auditor|asks about 2020|0,1', ltr: 'layers|Long-term copies|up to 10 years|1,1', geo: 'globe|Geo-restore|another region|2,1', vm: 'server|SQL in a VM|Azure Backup|0,2', cos: 'sparkle|Cosmos DB|continuous backup|1,2' },
+  steps: [
+    { title: 'Every price is now 1', key: 'Every price', desc: 'One missing WHERE changed the whole table.', status: 'UPDATE Products SET Price = 1', say: "At ten forty two, a developer runs an update and forgets the where. Every price in the shop is now one rupee, and orders are flying in.", on: 'dev db', down: 'db', send: ['dev>db UPDATE!bad'], tag: { db: 'all prices = 1!bad' } },
+    { title: 'Go back one minute', key: 'one minute', desc: 'Azure SQL backs up automatically. Restore to any point in 1 to 35 days.', status: 'point-in-time restore', say: "Don't panic. Azure SQL has been backing itself up all along. Use point-in-time restore and ask for the database as it was at ten forty one.", on: 'pit', ok: 'pit', send: ['db>pit as of 10:41!ok'] },
+    { title: 'It arrives as a new database', key: 'new database', desc: 'The original is not overwritten. Copy rows back or swap the names.', status: 'restore → new database', say: "Notice that it arrives as a new database, next to the broken one. You can copy the prices back or swap the names. Plan for that time in your RTO.", hot: 'pit', send: ['pit>db copy prices!ok'], ok: 'db' },
+    { title: 'An auditor asks about 2020', key: 'auditor', desc: 'Long-term retention keeps weekly, monthly or yearly full copies for up to 10 years.', status: 'LTR · up to 10 years', say: "Next week, an auditor wants figures from six years ago. Thirty five days won't reach that far. Long-term retention keeps full copies for up to ten years.", on: 'aud ltr', ok: 'ltr', send: ['aud>ltr 2020 please', 'ltr>aud here!ok'] },
+    { title: 'The whole region is gone', key: 'region', desc: 'Geo-restore needs geo-redundant backup storage, chosen in advance.', status: 'geo-restore · hours', say: "If the region is lost, geo-restore rebuilds the database somewhere else. It only works if you chose geo-redundant backup storage beforehand, and it can take hours.", on: 'geo', down: 'db', send: ['db>geo backup copy!warn'], tag: { geo: 'plan ahead!warn' } },
+    { title: 'Not every database is the same', key: 'Not every', desc: 'SQL in a VM uses Azure Backup. Cosmos DB offers continuous backup.', status: 'VM · Cosmos DB', say: "Two more to remember. SQL Server in a VM isn't backed up for you, so add Azure Backup. For Cosmos DB, turn on continuous backup if you need to pick a point in time.", on: 'vm cos', hot: 'vm cos', tag: { vm: 'you set it up!warn', cos: 'turn it on!ok' } },
+  ],
+  end: ['Minutes, years or another region', 'Point-in-time restore for mistakes, long-term retention for auditors, geo-restore for a lost region.'],
+});

@@ -1,0 +1,158 @@
+---
+title: "Design High Availability for Compute"
+seoTitle: "Azure Compute High Availability Design | AZ-305"
+description: "Recommend compute availability: availability sets, zones, scale sets, App Service and AKS zone redundancy, load balancing, SLAs and cost trade-offs."
+answer: "Remove single points of failure at the level the requirement names. For a **rack or host** failure use an **availability set** (99.95%), for a **datacenter** failure spread instances over **availability zones** (99.99%), and for a **region** failure deploy to a second region. Put a **load balancer with health probes** in front and use **scale sets** to replace and add instances."
+updated: 2026-12-28
+readingMinutes: 11
+keyTerms:
+  - term: "Fault domain"
+    definition: "A group of VMs that share a power source and network switch in a datacenter."
+  - term: "Update domain"
+    definition: "A group of VMs that Azure can restart together during platform maintenance."
+  - term: "Zone redundancy"
+    definition: "Running copies in several availability zones so the loss of one zone doesn't stop the service."
+  - term: "Virtual Machine Scale Set"
+    definition: "A group of VMs managed together, with autoscale, health repair and zone spreading."
+interview:
+  - level: beginner
+    q: "What's the difference between an availability set and availability zones?"
+    a: "A set spreads VMs across racks and update groups inside one datacenter. Zones are separate datacenters with their own power and cooling, so they survive a bigger failure."
+    followUps: []
+  - level: intermediate
+    q: "Why isn't a single VM highly available, even with premium disks?"
+    a: "It still has one host, one disk set and a restart during some maintenance. A single VM SLA depends on the disk type and is lower than for two or more instances, and there's nothing to take over if it fails."
+    followUps: []
+  - level: scenario
+    q: "A legacy app can't run two copies at once. What do you recommend?"
+    a: "I'd say high availability is limited and agree an RTO. Zone-redundant disks and a standby that can start in another zone, or Site Recovery zone to zone, can shorten recovery, but it isn't the same as two live copies."
+    followUps: []
+  - level: architecture
+    q: "Design a web tier that survives a zone outage and handles a sale-day spike."
+    a: "A zone-spanning Flexible scale set or zone-redundant App Service, a Standard load balancer or Application Gateway v2 across zones, health probes, automatic repairs, autoscale with a minimum of one instance per zone, and a database that is also zone redundant."
+    followUps: []
+revision:
+  keyPoints:
+    - "Availability set: 99.95% for two or more VMs, protects against rack and update events."
+    - "Zones: 99.99% for two or more VMs in two or more zones."
+    - "A VM can't be in an availability set and a zone."
+    - "Flexible scale sets are the recommended way to spread VMs."
+    - "App Service zone redundancy needs Premium v2 to v4 with at least two instances."
+  mistakes:
+    - "Making the web tier zone redundant while the database sits in one zone."
+    - "Adding instances with no health probe."
+  examTips:
+    - "\"Datacenter failure\" = **availability zones**."
+    - "\"Rack failure or planned maintenance, no zones in region\" = **availability set**."
+    - "\"Region failure\" = a second region with global routing."
+  quick:
+    - q: "What SLA do two VMs across zones get?"
+      a: "Two VMs across zones get a 99.99% SLA."
+    - q: "What SLA does an availability set give?"
+      a: "An availability set gives a 99.95% SLA."
+    - q: "Which orchestration mode should new scale sets use?"
+      a: "New scale sets should use flexible orchestration."
+    - q: "Can a VM be in a zone and an availability set?"
+      a: "No, a VM can't be in both an availability zone and an availability set."
+    - q: "What removes a failed instance from traffic?"
+      a: "A load balancer health probe."
+references:
+  - title: "Availability options for Azure Virtual Machines"
+    url: https://learn.microsoft.com/azure/virtual-machines/availability
+  - title: "Scale set orchestration modes"
+    url: https://learn.microsoft.com/azure/virtual-machine-scale-sets/virtual-machine-scale-sets-orchestration-modes
+  - title: "Reliability in Azure App Service"
+    url: https://learn.microsoft.com/azure/reliability/reliability-app-service
+related:
+  - "design-recovery-objectives-and-site-recovery"
+  - "design-relational-data-high-availability"
+  - "design-compute-backup-and-recovery"
+---
+
+## Start with a question
+
+<Story question="Your app runs on three servers. They're all in the same building. Are you safe?">
+
+Safe from one server dying, yes. Safe from the building losing power or cooling, no.
+
+High availability is deciding **which failure you want to survive**, then putting copies on the far side of that failure.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+You keep your lunch money in three pockets. If one pocket has a hole, you still eat. That's an **availability set**.
+
+If your whole bag gets left on the bus, three pockets don't help. So you leave some money at home too. That's **zones**, and another city is a **second region**.
+
+</Eli10>
+
+## Visual: compute high availability in motion
+
+Break a rack, then a datacenter, then a region, and see which design is still standing.
+
+<Explainer id="arc-lose-a-zone" />
+
+## The technical explanation
+
+### Match the failure to the design
+
+| Requirement | Recommend | Uptime SLA for VMs |
+| --- | --- | --- |
+| One VM, short outages accepted | Single VM with premium disks | Lower, set by disk type |
+| Survive rack failure or platform updates, no zones | Availability set | 99.95% |
+| Survive a datacenter failure | Two or more VMs in two or more zones | 99.99% |
+| Elastic, self-healing VM tier | Flexible scale set across zones | 99.99% with multiple zones |
+| Survive a region failure | Deploy to a second region with Front Door or Traffic Manager | Depends on the whole design |
+
+### Beyond VMs
+
+| Platform | How to get zone resilience |
+| --- | --- |
+| App Service | Zone-redundant Premium v2 to v4 plan, at least two instances |
+| AKS | Node pools across zones, pods spread by topology rules |
+| Container Apps | Enable zone redundancy when you create the environment |
+| Load Balancer, Application Gateway v2 | Zone-redundant front ends |
+
+### What rules an option out
+
+- **Availability sets** are out when the requirement is a datacenter failure.
+- **Zones** are out when the region doesn't offer them, or when parts must sit very close for latency.
+- **A single VM** is out for anything that must keep serving.
+- **Scale sets** are out for a stateful app that can't run more than one copy, unless the state moves elsewhere.
+- **Region design** is out if the requirement forbids data leaving the region and no suitable pair exists.
+
+<TryIt labs="arc-bc-compute-ha" text="Build an availability set, try to add a zone to it, then spread a scale set across three zones." />
+
+### Cost and complexity
+
+Zones themselves cost nothing extra, but two or three copies do, and data moving between zones can add charges. Keep enough capacity so that losing a zone doesn't overload the others. With three zones and a requirement to carry full load after one fails, run about half as many instances again as the minimum you need.
+
+<Callout type="exam">
+If the question says **datacenter** failure, choose zones. If it says **hardware failure or maintenance within a datacenter**, a set is enough. An answer that mixes "availability set" with "zone" for one VM is wrong.
+</Callout>
+
+<DeepDive title="The whole chain sets the number">
+SLAs multiply along a chain. A web tier at 99.99% in front of a database at 99.9% gives less than 99.9% together. Raise the weakest link first.
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Wide World Importers (fictional)"
+  industry="Retail"
+  problem="Checkout runs on two VMs in one availability set. A datacenter power event took it down for three hours, and the sale-day traffic is four times normal."
+  service="A Flexible scale set across three zones with a zone-redundant Standard load balancer, health probes, automatic repairs and autoscale, plus a zone-redundant database."
+  why="Zones remove the datacenter as a single point of failure and autoscale pays for the extra capacity only when needed."
+  outcome="A test that stops one zone's instances leaves checkout working, and the next sale needs no manual servers."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Web and API tiers that can run several copies.","Workloads with an uptime target above 99.9%.","Traffic that rises and falls."]}
+  avoid={["Paying for zones on a dev box that can be rebuilt.","Making one tier redundant while others are single.","Using high availability as a substitute for backup."]}
+  alternatives={["<strong>Azure App Service</strong> to get redundancy with less management.","<strong>Site Recovery</strong> when one copy can't run twice."]}
+/>

@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-choose-balancer', lesson: 'design-load-balancing-and-routing',
+  main: 'Two questions, <em>four balancers.</em>', sub: 'Global or regional? Web traffic or something else?',
+  summary: 'Two questions choose the service. Global web traffic uses Azure Front Door, regional web traffic uses Application Gateway, regional TCP or UDP uses Azure Load Balancer and global non-web traffic uses Traffic Manager. Real designs often combine two of them.',
+  nodes: { q: 'search|Two questions|global? web?|1,1', fd: 'globe|Front Door|global, web|0,0', tm: 'pin|Traffic Manager|global, DNS answer|2,0', ag: 'app|Application Gateway|regional, web|0,2', lb: 'net|Load Balancer|regional, TCP/UDP|2,2', u: 'users|Users everywhere|HTTPS|0,1', game: 'bolt|Game servers|UDP traffic|2,1', eu: 'pin|Europe|web servers|1,0', vm: 'server|Backend VMs|one region|1,2' },
+  steps: [
+    { title: 'Ask two things', key: 'two things', desc: 'Is it global or regional? Is it HTTP or something else?', status: 'global? · HTTP(S)?', say: "Four services all balance traffic, and people mix them up. You only need two questions. Is it global or in one region? Is it web traffic or something else?", on: 'q', hot: 'q' },
+    { title: 'Global and web: Front Door', key: 'Front Door', desc: 'It accepts users at the edge, caches and can add a WAF.', status: 'global + HTTP(S)', say: "A website for the whole world: global and web. That's Azure Front Door. It meets users close to home, caches content and sends them to the nearest healthy region.", on: 'fd u eu', ok: 'fd', send: ['u>fd https', 'fd>eu nearest!ok'] },
+    { title: 'Regional and web', key: 'Regional', desc: 'Application Gateway routes by path or host name and can add a WAF.', status: 'regional + HTTP(S)', say: "Inside one region, still web? That's Application Gateway. It can read the address, so slash images goes to one group of servers and slash pay to another.", on: 'ag vm', ok: 'ag', send: ['ag>vm /images', 'ag>vm /pay!ok'] },
+    { title: 'Regional, not web', key: 'not web', desc: 'Load Balancer passes TCP and UDP at very high speed.', status: 'regional + TCP/UDP', say: "A game server uses UDP, in one region. There's no web address to read, so use Azure Load Balancer. It simply passes the traffic on, very fast.", on: 'lb game', ok: 'lb', send: ['game>lb UDP', 'lb>vm any VM!ok'] },
+    { title: 'Global, not web', key: 'Global', desc: 'Traffic Manager answers DNS and never sees the traffic itself.', status: 'global + any protocol', say: "Global and not web? Traffic Manager answers the DNS question: go to this region. The traffic then flows directly. It's only a signpost, so a change can take a little while.", on: 'tm', ok: 'tm', send: ['game>tm which region?', 'tm>game Europe!ok'] },
+    { title: 'Often it\'s two together', key: 'two together', desc: 'Front Door across regions, Application Gateway or Load Balancer inside each.', status: 'Front Door → App Gateway → VMs', say: "Real designs often stack two of them: Front Door to pick the region, and Application Gateway to pick the server inside it. One answer for each layer.", ok: 'fd ag', dim: 'tm lb game', send: ['u>fd shop', 'fd>ag this region!ok', 'ag>vm this server!ok'] },
+  ],
+  end: ['Global? Web?', 'Yes, yes: Front Door. No, yes: Application Gateway. No, no: Load Balancer. Yes, no: Traffic Manager.'],
+});

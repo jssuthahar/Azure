@@ -1,0 +1,154 @@
+---
+title: "Design Database Scalability: Pools, Read Scale-Out and Sharding"
+seoTitle: "Azure SQL Pools, Read Scale-Out, Sharding | AZ-305"
+description: "Design database scalability in Azure SQL with scale up, elastic pools, read replicas, Hyperscale named replicas and sharding, and know the limits."
+answer: "**Scale up** first by adding vCores. Use an **elastic pool** when many databases peak at different times, **read replicas** (read scale-out or Hyperscale **named replicas**) when reads are the bottleneck, **Hyperscale** when size is the limit, and **sharding** only when writes outgrow one database."
+updated: 2026-12-28
+readingMinutes: 9
+keyTerms:
+  - term: "Elastic pool"
+    definition: "A shared set of vCores or eDTUs used by several databases on one logical server."
+  - term: "Read scale-out"
+    definition: "Sending read-only connections to a replica with ApplicationIntent=ReadOnly."
+  - term: "Named replica"
+    definition: "A Hyperscale read-only replica with its own name and compute size, sharing the same storage."
+  - term: "Sharding"
+    definition: "Splitting data across several databases by a key, such as customer ID."
+interview:
+  - level: beginner
+    q: "What does an elastic pool do?"
+    a: "It lets several databases share one pot of compute, so you don't pay for each one's peak."
+    followUps: []
+  - level: intermediate
+    q: "How does an app use a readable secondary?"
+    a: "It adds ApplicationIntent=ReadOnly to the connection string. Writes keep going to the primary, and reads can be slightly behind."
+    followUps: []
+  - level: architecture
+    q: "A SaaS product has 500 tenants and one very large one. How would you scale it?"
+    a: "Small tenants share elastic pools. The large one gets its own database, maybe Hyperscale with replicas. I keep a tenant catalogue so any tenant can be moved, which is the start of a sharded design."
+    followUps: []
+revision:
+  keyPoints:
+    - "Elastic pools suit unpredictable databases whose peaks don't line up."
+    - "General Purpose has no readable replica."
+    - "Business Critical includes read scale-out, and Hyperscale needs at least one replica."
+    - "Named replicas can have their own compute and access rules."
+    - "Sharding scales writes and size, and the application must route by shard key."
+  mistakes:
+    - "Adding read replicas to fix a write bottleneck."
+    - "Pooling databases that are all busy at once."
+    - "Sharding before trying scale up, pools and replicas."
+  examTips:
+    - "Many databases with variable, different peaks means elastic pool."
+    - "Offload reporting means read replica."
+    - "Writes beyond one database means sharding."
+  quick:
+    - q: "Which tiers offer read scale-out?"
+      a: "Business Critical, Premium and Hyperscale with replicas."
+    - q: "Where do pool databases live?"
+      a: "Elastic pool databases live on one logical server."
+    - q: "What splits writes across databases?"
+      a: "Sharding splits writes across databases."
+    - q: "Connection string setting for read replicas?"
+      a: "ApplicationIntent=ReadOnly."
+    - q: "Hyperscale replica with its own compute and name?"
+      a: "A named replica is a Hyperscale replica with its own compute and name."
+references:
+  - title: "Elastic pools"
+    url: https://learn.microsoft.com/en-us/azure/azure-sql/database/elastic-pool-overview
+  - title: "Read scale-out"
+    url: https://learn.microsoft.com/en-us/azure/azure-sql/database/read-scale-out
+  - title: "Hyperscale secondary replicas"
+    url: https://learn.microsoft.com/en-us/azure/azure-sql/database/service-tier-hyperscale-replicas
+  - title: "Elastic database tools for sharding"
+    url: https://learn.microsoft.com/en-us/azure/azure-sql/database/elastic-scale-introduction
+related:
+  - "choose-database-service-and-compute-tier"
+  - "design-caching-solution"
+  - "design-relational-data-high-availability"
+---
+
+## Start with a question
+
+<Story question="Your shop is slow. Do you need a bigger till, more tills, or a second shop?">
+
+A **bigger till** is scaling up. **More windows** that only answer price questions are read replicas. Several stalls **sharing one team of staff** is an elastic pool. Opening **branches by area**, each with its own customers, is sharding.
+
+Pick by what's actually crowded.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+If people mostly **read**, give them copies to read from.
+
+If many small databases take turns being busy, let them **share**.
+
+If one database gets too big or writes too much, **cut the data into pieces**.
+
+</Eli10>
+
+## Visual: database scaling in motion
+
+Four databases are slow for four different reasons. See which fix helps, and which one wastes money.
+
+<Explainer id="arc-scale-the-db" />
+
+## The technical explanation
+
+### Decision table
+
+| Bottleneck | Recommend | Effort |
+| --- | --- | --- |
+| Not enough CPU or memory | Scale up (more vCores) | Low |
+| Many databases, different peak times | Elastic pool | Low |
+| Reports slow down transactions | Read scale-out replica | Low to medium |
+| Analysts need their own size or access | Hyperscale named replica | Medium |
+| Database too large | Hyperscale | Medium |
+| Writes exceed one database | Sharding | High, app changes |
+
+### What rules an option out
+
+- **Read replicas** don't help writes. In General Purpose there's none to use.
+- **Elastic pools** don't pay off when every database is busy at the same time, or when databases sit on different logical servers.
+- **Sharding** is out when you need joins and transactions across all the data all the time.
+
+Replica reads can lag slightly behind the primary. If a screen must show the value you just saved, read it from the primary.
+
+```bash
+az sql elastic-pool create -g rg-arc-scale -s sql-arc-saas01 -n pool-tenants --capacity 4 --db-max-capacity 2
+az sql db replica create -g rg-arc-scale -s sql-arc-saas01 -n orders --partner-server sql-arc-saas01 --partner-database orders-reporting --secondary-type Named
+```
+
+<TryIt labs="arc-data-sql-scale" text="Pool a tenant database, hit the missing replica in General Purpose, then add a named replica." />
+
+<Callout type="exam">
+Name the bottleneck first: **compute, many databases, reads, size or writes**. Each has one natural answer. A cache such as Azure Managed Redis is another way to take repeated reads off a database.
+</Callout>
+
+<DeepDive title="Sharding in practice">
+
+The shard key decides everything: a good one spreads load evenly and keeps most queries inside one shard. The **elastic database client library** keeps a shard map so the application can find the right database. Cross-shard reporting usually moves to a separate analytics store.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Tailspin Learning (fictional)"
+  industry="Education software"
+  problem="Each of 120 schools has its own database. Most are quiet, a few are busy at different times of day. Head office reports also slow one large district database that is General Purpose today."
+  service="Small school databases go into elastic pools. The district database moves to Hyperscale with a replica and a named replica for head office."
+  why="Pools stop paying for 120 separate peaks, and reports move off the primary. Sharding wasn't needed because no single database has a write problem."
+  outcome="Lower compute spend and reports that no longer slow lessons down."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Pools for SaaS with one database per tenant.", "Replicas for read-heavy reporting.", "Sharding for very high write volume."]}
+  avoid={["Replicas as a cure for slow writes.", "Pools for databases that peak together.", "Sharding when a bigger tier would do."]}
+  alternatives={["<strong>Azure Managed Redis</strong> for repeated reads.", "<strong>Azure Cosmos DB</strong> when you need horizontal scale built in.", "<strong>Microsoft Fabric mirroring</strong> to move analytics off the database."]}
+/>

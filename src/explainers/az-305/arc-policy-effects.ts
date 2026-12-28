@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-policy-effects', lesson: 'design-compliance-solution',
+  main: 'See it, stop it <em>or fix it.</em>', sub: 'Audit, Deny, Modify and deployIfNotExists, plus exemptions.',
+  summary: 'A storage account with public access meets Azure Policy. Audit reports it, Deny blocks it, Modify and deployIfNotExists fix it. An initiative groups the rules at management group scope, Defender for Cloud shows the standard, and an exemption records accepted risk.',
+  nodes: { dev: 'user|Developer|new storage account|0,0', gate: 'shield|Azure Policy|checks each request|1,0', st: 'disk|Storage account|public access on|2,0', ini: 'layers|Initiative|many rules, one name|0,1', mg: 'building|Management group|assigned here|1,1', dfc: 'eye|Defender for Cloud|PCI DSS score|2,1', old: 'server|Old payroll server|cannot change yet|0,2', ex: 'file|Exemption|reason and end date|1,2' },
+  steps: [
+    { title: 'Audit: just tell me', key: 'Audit', desc: 'The resource is created and marked non-compliant.', status: 'effect: Audit', say: "A developer creates a storage account with public access on. With the Audit effect, it goes through, and policy only marks it as non-compliant. Start here, so nothing breaks.", on: 'dev gate st', warn: 'st', send: ['dev>gate create', 'gate>st allowed!warn'], tag: { st: 'non-compliant!warn' } },
+    { title: 'Deny: not today', key: 'Deny', desc: 'The request fails before anything is built.', status: 'effect: Deny', say: "Once you know the rule is right, switch to Deny. The same request now stops at the gate, and the account is never created.", down: 'st', hot: 'gate', send: ['dev>gate create', 'gate>dev refused!bad'], tag: { gate: 'blocked!bad' } },
+    { title: 'Modify: fix it for me', key: 'fix it', desc: 'Modify changes a setting. deployIfNotExists adds something that is missing.', status: 'Modify · deployIfNotExists', say: "Or let policy repair it. Modify changes a setting, such as turning public access off. Deploy if not exists adds a missing piece, such as a diagnostic setting.", ok: 'st', note: { st: 'public access off' }, send: ['dev>gate create', 'gate>st corrected!ok'], tag: { st: 'fixed!ok' } },
+    { title: 'Bundle them up', key: 'Bundle', desc: 'An initiative groups policies, assigned once at a management group.', status: 'initiative → management group', say: "One standard can mean hundreds of rules. Group them in an initiative and assign it once at the management group, so every subscription below follows.", on: 'ini mg', hot: 'ini', send: ['ini>mg assign once', 'mg>gate all rules!ok'] },
+    { title: 'Show the auditor', key: 'auditor', desc: 'Defender for Cloud tracks standards such as PCI DSS and ISO 27001.', status: 'regulatory compliance view', say: "The auditor asks how you're doing against PCI DSS. Defender for Cloud answers on its regulatory compliance page, control by control.", on: 'dfc', ok: 'dfc', send: ['mg>dfc results!ok'] },
+    { title: 'Accept a risk on paper', key: 'on paper', desc: 'An exemption keeps the rule and records why one resource is excused.', status: 'exemption · expires', say: "The old payroll server can't meet the rule until March. Don't switch the policy off. Give it an exemption with a reason and an end date, so the risk is written down.", on: 'old ex', warn: 'old', send: ['ex>old until March!warn'], tag: { ex: 'expires!ok' } },
+  ],
+  end: ['Audit first, then Deny or fix', 'Initiatives at management group scope, exemptions with an end date for accepted risk.'],
+});

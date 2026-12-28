@@ -47,6 +47,30 @@ for (const url of urls) {
   if (!r.updated) fail.push(`${url} has no visible updated date`);
   if (r.away.length) fail.push(`${url} sends the learner away mid-lesson → ${[...new Set(r.away)].join(', ')}`);
 }
+// On a phone the shared support card must wait while the video or the quiz is in front of the learner,
+// and still turn up once they're back to reading.
+await Promise.all(['.xv', '.kc'].map(async (part) => {
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+  const q = await ctx.newPage();
+  const url = '/az-305/identity-governance-monitoring/design-authentication-solution/';
+  const centre = (sel) => q.evaluate((x) => document.querySelector(x).scrollIntoView({ block: 'center', behavior: 'instant' }), sel);
+  const card = () => q.evaluate(() => { const e = document.getElementById('msdb-support'); return !!e && !e.hidden; });
+  await q.goto(BASE + url, { waitUntil: 'load' });
+  for (let i = 0; i < 9; i++) { await centre(part); await q.waitForTimeout(1000); }
+  if (await card()) fail.push(`${url} @390: the support card covers ${part}`);
+  if (part === '.xv') {
+    await q.click('.xv-start', { timeout: 5000 }).catch(() => fail.push(`${url} @390: the video's Play can't be tapped`));
+    await q.evaluate(() => document.querySelector('.xv').scrollIntoView({ block: 'end', behavior: 'instant' }));
+    await q.waitForTimeout(700);
+    const over = await q.evaluate(() => ['.ask-fab', '.sf'].filter((s) => { const e = document.querySelector(s); return e && getComputedStyle(e).visibility !== 'hidden'; }));
+    if (over.length) fail.push(`${url} @390: ${over.join(' and ')} cover the video controls`);
+    if (!(await q.locator('.xv.xv-started').count())) fail.push(`${url} @390: the video doesn't start`);
+  } else {
+    await q.evaluate(() => scrollTo(0, 0));
+    await q.waitForFunction(() => { const e = document.getElementById('msdb-support'); return e && !e.hidden; }, null, { timeout: 15000 }).catch(() => fail.push(`${url} @390: the support card never comes back`));
+  }
+  await ctx.close();
+}));
 await b.close();
 console.log(`lessons audited: ${urls.length}`);
 finish('lesson flow', [...fail, ...errs]);

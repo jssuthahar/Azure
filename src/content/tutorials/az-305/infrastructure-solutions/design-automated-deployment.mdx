@@ -1,0 +1,151 @@
+---
+title: "Design Automated Deployment: Bicep, Pipelines and Slots"
+seoTitle: "Deployment Design: Bicep, Stacks and Slots | AZ-305"
+description: "Recommend automated deployment for AZ-305: Bicep, what-if, deployment stacks, GitHub Actions or Azure Pipelines with federation, and release patterns."
+answer: "Describe infrastructure in **Bicep**, run it from **GitHub Actions or Azure Pipelines**, and sign in with **workload identity federation** so no secret is stored. Preview with **what-if**, use **deployment stacks** to manage resources as a set, and release the app with **slot swaps** (App Service) or **traffic splitting** (Container Apps) so you can roll back quickly."
+updated: 2026-12-28
+readingMinutes: 10
+keyTerms:
+  - term: "Bicep"
+    definition: "Azure's declarative language for deploying resources, compiled to ARM templates."
+  - term: "Deployment stack"
+    definition: "A resource that manages a set of resources from a template, with rules for removed resources and deny settings."
+  - term: "Workload identity federation"
+    definition: "A pipeline exchanges its own token for a Microsoft Entra token, so no client secret is stored."
+  - term: "Deployment slot"
+    definition: "A live copy of an app that you can swap with production."
+  - term: "Blue-green release"
+    definition: "Two environments where traffic moves from the old one to the new one."
+interview:
+  - level: beginner
+    q: "Why deploy with code instead of the portal?"
+    a: "It's repeatable and reviewable, and you can rebuild the same environment exactly."
+    followUps: []
+  - level: intermediate
+    q: "How should a pipeline authenticate to Azure?"
+    a: "With workload identity federation on an app registration or user-assigned identity, with the least roles it needs, so there's no secret to leak."
+    followUps: []
+  - level: architecture
+    q: "Design release for an app and its infrastructure across three environments."
+    a: "Bicep modules with parameter files per environment, a pipeline that runs lint and what-if on pull requests, approvals before production, deployment stacks to control drift, federated identity per environment and slot or traffic-based releases with health checks."
+    followUps: []
+revision:
+  keyPoints:
+    - "Bicep is declarative and idempotent; what-if previews changes."
+    - "Deployment stacks: actionOnUnmanage and deny settings."
+    - "Federated credentials replace stored secrets."
+    - "Slots need Standard or higher; Container Apps uses revisions."
+    - "Separate identities and approvals per environment."
+  mistakes:
+    - "Storing a client secret in a pipeline variable."
+    - "Deploying straight to production with no preview."
+    - "Forgetting that slot settings stay with the slot."
+  examTips:
+    - "\"Declarative and repeatable\" points to Bicep or ARM templates."
+    - "\"Remove resources no longer in the template\" or \"block changes\" points to deployment stacks."
+    - "\"No secrets in the pipeline\" points to workload identity federation."
+    - "\"Zero-downtime release with quick rollback\" points to slot swap."
+  quick:
+    - q: "What previews a Bicep deployment?"
+      a: "The what-if command previews a Bicep deployment."
+    - q: "What manages resources as a set with deny settings?"
+      a: "A deployment stack manages resources as a set, with deny settings."
+    - q: "Which lowest App Service tier has slots?"
+      a: "Standard is the lowest App Service tier with slots."
+    - q: "What avoids pipeline secrets?"
+      a: "Workload identity federation."
+    - q: "How do you roll back a slot swap?"
+      a: "Swap again to roll back a slot swap."
+references:
+  - title: "Deployment stacks"
+    url: https://learn.microsoft.com/azure/azure-resource-manager/bicep/deployment-stacks
+  - title: "Deployment slots in App Service"
+    url: https://learn.microsoft.com/azure/app-service/deploy-staging-slots
+  - title: "Workload identity federation"
+    url: https://learn.microsoft.com/entra/workload-id/workload-identity-federation
+related:
+  - "design-application-configuration"
+  - "design-container-solution"
+  - "design-compliance-solution"
+---
+
+## Start with a question
+
+<Story question="Could you rebuild your whole environment if it vanished tonight?">
+
+If it was built by clicking, probably not exactly. A recipe written as code can be read, reviewed and run again. Automated deployment turns "it works on my subscription" into "it works every time".
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A recipe card means anyone can bake the same cake.
+
+You taste a small one first (**staging**), then serve it. If it's bad, you bring back yesterday's cake.
+
+</Eli10>
+
+## Visual: a safe release in motion
+
+Follow one change from a laptop to production, then roll it back in seconds.
+
+<Explainer id="arc-safe-release" />
+
+## The technical explanation
+
+### From requirement to choice
+
+| Requirement | Recommend | Rules out |
+| --- | --- | --- |
+| Azure-only, declarative infrastructure | Bicep | Click-by-click portal work |
+| Multi-cloud standard already in place | Terraform | Bicep only |
+| See the effect before deploying | what-if in the pipeline | Deploy and hope |
+| Manage and clean up a set of resources | Deployment stacks | Manual deletion |
+| Stop others changing managed resources | Stack deny settings (or locks) | Naming conventions |
+| No stored credentials | Workload identity federation | Client secrets |
+| Release with no downtime and rollback | Slots, revisions or blue-green | In-place upload |
+
+### Design the pipeline
+
+1. Build and test once, then promote the **same artifact**.
+2. Lint Bicep, run **what-if** on pull requests.
+3. Require approvals for production.
+4. Give each environment its own identity and scope.
+5. Deploy infrastructure, then the app, then run a health check.
+
+### Trade-offs
+
+Stacks add control but also a resource you must own, and `deleteAll` can remove more than you expect, so use `detachAll` until you're sure. Slots cost the plan's capacity; blue-green across regions costs double during the switch.
+
+<TryIt labs="arc-ap-deploy" text="Preview a template, have a stack refused for missing options, then release through a staging slot." />
+
+<Callout type="exam">
+For pipelines, "no secrets to manage" points to **workload identity federation**. For releases, "no downtime with rollback" points to **slots** (App Service) or **revisions** (Container Apps).
+</Callout>
+
+<DeepDive title="Database changes make releases hard">
+
+Swapping code is easy; undoing a schema change isn't. Change schemas in two steps: add the new shape first, ship code that works with both, remove the old shape later. Then a rollback stays safe.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Litware Services (fictional)"
+  industry="Software"
+  problem="Deployments are manual, test and production drift apart, and a secret for the deployment account leaked into a repository."
+  service="Bicep in GitHub Actions with federated credentials, what-if on pull requests, a deployment stack per environment and App Service slots."
+  why="Environments are built the same way, no secret is stored and releases are reversible."
+  outcome="Releases move from a late-night event to a routine daytime job."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Anything that will be deployed more than once.","Regulated environments that need review and history.","Teams that want safe, frequent releases."]}
+  avoid={["Complex pipelines for a throwaway experiment.","Delete behaviour on stacks without testing it.","Giving the pipeline Owner on the whole subscription."]}
+  alternatives={["<strong>ARM templates</strong> if tooling requires JSON.","<strong>Terraform</strong> for multi-cloud estates."]}
+/>

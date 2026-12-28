@@ -1,0 +1,156 @@
+---
+title: "Design Authentication: Entra ID, Hybrid Sign-In and Conditional Access"
+seoTitle: "Design Authentication with Microsoft Entra ID | AZ-305"
+description: "Choose password hash sync, pass-through or federation, add MFA and passwordless with Conditional Access, and justify the design for AZ-305."
+answer: "Use **Microsoft Entra ID** for cloud sign-in. For hybrid users, recommend **password hash synchronization** unless a requirement forces **pass-through authentication** (on-premises account rules at every sign-in) or **federation** (a feature only your identity provider has). Require **MFA** or **passwordless** through **Conditional Access**."
+updated: 2026-12-28
+readingMinutes: 11
+keyTerms:
+  - term: "Password hash synchronization"
+    definition: "Entra Connect copies a hash of each password hash so Microsoft Entra ID can validate sign-ins itself."
+  - term: "Pass-through authentication"
+    definition: "Agents on-premises validate each password against Active Directory."
+  - term: "Federation"
+    definition: "Microsoft Entra ID hands sign-in to another system such as AD FS."
+  - term: "Conditional Access"
+    definition: "If-then policies that use signals such as user, device, location and risk to allow, require MFA or block."
+  - term: "Passwordless"
+    definition: "Sign-in with Windows Hello for Business, FIDO2 security keys or Microsoft Authenticator instead of a password."
+interview:
+  - level: beginner
+    q: "What is the difference between authentication and authorization?"
+    a: "Authentication proves who you are. Authorization decides what you can do after that."
+    followUps: []
+  - level: intermediate
+    q: "Why is password hash sync usually the recommendation?"
+    a: "It needs almost no on-premises infrastructure, sign-in keeps working if your datacentre is down, and it enables leaked credential detection."
+    followUps: []
+  - level: scenario
+    q: "The security policy says a disabled account must lose access at once. What do you propose?"
+    a: "Pass-through authentication checks Active Directory at every sign-in, so account states apply immediately. I'd run at least three agents and keep password hash sync enabled as a manual fallback. I'd also mention that sessions already issued need revoking."
+    followUps: []
+  - level: architecture
+    q: "Design sign-in for 8,000 users with an on-premises AD and a plan to retire AD FS."
+    a: "Enable password hash sync with Entra Connect or Cloud Sync, move pilot groups with staged rollout, require MFA with Conditional Access, push passwordless to admins first, keep two emergency access accounts excluded from policies, then decommission AD FS once applications point to Microsoft Entra ID."
+    followUps: []
+revision:
+  keyPoints:
+    - "Password hash sync is the simplest and most resilient hybrid choice."
+    - "Pass-through enforces on-premises account states at sign-in and depends on agents."
+    - "Federation is for requirements cloud authentication cannot meet."
+    - "Conditional Access is where MFA and device rules live."
+    - "Keep emergency access accounts outside Conditional Access."
+  mistakes:
+    - "Picking federation when the requirement is to minimize infrastructure."
+    - "Switching a policy to On without testing with report-only and What If."
+  examTips:
+    - "\"Passwords must not be stored in the cloud in any form\" rules out password hash sync."
+    - "\"Sign-in must work if on-premises is offline\" rules out pass-through and federation."
+  quick:
+    - q: "Simplest hybrid method?"
+      a: "Password hash synchronization."
+    - q: "Which method enforces sign-in hours?"
+      a: "Pass-through or federation."
+    - q: "Where do you require MFA?"
+      a: "You require MFA with Conditional Access."
+    - q: "Which method needs AD FS servers?"
+      a: "Federation with AD FS needs AD FS servers."
+    - q: "How do you test a policy safely?"
+      a: "Report-only mode and What If."
+references:
+  - title: "Choose the right authentication method for hybrid identity"
+    url: https://learn.microsoft.com/entra/identity/hybrid/connect/choose-ad-authn
+  - title: "What is Microsoft Entra Cloud Sync?"
+    url: https://learn.microsoft.com/entra/identity/hybrid/cloud-sync/what-is-cloud-sync
+related:
+  - "design-identity-management"
+  - "design-on-premises-authorization"
+  - "design-identity-governance"
+---
+
+## Start with a question
+
+<Story question="If your office loses power on Monday, can your staff still sign in to email?">
+
+A hotel can check your booking at its own desk, or it can phone head office every time. If head office's line is down, phoning fails.
+
+**Where the password is checked** decides what still works on a bad day. That's the heart of an authentication design.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+To get into the clubhouse you say a **secret word**. Who checks it?
+
+The new clubhouse can keep a **scrambled copy** and check it itself. Or it can **phone home** and ask. Or it can send you to **another door** that has its own rules.
+
+Then a smart helper asks for a **second proof** when something looks odd.
+
+</Eli10>
+
+## Visual: sign-in in motion
+
+Follow Asha as she signs in from her desk, then from a hotel, and see where each check happens.
+
+<Explainer id="arc-sign-in-check" />
+
+## The technical explanation
+
+### Hybrid sign-in methods
+
+| Requirement | Recommend | Rules out |
+| --- | --- | --- |
+| Least infrastructure and highest availability | **Password hash synchronization** | Policies that forbid any password hash in the cloud |
+| On-premises disabled, locked or sign-in hours apply at each sign-in | **Pass-through authentication** | Sign-in surviving an on-premises outage |
+| A third-party MFA or sign-in method only your federation server supports | **Federation** | Low cost and simplicity |
+| No on-premises directory | **Cloud-only** Microsoft Entra ID | Not applicable |
+
+Federation and pass-through are both ways of saying "something on-premises must be up". Microsoft recommends enabling **password hash sync** as a backup, though failover isn't automatic. Deploy at least **three** pass-through agents for availability.
+
+Synchronization itself can be **Entra Connect Sync** or **Entra Cloud Sync**. Cloud Sync uses lightweight agents and handles disconnected forests.
+
+### Strong sign-in
+
+| Requirement | Recommend |
+| --- | --- |
+| MFA for everyone or by risk | **Conditional Access** (risk conditions need Entra ID P2) |
+| Basic protection, no licences | **Security defaults** |
+| Remove passwords | **Windows Hello for Business**, **FIDO2** keys, **Authenticator** |
+| Only managed devices | Conditional Access requiring a compliant or hybrid joined device |
+
+Start policies in **report-only**, test with **What If**, and exclude two **emergency access accounts**.
+
+**Cost trade-off:** federation costs servers, certificates and people. Conditional Access needs Entra ID P1. Security defaults are free but can't be tailored.
+
+<TryIt labs="arc-signin-identity" text="Test a policy that only covers outside the office, see it miss, then fix it." />
+
+<Callout type="exam">
+Find the hard constraint first. "Validate passwords on-premises" = **pass-through** (or federation). "Minimize servers" = **password hash sync**. "Require MFA only when sign-in is risky" = **Conditional Access with risk**, which needs **P2**.
+</Callout>
+
+<DeepDive title="Seamless single sign-on and device join">
+
+Entra joined and hybrid joined devices get single sign-on to cloud apps with a primary refresh token. Seamless SSO is for domain-joined devices that aren't joined to Microsoft Entra ID, used with password hash sync or pass-through.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Northwind Manufacturing (fictional)"
+  industry="Manufacturing"
+  problem="AD FS servers are ageing, a certificate expiry once locked everyone out, and auditors now require MFA for all staff. The constraint is a small IT team and factories that must keep working if the data centre fails."
+  service="Password hash synchronization with Microsoft Entra Connect, staged rollout from AD FS, Conditional Access requiring MFA, passwordless for administrators and two monitored emergency accounts."
+  why="Sign-in no longer depends on the data centre, there are fewer servers to patch, and no requirement needed federation."
+  outcome="AD FS was retired after the pilot groups moved, and a data centre outage no longer blocks Microsoft 365."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Password hash sync as the default for hybrid organisations.","Pass-through when on-premises account policy must apply at sign-in.","Conditional Access for every MFA and device requirement."]}
+  avoid={["Federation without a requirement that only it can meet.","A single pass-through agent.","Policies that could lock out every administrator."]}
+  alternatives={["<strong>Security defaults</strong> for a small tenant without Conditional Access licences.","<strong>Certificate-based authentication</strong> where smart cards are required.","<strong>External ID</strong> for customer sign-in."]}
+/>

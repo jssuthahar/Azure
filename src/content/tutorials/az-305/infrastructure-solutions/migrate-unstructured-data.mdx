@@ -1,0 +1,146 @@
+---
+title: "Migrate Unstructured Data: AzCopy, Data Box and File Sync"
+seoTitle: "Migrate Files to Azure: AzCopy and Data Box | AZ-305"
+description: "Move files and objects to Azure: size versus bandwidth, AzCopy, Storage Mover, Azure File Sync and Data Box, with the decision clues AZ-305 uses."
+answer: "First divide **data size by usable bandwidth**. If it fits your window, copy online with **AzCopy** or **Storage Mover** (managed, with incremental passes). If it doesn't, ship it with **Azure Data Box**. If people still need local access to a Windows file share, use **Azure File Sync** to keep it cached while the data lives in **Azure Files**."
+updated: 2026-12-28
+readingMinutes: 10
+keyTerms:
+  - term: "AzCopy"
+    definition: "A command-line tool that copies and syncs data to, from and between Azure Storage accounts."
+  - term: "Azure Data Box"
+    definition: "Devices Microsoft ships to you to copy large data offline and send back for upload."
+  - term: "Azure Storage Mover"
+    definition: "A managed service for migrating file shares and objects to Azure, with central monitoring and incremental copies."
+  - term: "Azure File Sync"
+    definition: "Syncs Windows file servers with Azure file shares and can tier cold files to the cloud."
+  - term: "Cloud tiering"
+    definition: "Keeping frequently used files on the server and only pointers for the rest."
+interview:
+  - level: beginner
+    q: "What is Azure Data Box for?"
+    a: "Moving very large amounts of data when the network would take too long. You copy onto a device and ship it."
+  - level: intermediate
+    q: "Storage Mover or AzCopy?"
+    a: "AzCopy for scripted copies I run myself. Storage Mover for a managed migration of file shares with tracking and repeatable incremental jobs."
+  - level: scenario
+    q: "300 TB must move in a month on a 200 Mbps link. What do you recommend?"
+    a: "That's far more than the link can carry, so Data Box for the bulk, then an online tool to copy what changed."
+  - level: architecture
+    q: "How would you migrate a branch file server without disrupting users?"
+    a: "Install the File Sync agent, sync to an Azure file share, turn on cloud tiering once the data is up, and point users at the same server."
+revision:
+  keyPoints:
+    - "Calculate size over bandwidth before choosing."
+    - "Data Box devices: 120 TB or 525 TB usable, or Data Box Disk for tens of TB."
+    - "Azure File Sync needs a Windows Server."
+    - "Storage Mover handles SMB and NFS shares to Azure Files or Blob."
+  mistakes:
+    - "Uploading hundreds of TB over a slow link."
+    - "Expecting File Sync on Linux."
+    - "Forgetting to copy changes made after the first pass."
+  examTips:
+    - "\"Limited bandwidth, large data\" points to Data Box."
+    - "\"Users keep working on a local server\" points to File Sync."
+    - "\"Scripted copy between accounts\" points to AzCopy."
+  quick:
+    - q: "First calculation to make?"
+      a: "Size divided by bandwidth."
+    - q: "Offline transfer option?"
+      a: "Azure Data Box is the offline transfer option."
+    - q: "Which tool caches a file share locally?"
+      a: "Azure File Sync caches a file share locally."
+    - q: "Where do SMB shares usually go?"
+      a: "SMB shares usually go to Azure Files."
+    - q: "Managed file migration service?"
+      a: "Azure Storage Mover is the managed file migration service."
+references:
+  - title: "Azure storage migration guide"
+    url: https://learn.microsoft.com/azure/storage/common/storage-choose-data-transfer-solution
+  - title: "Azure Data Box overview"
+    url: https://learn.microsoft.com/azure/databox/data-box-overview
+  - title: "Azure Storage Mover introduction"
+    url: https://learn.microsoft.com/azure/storage-mover/service-overview
+related:
+  - "choose-unstructured-data-store"
+  - "migrate-databases-to-azure"
+  - "design-data-durability-and-protection"
+---
+
+## Start with a question
+
+<Story question="Is it faster to upload your whole photo collection or post a hard drive to your friend?">
+
+For a few folders, upload. For a shelf full of drives on slow home internet, the post wins by weeks.
+
+Azure has the same choice, and the arithmetic is easy.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+You can carry water through a **thin straw** (the internet) or bring it in **barrels on a truck** (Data Box).
+
+A small glass fits through the straw. A swimming pool doesn't.
+
+And if people still want a jug in the kitchen, keep one filled from the pool: that's **File Sync**.
+
+</Eli10>
+
+## Visual: moving large data in motion
+
+Do one small sum and find out when a box on a truck is faster than the internet.
+
+<Explainer id="arc-truck-or-wire" />
+
+## The technical explanation
+
+### Do the sum first
+
+`time = data size / usable bandwidth`. 2 TB over 500 Mbps is about 9 hours. 200 TB over 100 Mbps is roughly six months, assuming nothing else uses the link.
+
+### Decision table
+
+| Requirement | Recommend | What rules it out |
+| --- | --- | --- |
+| Small or medium data, good link, scripted | **AzCopy** | The transfer doesn't fit the window |
+| Managed migration of NAS or file servers, several jobs | **Storage Mover** | Sources or targets it doesn't support |
+| Large data, slow or costly link | **Data Box** (120 TB or 525 TB) or **Data Box Disk** (about 35 TB) | Data that changes too fast to ship, unless you sync after |
+| Keep the file server as a local cache | **Azure File Sync** | Linux file servers |
+| File shares for apps and users | **Azure Files** target | Object workloads, use Blob |
+| Objects, archives, analytics | **Blob** or **Data Lake** target | Needs SMB semantics |
+
+The 80 TB Data Box is being retired as newer devices arrive, and Data Box Heavy is already retired.
+
+<Callout type="exam">
+**Terabytes plus limited bandwidth** is **Data Box**. **Local access** plus **cloud storage** is **File Sync**. **Command line or script** is **AzCopy**. A common design is both: seed with Data Box, then sync changes online before cutover.
+</Callout>
+
+<TryIt labs="arc-pf-file-migration" text="Copy files with AzCopy, meet the data-plane role and run an incremental sync." />
+
+<DeepDive title="Keeping permissions">
+
+For SMB shares, check that NTFS permissions and timestamps survive. AzCopy to Azure Files can preserve them with the right options, and Storage Mover and File Sync handle them for SMB sources. Decide identity access on Azure Files (Active Directory Domain Services or Microsoft Entra options) before users switch.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Litware Media (fictional)"
+  industry="Media"
+  problem="260 TB of video archive, a 100 Mbps office link and a lease ending in three months, while editors keep using the current project share."
+  service="Data Box devices for the archive into Blob Storage, and Azure File Sync for the project share."
+  why="The sum rules out an online upload, and editors need local speed."
+  outcome="The archive arrives within weeks, editors notice nothing and cold files tier to Azure."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["AzCopy or Storage Mover when the link can finish in time.","Data Box when the link can't.","File Sync to keep local access during and after migration."]}
+  avoid={["Data Box for a few hundred GB.","File Sync for object or database files.","A single copy with no incremental pass before cutover."]}
+  alternatives={["<strong>Import/Export service</strong> if you want to ship your own disks.","<strong>Partner tools</strong> for unusual sources."]}
+/>

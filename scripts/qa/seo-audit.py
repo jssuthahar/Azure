@@ -164,6 +164,25 @@ for u in lessons:
 counts=collections.Counter(t for p in pages.values() for t in getattr(p,'types',[]) )
 print(f'pages audited: {len(pages)} | lessons: {len(lessons)} | sitemap URLs: {len(in_sm)}')
 print('schema types:', dict(counts.most_common(14)))
+# FAQ schema may only hold questions people can see on the page, home must stay light, and years in titles must not go stale
+import html as H, datetime
+flat=lambda t: re.sub(r'\W+','',H.unescape(t)).lower()
+for u in sorted(in_sm):
+    f=os.path.join(DIST,u.strip('/'),'index.html')
+    if not os.path.exists(f): continue
+    raw=open(f,encoding='utf-8').read()
+    if len(raw)>600_000: issues['HTML over 600 KB (load data on demand)'].append(f'{u} ({len(raw)//1024} KB)')
+    y=re.search(r'<title>[^<]*\b(20\d\d)\b',raw)
+    if y and int(y[1])<datetime.date.today().year and y[1] not in u: issues['old year in title'].append(u)
+    if '"FAQPage"' not in raw: continue
+    seen=flat(re.sub(r'<[^>]+>',' ',re.sub(r'<(script|style)\b.*?</\1>',' ',raw,flags=re.S)))
+    for b in re.findall(r'<script type="application/ld\+json"[^>]*>(.*?)</script>',raw,re.S):
+        j=json.loads(b)
+        for o in (j if isinstance(j,list) else j.get('@graph',[j])):
+            if o.get('@type')=='FAQPage':
+                for q in o['mainEntity']:
+                    if flat(q['name']) not in seen: issues['FAQ question in schema but not visible on the page'].append(f"{u} → {q['name']}")
+
 for k,v in sorted(issues.items(), key=lambda x:-len(x[1])):
     print(f'\n## {k}: {len(v)}')
     for x in v[:8]: print('  ', x)

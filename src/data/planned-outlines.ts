@@ -144,15 +144,6 @@ export const PLANNED_OUTLINES: Record<string, PlannedOutline> = {
       { title: 'Monitor and optimize GitHub usage', weight: '10–15%' },
     ],
   },
-  'az-305': {
-    asOf: 'April 17, 2026', verifiedOn: CHECKED, passingScore: 700, owner: 'Microsoft',
-    domains: [
-      { title: 'Design identity, governance, and monitoring solutions', weight: '25–30%' },
-      { title: 'Design data storage solutions', weight: '20–25%' },
-      { title: 'Design business continuity solutions', weight: '15–20%' },
-      { title: 'Design infrastructure solutions', weight: '30–35%' },
-    ],
-  },
   'az-400': {
     asOf: 'July 27, 2026', verifiedOn: CHECKED, passingScore: 700, owner: 'Microsoft',
     domains: [

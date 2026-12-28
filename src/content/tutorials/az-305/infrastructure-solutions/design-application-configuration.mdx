@@ -1,0 +1,149 @@
+---
+title: "Design Application Configuration Management"
+seoTitle: "App Configuration and Key Vault Design | AZ-305"
+description: "Recommend application configuration for AZ-305: Azure App Configuration with labels, feature flags and Key Vault references, plus App Service settings."
+answer: "Keep **settings and feature flags** in **Azure App Configuration** and **secrets** in **Azure Key Vault**. Use **labels** for environments, a **Key Vault reference** so apps find secrets without storing them in the store, and **managed identity** for access. For a single small app, plain **App Service application settings** with Key Vault references is often enough."
+updated: 2026-12-28
+readingMinutes: 9
+keyTerms:
+  - term: "Key-value"
+    definition: "A setting in App Configuration, identified by a key and an optional label."
+  - term: "Label"
+    definition: "A tag on a key, such as dev or prod, so one key can hold different values."
+  - term: "Feature flag"
+    definition: "A switch that turns behaviour on or off at run time without a deployment."
+  - term: "Key Vault reference"
+    definition: "A setting that points to a secret in Key Vault instead of holding it."
+  - term: "Sentinel key"
+    definition: "A key the app watches; changing it tells the app to reload its settings."
+interview:
+  - level: beginner
+    q: "Where should a database password live?"
+    a: "In Azure Key Vault, not in code or a config file."
+    followUps: []
+  - level: intermediate
+    q: "Why App Configuration if App Service already has settings?"
+    a: "When many apps share settings, I want one place with history, labels, feature flags and live refresh instead of copies in each app."
+    followUps: []
+  - level: architecture
+    q: "Design configuration for 20 services across dev, test and production."
+    a: "I'd use a store per environment or clear labels, keep secrets in a vault per app and environment with references, give each service its managed identity and least-privilege data roles, deploy values with the pipeline, use feature flags for risky releases and geo-replicate the store if regions need it."
+    followUps: []
+revision:
+  keyPoints:
+    - "Settings and flags: App Configuration. Secrets: Key Vault."
+    - "Labels separate environments; references avoid copying secrets."
+    - "Use managed identity and data roles such as App Configuration Data Reader."
+    - "Tiers: Free, Developer, Standard, Premium; Standard and Premium add geo-replication."
+    - "App Service settings suit one simple app."
+  mistakes:
+    - "Storing secrets as plain values in App Configuration."
+    - "Committing connection strings to source control."
+    - "Choosing the Free tier for production."
+  examTips:
+    - "\"Central settings for many apps\" points to App Configuration."
+    - "\"Turn features on without redeploying\" means feature flags."
+    - "\"Rotate and audit secrets\" means Key Vault."
+    - "\"No credentials in code\" means managed identity."
+  quick:
+    - q: "Where do feature flags live?"
+      a: "Feature flags live in Azure App Configuration."
+    - q: "Where do secrets live?"
+      a: "Secrets live in Azure Key Vault."
+    - q: "What separates dev and prod values?"
+      a: "Labels (or separate stores)."
+    - q: "Which identity should apps use?"
+      a: "Apps should use a managed identity."
+    - q: "Which App Configuration tiers add geo-replication?"
+      a: "The Standard and Premium tiers of App Configuration add geo-replication."
+references:
+  - title: "Azure App Configuration overview"
+    url: https://learn.microsoft.com/azure/azure-app-configuration/overview
+  - title: "App Configuration FAQ (tiers)"
+    url: https://learn.microsoft.com/azure/azure-app-configuration/faq
+  - title: "Key Vault references in App Service"
+    url: https://learn.microsoft.com/azure/app-service/app-service-key-vault-references
+related:
+  - "design-secrets-keys-certificates"
+  - "design-automated-deployment"
+  - "design-serverless-solution"
+---
+
+## Start with a question
+
+<Story question="How many places would you have to edit to change one tax rate?">
+
+If the answer is "I'm not sure", the settings are scattered. Put them in one place every app can read, and lock the secret ones in a safe. That's the whole idea.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A classroom noticeboard shows the timetable that everyone reads.
+
+The answer key is not on the noticeboard. It's in a **locked drawer**, and the noticeboard only says which drawer.
+
+</Eli10>
+
+## Visual: app configuration in motion
+
+Turn a feature on at noon without a deployment, and keep the password out of the settings.
+
+<Explainer id="arc-config-and-secrets" />
+
+## The technical explanation
+
+### From requirement to choice
+
+| Requirement | Recommend | Rules out |
+| --- | --- | --- |
+| Shared settings across many apps with history | App Configuration | Copies in each app |
+| Passwords, keys, certificates with rotation | Key Vault | Plain app settings |
+| Release a feature gradually or switch it off | App Configuration feature flags | Redeploying |
+| One web app, a few settings | App Service settings with Key Vault references | An extra store |
+| No stored credentials to reach either | Managed identity with data roles | Access keys |
+| Settings per environment | Labels or one store per environment | Editing values by hand |
+
+### Design details
+
+- Use **Key Vault references** so App Configuration holds only the secret's address. The app reads the secret itself with its own identity.
+- Refresh settings without restarts by watching a **sentinel key**.
+- Treat configuration as code: deploy values from a pipeline and keep the history.
+- For resilience, Standard and Premium stores support **geo-replication**.
+
+### Trade-offs
+
+A central store is one more dependency, so cache values in the app and set sensible retries. Separate stores per environment give tighter access control; labels are simpler to run.
+
+<TryIt labs="arc-ap-config" text="Label a setting, hit the missing Key Vault role, then join the two with a reference and a flag." />
+
+<Callout type="exam">
+"Change behaviour without redeploying" points to **App Configuration**. "Protect and rotate a secret" points to **Key Vault**. Questions often want **both**, connected by a reference and managed identity.
+</Callout>
+
+<DeepDive title="Environment isolation">
+
+Labels keep one store tidy, but anyone with a data role on the store can read all labels. If production values must be hidden from developers, use a separate store (and vault) per environment and give roles only there.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Northwind Fintech (fictional)"
+  industry="Financial services"
+  problem="Six services keep payment keys in config files, releases are risky, and auditors want to know who changed which setting."
+  service="App Configuration for settings and feature flags, Key Vault for keys with references, managed identities and labels for stages."
+  why="Secrets are audited and rotated in one vault, settings have history, and new checkout code goes live behind a flag."
+  outcome="No secrets sit in the repo and a bad feature is switched off in seconds."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Several apps sharing settings.","Feature flags and staged releases.","Separating configuration from deployable code."]}
+  avoid={["Storing secrets directly in the store.","Adding a central store for one tiny app with three settings.","Using the Free tier in production."]}
+  alternatives={["<strong>App Service settings</strong> for a single app.","<strong>Kubernetes ConfigMaps</strong> inside a cluster, with the App Configuration provider if needed."]}
+/>

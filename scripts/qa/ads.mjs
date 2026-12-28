@@ -115,8 +115,11 @@ for (const w of WIDTHS) {
   check(await p.locator('.ad-host[data-ad-trigger="quiz"]').evaluate((h) => h.getClientRects().length === 0), `${lesson}: post-quiz slot visible on page load`);
   const kc = p.locator('.kc form button[type=submit]').first();
   if (await kc.count()) {
+    // The support card (4 s after load) can sit over the button on a phone: close it, as a learner would.
+    await p.addLocatorHandler(p.locator('#msdb-support.msp-in'), async () => { await p.locator('#msdb-support [data-msp-later]').first().click(); });
     await kc.click();
-    await p.evaluate(() => scrollTo({ top: document.scrollingElement.scrollHeight, behavior: 'instant' }));
+    // Scroll to the slot as a learner would. Jumping to the page end can skip past it (lazy ads load within 200px).
+    await p.evaluate(() => document.querySelector('.ad-host[data-ad-trigger="quiz"]')?.scrollIntoView({ block: 'center', behavior: 'instant' }));
     await p.waitForTimeout(800);
     const units = await p.evaluate(() => [...document.querySelectorAll('.ad-wrap')].map((w) => w.dataset.unit));
     check(units.includes('multiplex'), `${lesson}: multiplex missing after the quiz was checked (${units})`);

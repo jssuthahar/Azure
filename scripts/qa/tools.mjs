@@ -339,6 +339,20 @@ for (const id of LABS_CLI_ONLY) {
   }
 }
 
+// Home search: the index loads only when the box is used, and still finds lessons.
+{
+  const ctx = await b.newContext({ viewport: { width: 1180, height: 820 } });
+  const h = await ctx.newPage();
+  let loaded = 0;
+  h.on('request', (r) => { if (r.url().endsWith('/search.json')) loaded++; });
+  await h.goto(`${BASE}/`, { waitUntil: 'load' });
+  if (loaded) fail.push('home downloads the search index before anyone searches');
+  await h.fill('#home-search-q', 'key vault');
+  const n = await h.waitForSelector('#home-search-list .ss-opt', { timeout: 10000 }).then(() => h.locator('#home-search-list .ss-opt').count()).catch(() => 0);
+  if (!n) fail.push('home search shows no results for "key vault"');
+  await ctx.close();
+}
+
 await b.close();
 console.log(`checked smart practice, quiz→deck, tutor, study plan, exam day, cheat sheet and ${LABS_CLI_ONLY.length} Cloud Shell labs`);
 finish('study tools', [...fail, ...errs]);

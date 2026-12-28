@@ -1,0 +1,154 @@
+---
+title: "Design a Resource Tagging Strategy"
+seoTitle: "Azure Resource Tagging Strategy and Policy | AZ-305"
+description: "Design an Azure tagging strategy: a short tag list, limits, inheritance with Azure Policy, enforcement and cost reporting by tag."
+answer: "Agree a **short, fixed set of tags** (owner, cost center, environment, application, data classification), and **enforce it with Azure Policy**, not by asking nicely. Tags **aren't inherited** from resource groups or subscriptions, so use a **Modify** policy to copy them down. Use tags for **reporting and automation**, never as a security boundary."
+updated: 2026-12-28
+readingMinutes: 9
+keyTerms:
+  - term: "Tag"
+    definition: "A name and value pair on a resource, resource group or subscription."
+  - term: "Modify effect"
+    definition: "A policy effect that adds or changes tags during deployment or by remediation."
+  - term: "Remediation task"
+    definition: "A task that applies a Modify or deployIfNotExists policy to resources that already exist."
+  - term: "Tag inheritance"
+    definition: "Copying a group or subscription tag onto resources; it needs a policy or Cost Management's tag inheritance setting."
+  - term: "Cost allocation"
+    definition: "Splitting the bill by tags so each owner sees their share."
+interview:
+  - level: beginner
+    q: "What are tags for?"
+    a: "Labels that help you find, report on and automate resources: who owns it, which project pays for it."
+    followUps: []
+  - level: intermediate
+    q: "Do resources inherit resource group tags?"
+    a: "No. You assign a policy such as \"Inherit a tag from the resource group if missing\", or turn on tag inheritance in Cost Management for cost data only."
+    followUps: []
+  - level: scenario
+    q: "Finance says 40% of spend has no owner. What do you do?"
+    a: "Pick the two tags finance needs, set Modify policy to inherit them from resource groups, require them on new resource groups, remediate existing resources, then report weekly on what's still untagged."
+    followUps: []
+  - level: architecture
+    q: "Design tagging for 30 subscriptions."
+    a: "A short published list with allowed values, an initiative at the management group that requires tags on resource groups and inherits them to resources, deployment templates that set them, and Cost Management views and budgets per cost center."
+    followUps: []
+revision:
+  keyPoints:
+    - "Keep the list short, with named owners for the values."
+    - "Tags are not inherited; policy must copy them."
+    - "Up to 50 tags per resource, group or subscription."
+    - "Modify needs a managed identity and remediation for existing resources."
+    - "Tags support cost reporting; they don't control access."
+  mistakes:
+    - "Letting every team invent tag names and spellings."
+    - "Putting secrets or personal data in tags, which are stored as plain text."
+  examTips:
+    - "\"Automatically add a missing tag\" means Modify (or append), not Deny."
+    - "\"Block resources without a tag\" means Deny."
+  quick:
+    - q: "Are tags inherited?"
+      a: "No, tags aren't inherited by default."
+    - q: "Maximum tags per resource?"
+      a: "A resource can have at most 50 tags."
+    - q: "Which effect adds a tag?"
+      a: "The modify effect adds a tag."
+    - q: "What fixes existing resources?"
+      a: "A remediation task fixes existing resources."
+    - q: "Should a tag hold a password?"
+      a: "No, tags are plain text, so never put a password in one."
+references:
+  - title: "Use tags to organize your Azure resources"
+    url: https://learn.microsoft.com/azure/azure-resource-manager/management/tag-resources
+  - title: "Define your tagging strategy"
+    url: https://learn.microsoft.com/azure/cloud-adoption-framework/ready/azure-best-practices/resource-tagging
+related:
+  - "design-management-groups-and-subscriptions"
+  - "design-compliance-solution"
+  - "design-logging-solution"
+---
+
+## Start with a question
+
+<Story question="A server has been running for two years. Who pays for it, and can you switch it off?">
+
+Luggage without a name tag sits at the airport until someone guesses whose it is.
+
+Cloud resources are the same. A **tag** says who owns it and why. A **strategy** makes sure the tag is always there.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Put a sticker on every toy: **whose** it is and **which game** it belongs to.
+
+A box sticker doesn't jump onto the toys inside. A helper (**Azure Policy**) has to copy it onto each one.
+
+</Eli10>
+
+## Visual: tags and policy in motion
+
+Find out who owns a mystery bill, and why asking people nicely to add tags never works.
+
+<Explainer id="arc-tags-that-stick" />
+
+## The technical explanation
+
+### Choose the tags
+
+| Question the business asks | Tag | Example value |
+| --- | --- | --- |
+| Who is responsible? | `owner` | `payments-team` |
+| Who pays? | `costcenter` | `FIN-042` |
+| Which environment? | `environment` | `prod` |
+| Which system is it? | `application` | `orders` |
+| How sensitive is the data? | `dataclass` | `confidential` |
+
+Names aren't case-sensitive for operations, values are. Up to **50** tags per resource, group or subscription. Names run to 512 characters and values to 256 (storage accounts allow 128 for names).
+
+### Enforce them
+
+| Requirement | Recommend | Effect |
+| --- | --- | --- |
+| Block resource groups without a tag | **Require a tag on resource groups** | Deny |
+| Copy the group's tag to new resources | **Inherit a tag from the resource group** | Modify |
+| See what's missing without blocking | **Audit** policy | Audit |
+| Fix existing resources | **Remediation task** | Modify |
+| Tag cost data only, without changing resources | **Cost Management tag inheritance** | Not a policy |
+
+Assign at a **management group** and group the policies in an **initiative**.
+
+**Trade-off:** Deny keeps data clean but can break deployments that didn't expect it, so start in audit, fix templates, then enforce. Every extra required tag adds friction, so require only what somebody will read.
+
+<TryIt labs="arc-tagging" text="Find the untagged resource, watch Deny stop the next one, then remediate with Modify." />
+
+<Callout type="exam">
+Remember **no inheritance by default**. "Ensure new resources get the resource group's cost center with minimal effort" = **Modify** policy. "Prevent creation without it" = **Deny**.
+</Callout>
+
+<DeepDive title="What tags can't do">
+
+Tags don't grant or block access, and some resource types don't support them or don't pass them to cost data. For isolation use subscriptions and resource groups with RBAC.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Proseware (fictional)"
+  industry="Software"
+  problem="The monthly bill has thousands of untagged lines and dev machines run all weekend with no known owner. Constraint: existing deployment pipelines must keep working."
+  service="Five agreed tags, audit policy for two weeks, pipelines updated, then Deny for owner and cost center on resource groups, Modify to copy them to resources, remediation for old ones and Cost Management views by cost center."
+  why="Starting with audit avoids breaking releases, and inheritance means engineers type the values once."
+  outcome="Untagged spend fell to a small remainder of unsupported items, and weekend shutdowns became a tag-driven automation."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Cost reporting by team or project.","Automation such as shutdown schedules.","Recording data classification for reviews."]}
+  avoid={["Security or access decisions based only on tags.","Storing secrets or personal data.","Dozens of optional tags nobody reads."]}
+  alternatives={["<strong>Subscriptions and resource groups</strong> for hard boundaries.","<strong>Naming conventions</strong> for quick recognition.","<strong>Cost Management tag inheritance</strong> when only cost data needs the tag."]}
+/>

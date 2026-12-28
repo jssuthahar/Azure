@@ -1,0 +1,157 @@
+---
+title: "Design a Logging Solution: Log Analytics Workspaces"
+seoTitle: "Log Analytics Workspace Design and Table Plans | AZ-305"
+description: "Design Azure logging for AZ-305: one or many Log Analytics workspaces, Analytics, Basic and Auxiliary table plans, retention and access control."
+answer: "Store logs in **Azure Monitor Logs**, in a **Log Analytics workspace**. Start with **one workspace** and add more only for a real requirement such as **data residency**, a separate security team or multiple tenants. Control cost per table with the **Analytics**, **Basic** or **Auxiliary** plan and with **retention**."
+updated: 2026-12-28
+readingMinutes: 10
+keyTerms:
+  - term: "Log Analytics workspace"
+    definition: "The data store for Azure Monitor Logs, holding tables you query with KQL."
+  - term: "Table plan"
+    definition: "The setting that decides a table's ingestion cost, query cost and features: Analytics, Basic or Auxiliary."
+  - term: "Analytics retention"
+    definition: "The period in which data is available for real-time queries, 30 days by default."
+  - term: "Total retention"
+    definition: "Analytics retention plus long-term retention, up to 12 years."
+  - term: "Resource-context RBAC"
+    definition: "Read access to a resource lets you read that resource's logs, without access to the whole workspace."
+interview:
+  - level: beginner
+    q: "What is a Log Analytics workspace?"
+    a: "It's the store where Azure Monitor keeps log data in tables. You query it with KQL, and alerts, workbooks and Microsoft Sentinel can all use the same data."
+    followUps: []
+  - level: intermediate
+    q: "When would you create a second workspace?"
+    a: "When something forces it: data must stay in another geography, you have a second Microsoft Entra tenant, the security team must own its data separately, or billing has to be split and a query isn't enough. Otherwise one is simpler."
+    followUps: []
+  - level: scenario
+    q: "A team complains logging costs too much. Where do you look first?"
+    a: "I'd check which tables are largest. Then I'd filter noise with data collection rules, move troubleshooting-only tables to Basic or Auxiliary, shorten retention where nobody needs it, and look at a commitment tier if daily volume is steady."
+    followUps: []
+  - level: architecture
+    q: "Design logging for a company with users in the EU and India."
+    a: "If residency rules apply, one workspace in each geography, and each resource sends to its local one. Access is resource-context by default, security data goes to a Sentinel workspace if the security team must own it, and table plans and retention are set per table. Cross-workspace queries join them for global views."
+    followUps: []
+revision:
+  keyPoints:
+    - "Start with one workspace per tenant and add more only for a stated requirement."
+    - "Residency, ownership, billing, retention per resource type and resilience can justify more."
+    - "Analytics: full features. Basic: cheaper ingestion, pay per query. Auxiliary: cheapest, no alerts."
+    - "Analytics retention runs up to 2 years, total retention up to 12 years."
+    - "Resource-context RBAC lets app teams read only their own resources' logs."
+  mistakes:
+    - "Creating one workspace per team or per application by habit."
+    - "Putting a table that drives alerts on the Auxiliary plan."
+  examTips:
+    - "\"Keep logs in the EU\" means a workspace in an EU region."
+    - "\"Minimize administrative effort\" points to the fewest workspaces that meet the rules."
+  quick:
+    - q: "How many workspaces should you start with?"
+      a: "One per Microsoft Entra tenant."
+    - q: "Which plan has no alerts?"
+      a: "The Auxiliary table plan has no alerts."
+    - q: "What is the longest total retention?"
+      a: "The longest total retention is 12 years."
+    - q: "How do app teams see only their logs?"
+      a: "Resource-context RBAC lets app teams see only their own logs."
+    - q: "What limits a workspace's data volume?"
+      a: "Volume by itself doesn't limit performance."
+references:
+  - title: "Design a Log Analytics workspace architecture"
+    url: https://learn.microsoft.com/azure/azure-monitor/logs/workspace-design
+  - title: "Azure Monitor Logs overview and table plans"
+    url: https://learn.microsoft.com/azure/azure-monitor/logs/data-platform-logs
+  - title: "Manage data retention in a workspace"
+    url: https://learn.microsoft.com/azure/azure-monitor/logs/data-retention-configure
+related:
+  - "design-log-routing"
+  - "design-monitoring-solution"
+  - "design-compliance-solution"
+---
+
+## Start with a question
+
+<Story question="If something breaks at 2 am, in how many places would you have to look?">
+
+A school keeps one attendance register in the office, not one in every teacher's drawer. When a parent asks a question, there's one place to check.
+
+Logs are the same. A **Log Analytics workspace** is that register. The design question is how many registers you really need, and how much each page costs to keep.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Think of one big cupboard with labelled shelves. Important things sit on the **front shelf**, easy to grab (Analytics).
+
+Old school notebooks go on a **back shelf** that's cheaper to keep but slower to search (Basic and Auxiliary).
+
+You only buy a second cupboard if a rule says the books must stay in another house.
+
+</Eli10>
+
+## Visual: one log workspace in motion
+
+Watch two scattered log stores become one place to search, and see where the bill comes from.
+
+<Explainer id="arc-one-workspace" />
+
+## The technical explanation
+
+### One workspace or many
+
+Microsoft's guidance is to **start with a single workspace** and add more only when a criterion demands it.
+
+| Requirement | Recommend | Why |
+| --- | --- | --- |
+| Data must stay in a geography | One workspace per geography | A workspace lives in one region |
+| Two Microsoft Entra tenants | One workspace per tenant | Data collection is tenant-bound in most cases |
+| Security team must own security data | Separate Microsoft Sentinel workspace | Separates access and pricing |
+| App teams see only their own logs | One workspace, resource-context access | No split needed |
+| Different retention for the same table | Separate workspaces | Retention is per table per workspace |
+| Survive a region outage | Workspace replication or ingest to a second region | One region is one failure domain |
+
+**What rules an option out:** a residency rule rules out one global workspace. "Minimize administrative effort" rules out one workspace per application.
+
+### Table plans and retention
+
+| Need | Plan | Trade-off |
+| --- | --- | --- |
+| Alerts, investigation, dashboards | **Analytics** | Full price, queries included |
+| Verbose logs read only during incidents | **Basic** | Cheaper to ingest, charged per query, simple log alerts only |
+| Audit or very high volume data, rarely read | **Auxiliary** | Cheapest, slower queries, **no alerts** |
+
+By default tables keep data for **30 days**. Analytics retention goes up to **2 years**, and **total retention up to 12 years**. Older data is in long-term retention, and you get it back with a **search job**. Once daily ingestion is large and steady, a **commitment tier** lowers the price per GB.
+
+<TryIt labs="arc-logging-workspace" text="Create the central workspace, put a debug table on Basic, and watch two wrong designs get refused." />
+
+<Callout type="exam">
+Read the requirement for a **constraint**. No constraint: **one workspace**. "Must remain in Germany": **separate regional workspace**. "Rarely queried, lowest cost": a cheaper **table plan**, not a second workspace.
+</Callout>
+
+<DeepDive title="Who can read what">
+
+The default access mode lets a user read logs for any resource they have read access to (resource context), so application teams don't need rights on the workspace. Table-level access can hide sensitive tables from people who otherwise see the workspace.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Retail (fictional)"
+  industry="Retail"
+  problem="Twelve teams had their own workspaces. An outage investigation meant twelve queries, and customer data for European stores had to stay in Europe while India stores had no such rule."
+  service="One workspace in West Europe for European resources and one in Central India for the rest, resource-context access for app teams, Basic plan for container debug logs, and Analytics with long total retention for sign-in and security tables."
+  why="The residency rule justifies exactly two workspaces. Everything else is solved with access control and table settings, which cost nothing to administer."
+  outcome="Incidents are traced with one cross-workspace query, and the monthly ingestion bill fell because debug data moved to a cheaper plan."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["One central workspace for most single-tenant organisations.","A second workspace for residency, ownership or tenant boundaries.","Cheaper table plans for high-volume, low-value logs."]}
+  avoid={["A workspace per team just to control access.","Auxiliary for data that must trigger alerts.","Sending the same data to two workspaces without a reason, because you pay twice."]}
+  alternatives={["<strong>Storage account</strong> for cheap archive you never query.","<strong>Azure Data Explorer</strong> for very large custom analytics.","<strong>Platform metrics</strong> when a number is all you need."]}
+/>

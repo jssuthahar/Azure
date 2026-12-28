@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-pick-compute', lesson: 'choose-compute-components',
+  main: 'Five questions <em>choose the compute.</em>', sub: 'VMs, App Service, containers, Functions and Batch.',
+  summary: 'Requirements choose the service. Operating system control means virtual machines, an ordinary web app means App Service, container images mean Container Apps, the Kubernetes API means AKS, short event-driven work means Functions and large parallel jobs mean Azure Batch.',
+  nodes: { req: 'file|The requirement|read it twice|0,1', vm: 'server|Virtual Machines|you control the OS|0,0', app: 'app|App Service|web apps and APIs|1,0', ca: 'layers|Container Apps|containers, no cluster|2,0', aks: 'net|AKS|the Kubernetes API|2,1', fn: 'bolt|Functions|runs on an event|1,2', bat: 'cpu|Azure Batch|thousands of tasks|2,2', sz: 'scale|Then size it|scale, zones, identity|1,1' },
+  steps: [
+    { title: 'Need the operating system?', key: 'operating system', desc: 'Drivers, agents or special settings on the machine mean a VM.', status: 'OS control → VM', say: "Start with the requirement, not with your favourite service. Question one: do you need to control the operating system? If so, it's a virtual machine.", on: 'req vm', ok: 'vm', send: ['req>vm custom driver!ok'] },
+    { title: 'Just a web app?', key: 'web app', desc: 'App Service runs code or one web container, with slots and scaling.', status: 'web app or API → App Service', say: "Question two: is it just a web app or an API? App Service runs it for you, with deployment slots and automatic scaling, and there's no server to patch.", on: 'app', ok: 'app', send: ['req>app web + API!ok'] },
+    { title: 'Already in containers?', key: 'containers', desc: 'Container Apps scales to zero and has no cluster to look after.', status: 'images, no cluster → Container Apps', say: "Question three: do you already have container images, but nobody who wants to run a cluster? Container Apps runs them, and scales down to zero when it's quiet.", on: 'ca', ok: 'ca', send: ['req>ca microservices!ok'] },
+    { title: 'Do you need Kubernetes?', key: 'Kubernetes', desc: 'Pick AKS when the team needs the Kubernetes API or its tools.', status: 'Kubernetes API → AKS', say: "Question four: does the team really need the Kubernetes API, with its own operators and tools? Then it's AKS. If not, don't take on the extra work.", on: 'aks', hot: 'aks', send: ['req>aks custom operators'] },
+    { title: 'Bursts or big jobs?', key: 'Bursts', desc: 'Functions for short events, Azure Batch for heavy parallel work.', status: 'event → Functions · huge job → Batch', say: "Question five: what shape is the work? A short task when a file arrives suits Functions. Ten thousand video frames to render suits Azure Batch.", on: 'fn bat', ok: 'fn bat', send: ['req>fn file arrived!ok', 'req>bat 10,000 frames!ok'] },
+    { title: 'Now finish the design', key: 'finish', desc: 'Size, image source, scaling rule, zones and identity.', status: 'size · scale · zones · identity', say: "Naming the service is only half an answer. Add the size, the scaling rule, the zones and a managed identity. That's what the exam means by components.", on: 'sz', hot: 'sz' },
+  ],
+  end: ['The requirement picks the service', 'OS control, web app, containers, Kubernetes, events or big jobs. Then size, zones and identity.'],
+});

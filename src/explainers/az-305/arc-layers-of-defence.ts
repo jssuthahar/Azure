@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-layers-of-defence', lesson: 'optimize-network-security',
+  main: 'Five attempts, <em>five layers.</em>', sub: 'NSGs, Azure Firewall, WAF, private endpoints and DDoS Protection.',
+  summary: 'An attacker tries a flood, a web attack, a move between servers, data theft and the public storage address. DDoS Protection, a web application firewall, NSGs in a hub and spoke, Azure Firewall and private endpoints each stop one of them.',
+  nodes: { bad: 'x|Attacker|keeps trying|0,1', ddos: 'shield|DDoS Protection|absorbs floods|0,0', waf: 'lock|WAF|reads web requests|1,0', web: 'app|Web server|front of the shop|2,0', nsg: 'net|NSG|only what\'s needed|1,1', db: 'db|Database server|the real target|2,1', fw: 'fire|Azure Firewall|in the hub|1,2', sto: 'disk|Storage account|customer files|2,2', pe: 'plug|Private endpoint|no public door|0,2' },
+  steps: [
+    { title: 'Try one: a flood', key: 'flood', desc: 'DDoS Protection keeps public addresses reachable.', status: 'DDoS IP or Network Protection', say: "Attempt one. The attacker floods your public address with junk traffic. Azure DDoS Protection absorbs the flood, and real customers still get through.", on: 'bad ddos web', ok: 'ddos', send: ['bad>ddos junk!bad', 'ddos>web customers!ok'] },
+    { title: 'Try two: a web trick', key: 'web trick', desc: 'A web application firewall looks inside HTTP requests.', status: 'WAF · SQL injection blocked', say: "Attempt two is clever: a normal looking request with SQL hidden in it. A web application firewall reads the request, spots the trick and drops it.", on: 'waf', ok: 'waf', send: ['bad>waf \' OR 1=1!bad', 'waf>web clean only!ok'] },
+    { title: 'Try three: move sideways', key: 'sideways', desc: 'NSGs allow only the traffic each subnet needs.', status: 'web → db: port 1433 only', say: "Say a web server is taken over. The attacker now tries to move sideways to the database. A network security group allows only one port from one subnet, so most doors are shut.", on: 'nsg db', down: 'web', ok: 'nsg', send: ['web>nsg remote desktop!bad', 'nsg>db 1433 only!ok'] },
+    { title: 'Try four: carry data out', key: 'data out', desc: 'Azure Firewall in the hub inspects traffic between spokes and to the internet.', status: 'egress: allow list', say: "Attempt four: send the stolen data out. All outbound traffic goes through Azure Firewall in the hub, and that unknown address isn't on the list.", on: 'fw', down: 'web', ok: 'fw', send: ['web>fw upload!bad', 'fw>bad blocked!warn'] },
+    { title: 'Try five: the public door', key: 'public door', desc: 'Private Link gives a service a private address. Then turn public access off.', status: 'private endpoint', say: "Attempt five: forget the servers and go to the storage account's public address. With a private endpoint and public access switched off, there's no door there at all.", on: 'sto pe', ok: 'sto pe', send: ['bad>pe public URL?!bad', 'pe>sto private only!ok'] },
+    { title: 'No single wall is enough', key: 'single wall', desc: 'Each layer covers a gap in the others.', status: 'defence in depth', say: "Look at the whole picture. Each wall stopped one attack and would have missed the others. That's why the answer is layers, and not one big firewall.", ok: 'ddos waf nsg fw pe web db sto', down: 'bad' },
+  ],
+  end: ['Layers, not one big wall', 'DDoS for floods, WAF for web tricks, NSGs inside, Firewall for egress, private endpoints for PaaS.'],
+});

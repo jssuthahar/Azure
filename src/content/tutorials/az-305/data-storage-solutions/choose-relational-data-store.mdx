@@ -1,0 +1,154 @@
+---
+title: "Choose a Relational Store: SQL Database, Managed Instance or SQL on VMs"
+seoTitle: "Azure SQL Database vs Managed Instance vs VM | AZ-305"
+description: "Recommend Azure SQL Database, Managed Instance or SQL Server on a VM from requirements such as instance features, OS access, effort and cost."
+answer: "Recommend **Azure SQL Database** for new cloud apps with the least administration, **Azure SQL Managed Instance** when an existing SQL Server app needs **instance features** (SQL Server Agent, cross-database queries, CLR) with little change, and **SQL Server on Azure VMs** only when you need **operating system access** or a specific version."
+updated: 2026-12-28
+readingMinutes: 9
+keyTerms:
+  - term: "Azure SQL Database"
+    definition: "A fully managed database (and elastic pools) on a logical server. You manage data and settings, not the instance."
+  - term: "Azure SQL Managed Instance"
+    definition: "A managed SQL Server instance with near full engine compatibility, deployed into a subnet of your virtual network."
+  - term: "SQL Server on Azure VMs"
+    definition: "SQL Server you install and run on a virtual machine, with full control of the operating system."
+  - term: "Instance features"
+    definition: "Things that belong to the whole server rather than one database, such as SQL Server Agent and cross-database queries."
+interview:
+  - level: beginner
+    q: "Name the three ways to run SQL Server workloads in Azure."
+    a: "Azure SQL Database, Azure SQL Managed Instance and SQL Server on Azure VMs. The first two are platform services, the third is infrastructure that you manage."
+    followUps: []
+  - level: scenario
+    q: "An app uses SQL Server Agent jobs and three-part names across two databases. What would you recommend?"
+    a: "Managed Instance. Both are instance features, so SQL Database would mean rewriting jobs and queries, while a VM would add patching we don't need."
+    followUps: []
+  - level: architecture
+    q: "How do you decide between platform and infrastructure for a database estate?"
+    a: "I start from hard requirements that only a VM meets: OS access, an unsupported feature or a fixed version. If none exist I go to a platform service, then choose Database or Managed Instance by instance features, and I check network, size and cost before committing."
+    followUps: []
+revision:
+  keyPoints:
+    - "SQL Database suits new apps. Elastic pools share resources between databases."
+    - "Managed Instance keeps instance features and lives in its own subnet."
+    - "A VM gives OS access and any version, and you own patching, backup setup and HA."
+    - "Next-gen General Purpose on Managed Instance supports up to 500 databases and 32 TB."
+    - "Azure Hybrid Benefit can reuse existing SQL Server licences on several options."
+  mistakes:
+    - "Choosing a VM because it feels familiar when nothing needs the operating system."
+    - "Picking SQL Database for an app that depends on SQL Server Agent or cross-database queries."
+    - "Forgetting that Managed Instance needs a dedicated, delegated subnet."
+  examTips:
+    - "Minimize administrative effort points to a platform service."
+    - "SQL Server Agent, CLR, Service Broker or cross-database queries point to Managed Instance."
+    - "Access to the operating system points to SQL Server on a VM."
+  quick:
+    - q: "Default choice for a new cloud app?"
+      a: "Azure SQL Database is the default choice for a new cloud app."
+    - q: "Which option runs SQL Server Agent without a server to patch?"
+      a: "Azure SQL Managed Instance."
+    - q: "Which option gives OS access?"
+      a: "SQL Server on Azure VMs gives you OS access."
+    - q: "Where does a managed instance live?"
+      a: "In a dedicated subnet of your virtual network."
+    - q: "Who patches the OS of a SQL VM?"
+      a: "You do, though Azure offers automated patching to help."
+references:
+  - title: "What is Azure SQL?"
+    url: https://learn.microsoft.com/en-us/azure/azure-sql/azure-sql-iaas-vs-paas-what-is-overview
+  - title: "Next-gen General Purpose for Managed Instance"
+    url: https://learn.microsoft.com/en-us/azure/azure-sql/managed-instance/service-tiers-next-gen-general-purpose-use
+related:
+  - "choose-database-service-and-compute-tier"
+  - "migrate-databases-to-azure"
+  - "design-relational-data-protection"
+---
+
+## Start with a question
+
+<Story question="Three apps all say they need SQL Server. Do they all need the same thing?">
+
+Think about where you'd live. A serviced flat looks after everything. A rented house lets you arrange the rooms. Your own plot lets you dig up the floor, and you fix the roof too.
+
+**Azure SQL Database** is the flat, **Managed Instance** is the house, and **SQL Server on a VM** is the plot. The design question is how much control the app really needs.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+**SQL Database**: you bring your tables, Microsoft runs the rest.
+
+**Managed Instance**: you get a whole SQL Server to yourself, and Microsoft still does the repairs.
+
+**VM**: you get the computer. Anything goes, and you clean up.
+
+</Eli10>
+
+## Visual: the three SQL choices in motion
+
+Move two SQL apps to Azure and see which one fits, which one breaks and why.
+
+<Explainer id="arc-three-sql-homes" />
+
+## The technical explanation
+
+### Decision table
+
+| Requirement | Recommend |
+| --- | --- |
+| New app, least administration | Azure SQL Database |
+| Many small databases with spiky use | SQL Database in an elastic pool |
+| SQL Server Agent, cross-database queries, CLR, Service Broker | Azure SQL Managed Instance |
+| Restore native `.bak` files and move with few changes | Azure SQL Managed Instance |
+| Operating system access, third-party agent beside the engine | SQL Server on Azure VM |
+| A specific SQL Server version | SQL Server on Azure VM |
+| Database that will grow to tens of TB | SQL Database Hyperscale |
+
+### What rules an option out
+
+- **SQL Database** is out when the app depends on instance features. Scheduled work moves to elastic jobs or other services, which is a code change.
+- **Managed Instance** is out when you need the operating system, or when you can't give it a delegated subnet.
+- **A VM** is out when the requirement is to reduce administration. You'd own OS and SQL patching, backup configuration and high availability.
+
+### Cost and complexity
+
+A VM can look cheap per hour, but it carries the staff time to run it. Platform services include backups and patching. Existing SQL Server licences with Software Assurance can lower the price through **Azure Hybrid Benefit**, and reservations reward steady use. Other engines have their own managed services: **Azure Database for PostgreSQL** and **Azure Database for MySQL** (flexible server). Don't move PostgreSQL to SQL just to stay in the SQL family.
+
+```bash
+az sql db create -g rg-arc-sql -s sql-arc-shop01 -n shop
+az sql mi create -g rg-arc-sql -n sqlmi-arc-fin01 --vnet-name vnet-arc --subnet snet-mi --capacity 4 --enable-ad-only-auth
+az sql vm create -g rg-arc-sql -n vm-arc-sql01 --license-type AHUB
+```
+
+<TryIt labs="arc-data-sql-platform" text="Give a new web app, an old finance system and a vendor app the right home. No real Azure." />
+
+<Callout type="exam">
+Read for the one requirement that forces the answer: **operating system** means a VM, **instance features** mean Managed Instance, **minimal administration** with no special features means SQL Database. Business continuity choices such as failover groups are asked separately.
+</Callout>
+
+<DeepDive title="Where Managed Instance sits in the network">
+
+A managed instance gets private IP addresses in your subnet, so on-premises clients can reach it over VPN or ExpressRoute. A public endpoint is optional and off by default. SQL Database is reached through a public endpoint with firewall rules or through a private endpoint.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Northwind Traders (fictional)"
+  industry="Wholesale"
+  problem="An order system from 2014 runs on SQL Server with 40 Agent jobs and queries that join two databases. The team has two people and can't rewrite it this year. It must be reachable only from the company network."
+  service="Azure SQL Managed Instance in a delegated subnet, connected to the offices over VPN, using Azure Hybrid Benefit."
+  why="Agent jobs and cross-database joins keep working, patching disappears and access stays private. SQL Database was ruled out by the jobs and joins, and a VM by the small team."
+  outcome="The app moves with configuration changes and the team stops patching servers."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["A new application that needs a relational store with little upkeep.", "An existing SQL Server app whose instance features you want to keep.", "A workload that truly needs the operating system."]}
+  avoid={["A VM when no requirement needs it.", "SQL Database for apps that rely on SQL Server Agent.", "Moving a non-SQL Server engine to Azure SQL without a reason."]}
+  alternatives={["<strong>Azure Database for PostgreSQL</strong> or <strong>MySQL</strong> for those engines.", "<strong>Azure Cosmos DB</strong> when the data isn't relational.", "<strong>SQL database in Microsoft Fabric</strong> when the app lives inside a Fabric analytics estate."]}
+/>

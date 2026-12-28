@@ -1,0 +1,143 @@
+---
+title: "Choose Load Balancing and Routing: Front Door, App Gateway, Load Balancer"
+seoTitle: "Azure Load Balancing and Routing Design | AZ-305"
+description: "Choose Front Door, Application Gateway, Load Balancer or Traffic Manager with two questions: global or regional, and HTTP or not. Built for AZ-305."
+answer: "Ask two questions. **Global or regional?** And **HTTP(S) or something else?** Global HTTP is **Azure Front Door**, regional HTTP is **Application Gateway**, regional TCP and UDP is **Load Balancer**, and global non-HTTP is **Traffic Manager** (DNS) or a cross-region load balancer. Combine them when one question has two layers."
+updated: 2026-12-28
+readingMinutes: 10
+keyTerms:
+  - term: "Layer 4 and layer 7"
+    definition: "Layer 4 routes by IP and port; layer 7 reads the HTTP request."
+  - term: "Azure Front Door"
+    definition: "Global HTTP(S) load balancing at the edge with caching and WAF."
+  - term: "Application Gateway"
+    definition: "Regional layer 7 load balancer in your virtual network with WAF."
+  - term: "Traffic Manager"
+    definition: "DNS-based routing that returns the best endpoint; it never carries the traffic."
+  - term: "Health probe"
+    definition: "A periodic check that removes unhealthy backends from rotation."
+interview:
+  - level: beginner
+    q: "Load Balancer or Application Gateway?"
+    a: "Load Balancer works at TCP and UDP level. Application Gateway reads HTTP, so it can route by URL and run a WAF."
+  - level: intermediate
+    q: "Why is Traffic Manager failover slower than Front Door?"
+    a: "It works through DNS, and clients cache answers until the TTL runs out."
+  - level: scenario
+    q: "A global web app needs edge caching and WAF. What do you choose?"
+    a: "Azure Front Door, with Premium if I need managed WAF rules or private origins."
+  - level: architecture
+    q: "Design a multi-region web app with tiers."
+    a: "Front Door in front, Application Gateway or App Service per region, internal load balancers between VM tiers, and probes that check real dependencies."
+revision:
+  keyPoints:
+    - "Global HTTP: Front Door. Regional HTTP: Application Gateway."
+    - "Regional TCP and UDP: Load Balancer."
+    - "DNS routing for any protocol: Traffic Manager."
+    - "Basic Load Balancer and Application Gateway v1 are retired."
+  mistakes:
+    - "Using Traffic Manager when you need WAF."
+    - "Using Load Balancer for URL path routing."
+    - "Ignoring health probes."
+  examTips:
+    - "\"Path-based routing within a region\" points to Application Gateway."
+    - "\"Global, HTTP, caching\" points to Front Door."
+    - "\"Non-HTTP, DNS failover\" points to Traffic Manager."
+  quick:
+    - q: "Global HTTP load balancer?"
+      a: "Azure Front Door is the global HTTP load balancer."
+    - q: "Regional layer 4?"
+      a: "Azure Load Balancer is the regional layer 4 option."
+    - q: "Which one is DNS only?"
+      a: "Traffic Manager works through DNS only."
+    - q: "Which regional service reads URLs?"
+      a: "Application Gateway is the regional service that reads URLs."
+    - q: "Managed WAF rules on Front Door need which tier?"
+      a: "Managed WAF rules on Front Door need the Premium tier."
+references:
+  - title: "Load balancing options"
+    url: https://learn.microsoft.com/azure/architecture/guide/technology-choices/load-balancing-overview
+  - title: "Front Door tier comparison"
+    url: https://learn.microsoft.com/azure/frontdoor/front-door-cdn-comparison
+related:
+  - "optimize-network-security"
+  - "optimize-network-performance"
+  - "design-compute-high-availability"
+---
+
+## Start with a question
+
+<Story question="Who decides which queue you join at a busy airport?">
+
+A sign outside picks your **terminal**. A person inside picks your **desk**, and reads your ticket to do it.
+
+Azure has both kinds: ones that choose a **region** and ones that choose a **server**.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+One helper picks which **city's** shop you visit. Another picks which **till** inside the shop.
+
+Some helpers read your note (**HTTP**), others only look at the envelope number (**TCP**).
+
+</Eli10>
+
+## Visual: load balancing in motion
+
+Answer two questions and one of four balancers steps forward every time.
+
+<Explainer id="arc-choose-balancer" />
+
+## The technical explanation
+
+### The two-question table
+
+| | HTTP(S) | Not HTTP |
+| --- | --- | --- |
+| **Global** | **Front Door** | **Traffic Manager** (DNS) or cross-region **Load Balancer** |
+| **Regional** | **Application Gateway** | **Load Balancer** |
+
+### What rules each one out
+
+| Service | Choose it for | It's wrong when |
+| --- | --- | --- |
+| **Front Door** | Global web, caching, WAF, fast failover | The protocol isn't HTTP |
+| **Application Gateway** | URL and host routing, TLS offload, WAF in a VNet | You need global routing |
+| **Load Balancer** | High-volume TCP and UDP, internal tiers | You need to read URLs or run a WAF |
+| **Traffic Manager** | DNS routing: priority, weighted, performance, geographic and more | You need instant failover or traffic inspection |
+
+Basic Load Balancer and Application Gateway v1 are retired, and Front Door (classic) retires on 31 March 2027. Front Door **Premium** adds managed WAF rules, bot protection and Private Link to origins. API Management can balance HTTP APIs, but it's mainly an API gateway.
+
+<Callout type="exam">
+Read for **global**, **region**, **HTTP**, **TCP** and **WAF**. A question with users worldwide and a web app is Front Door. Add **inside the virtual network, path routing** and it's Application Gateway behind it.
+</Callout>
+
+<TryIt labs="arc-pf-load-balancing" text="Hit the retired Basic load balancer and the Standard WAF limit, then add DNS failover." />
+
+<DeepDive title="Health probes make or break failover">
+
+A probe that only checks the home page will keep a broken app in rotation. Probe a path that exercises the dependencies that matter, but keep it cheap. For DNS-based routing, set a short TTL and accept that some clients will still hold old answers.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Wide World Importers (fictional)"
+  industry="E-commerce"
+  problem="A web shop runs in two regions, its payment tier speaks raw TCP inside each region and a regulator wants web attacks blocked."
+  service="Front Door Premium with WAF, Application Gateway or App Service per region and an internal Load Balancer for the TCP tier."
+  why="Each question has its own answer: global HTTP, regional HTTP and regional TCP."
+  outcome="A region outage moves shoppers within seconds, and attacks are blocked at the edge."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Front Door for global web apps.","Application Gateway for regional or private web apps.","Load Balancer for TCP and UDP tiers.","Traffic Manager for DNS routing of anything."]}
+  avoid={["Stacking all four without a reason.","DNS routing where seconds matter.","Layer 4 where layer 7 rules are required."]}
+  alternatives={["<strong>Application Gateway for Containers</strong> for Kubernetes traffic.","<strong>API Management</strong> when you're publishing APIs."]}
+/>

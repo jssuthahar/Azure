@@ -1,0 +1,156 @@
+---
+title: "Balance Storage Features, Performance and Cost"
+seoTitle: "Azure Storage Tiers, Premium and Cost Design | AZ-305"
+description: "Balance Azure Storage performance, features and cost with access tiers, smart tier, lifecycle rules, premium accounts and the right redundancy."
+answer: "Match the **access pattern**: **Hot** for active data, **Cool** (30 days minimum), **Cold** (90) and **Archive** (180, offline) as it ages, moved by **lifecycle rules** or **smart tier**. Use **premium** accounts for many small, low-latency transactions, and pay for only the **redundancy** and features the requirement names."
+updated: 2026-12-28
+readingMinutes: 9
+keyTerms:
+  - term: "Access tier"
+    definition: "Hot, Cool, Cold or Archive: cheaper storage trades against higher access cost."
+  - term: "Early deletion charge"
+    definition: "A fee when a blob leaves a tier before its minimum days."
+  - term: "Lifecycle management"
+    definition: "Rules that move or delete blobs by age or last access."
+  - term: "Smart tier"
+    definition: "Automatic movement between Hot, Cool and Cold for zone-redundant GPv2 accounts."
+  - term: "Premium block blob"
+    definition: "An SSD account type for low-latency, high-transaction workloads."
+interview:
+  - level: beginner
+    q: "Which tier for files read every day?"
+    a: "Hot. The storage price is higher but reading is cheap."
+    followUps: []
+  - level: intermediate
+    q: "Why not put everything in Archive?"
+    a: "It's offline. You rehydrate before reading, which can take hours, and early removal costs extra."
+    followUps: []
+  - level: architecture
+    q: "How would you cut a growing storage bill without breaking apps?"
+    a: "Measure access first. Apply lifecycle rules by prefix, use Cold for rarely read but online data, Archive for compliance copies, review redundancy per data set and delete what has no owner."
+    followUps: []
+revision:
+  keyPoints:
+    - "Cool 30, Cold 90, Archive 180 days minimum."
+    - "Archive is offline and needs rehydration, up to about 15 hours at standard priority."
+    - "Archive works on LRS, GRS and RA-GRS accounts only."
+    - "Smart tier needs a zone-redundant GPv2 account."
+    - "Premium block blob accounts trade higher storage price for low latency and cheap transactions."
+  mistakes:
+    - "Moving small, short-lived files to a cold tier."
+    - "Ignoring read and transaction costs."
+    - "Choosing geo-redundancy for data you can rebuild."
+  examTips:
+    - "Rarely accessed but must open instantly means Cold."
+    - "Hours of delay acceptable means Archive."
+    - "Unknown access pattern on a zone-redundant account means smart tier or lifecycle rules."
+  quick:
+    - q: "Minimum days in Cool?"
+      a: "Blobs should stay in the Cool tier for at least 30 days."
+    - q: "Minimum days in Cold?"
+      a: "Blobs should stay in the Cold tier for at least 90 days."
+    - q: "Minimum days in Archive?"
+      a: "Blobs should stay in the Archive tier for at least 180 days."
+    - q: "Can you read an archived blob directly?"
+      a: "No, rehydrate it first: an archived blob can't be read directly."
+    - q: "Which account for small, low-latency transactions?"
+      a: "A premium block blob account suits small, low-latency transactions."
+references:
+  - title: "Access tiers for blob data"
+    url: https://learn.microsoft.com/en-us/azure/storage/blobs/access-tiers-overview
+  - title: "Smart tier"
+    url: https://learn.microsoft.com/en-us/azure/storage/blobs/access-tiers-smart
+  - title: "Azure Files billing models"
+    url: https://learn.microsoft.com/en-us/azure/storage/files/understanding-billing
+related:
+  - "choose-unstructured-data-store"
+  - "design-data-durability-and-protection"
+  - "design-compute-backup-and-recovery"
+---
+
+## Start with a question
+
+<Story question="Do you keep last year's tax papers on your desk?">
+
+Things you use daily stay on the desk. Last month's go in a drawer. Old records go in the loft, cheap but slow to fetch.
+
+Azure Storage tiers work the same way. The mistake is putting the loft price on something you open every morning.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+**Hot** is the toy on your bed. **Cool** and **Cold** are in the cupboard. **Archive** is in the attic, and someone needs time to bring it down.
+
+</Eli10>
+
+## Visual: storage tiers in motion
+
+Follow one video file as it gets older and cheaper, until somebody suddenly needs it back.
+
+<Explainer id="arc-storage-tiers" />
+
+## The technical explanation
+
+### Decision table
+
+| Requirement | Recommend |
+| --- | --- |
+| Read and written often | Hot |
+| Read now and then, kept at least 30 days | Cool |
+| Rarely read, must open in milliseconds, at least 90 days | Cold |
+| Kept for years, hours to restore is fine | Archive |
+| Access pattern unknown, zone-redundant account | Smart tier |
+| Age-based moves with clear rules | Lifecycle management |
+| Many small reads and writes, lowest latency | Premium block blob account |
+
+### What rules an option out
+
+- **Archive** is out for ZRS, GZRS and RA-GZRS accounts, and when data must be read at once.
+- **Cold tiers** are out for data deleted within days, because of the early deletion charge.
+- **Premium** is out when data is large and rarely touched.
+- **Smart tier** is out for premium accounts and LRS or GRS accounts.
+
+### Cost levers, in order
+
+1. Delete or expire what nobody needs.
+2. Tier by access pattern.
+3. Pick redundancy per data set, not one level for everything.
+4. Consider reserved capacity for steady volumes.
+
+```bash
+az storage blob set-tier --account-name starcmedia01 -c raw -n clip.mp4 --tier Cold
+```
+
+<TryIt labs="arc-data-storage-choice" text="Try to archive on a zone-redundant account, then choose a tier that works." />
+
+<Callout type="exam">
+The clues are **how often**, **how fast** and **how long**. Check the minimum days and the redundancy limit on Archive before you answer.
+</Callout>
+
+<DeepDive title="Premium doesn't mean tiered">
+
+A premium block blob account doesn't offer the Cool, Cold or Archive choices you get on a standard account. If data starts hot and fast and later cools, copy it to a standard account instead of expecting one account to do both.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Proseware (fictional)"
+  industry="Legal services"
+  problem="Case files are opened daily for two months, then perhaps twice a year, and must be kept seven years. Partners expect an old file to open in seconds."
+  service="A lifecycle rule moves files to Cool after 60 days and Cold after 180, and deletes them after seven years."
+  why="Cold stays online, so partners don't wait. Archive was ruled out by the seconds requirement."
+  outcome="A smaller bill with no change to the application."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Lifecycle rules for predictable ageing.", "Smart tier for unpredictable access.", "Premium for latency-sensitive transactions."]}
+  avoid={["Archive for data people need quickly.", "One redundancy level for all data.", "Tiering tiny objects without checking transaction costs."]}
+  alternatives={["<strong>Reserved capacity</strong> for steady storage volumes.", "<strong>Azure Files</strong> tiers and provisioning for file shares.", "<strong>Data Lake lifecycle rules</strong> for analytics zones."]}
+/>

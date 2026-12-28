@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-api-front-desk', lesson: 'design-api-integration',
+  main: 'One front desk <em>for every API.</em>', sub: 'Keys, limits, tokens, versions and choosing a tier.',
+  summary: 'Partners call three APIs directly, each with its own rules. Azure API Management becomes the single gateway that checks tokens and keys, limits calls, keeps versions apart and publishes documentation. The tier follows from the network requirement.',
+  nodes: { par: 'users|Partners|call from outside|0,1', bot: 'x|Runaway script|900 calls a second|0,2', gw: 'shield|API Management|the front desk|1,1', o: 'app|Orders API|v1 and v2|2,0', s: 'app|Stock API|slow and old|2,1', p: 'app|Prices API|private network|2,2', doc: 'file|Developer portal|try it, get a key|0,0', ent: 'key|Entra ID|issues tokens|1,0', tier: 'scale|Tier|network first|1,2' },
+  steps: [
+    { title: 'Everyone calls everything', key: 'Everyone', desc: 'Each API has its own keys, rules and problems.', status: 'no gateway', say: "Partners call three APIs directly. Each has its own password and its own rules, and when one moves, every partner has to change their code.", on: 'par o s p', warn: 'par', send: ['par>o key A!warn', 'par>s key B!warn', 'par>p no key!bad'] },
+    { title: 'One address for all', key: 'One address', desc: 'API Management stands in front and passes calls on.', status: 'gateway → backends', say: "Put Azure API Management in front. Partners learn one address, and it passes each call to the right place. You can now move an API and nobody outside will notice.", on: 'gw', hot: 'gw', send: ['par>gw one address', 'gw>o orders!ok', 'gw>s stock!ok'] },
+    { title: 'Who are you?', key: 'Who', desc: 'Policies check the token and the subscription key.', status: 'validate token + key', say: "The front desk checks every visitor. A policy validates the token from Entra ID and the subscription key. No valid token means that the call never reaches your API.", on: 'ent', ok: 'gw', send: ['ent>gw token rules', 'par>gw token!ok'] },
+    { title: 'Slow down, please', key: 'Slow down', desc: 'Rate limits and quotas protect the backends.', status: '429 · too many requests', say: "Somebody's script goes wild and sends nine hundred calls a second. The rate limit answers with a four two nine, and the old stock system never feels it.", on: 'bot', down: 'bot', ok: 's', send: ['bot>gw 900 / second!bad', 'gw>bot 429!warn'], tag: { s: 'calm!ok' } },
+    { title: 'Versions and documentation', key: 'Versions', desc: 'Old callers keep v1. New ones read the docs and start with v2.', status: 'v1 + v2 · developer portal', say: "You can change without breaking anyone. Old partners stay on version one while new ones start on two. The developer portal shows the documentation and hands out keys.", off: 'bot', on: 'doc', ok: 'doc o', send: ['doc>par read, try!ok', 'gw>o v2!ok'] },
+    { title: 'Pick the tier last', key: 'tier', desc: 'Check the virtual network requirement first. Developer is for testing only.', status: 'network need → tier', say: "Choose the tier last, and start with the network. Not every tier can reach private APIs. Consumption suits light use, Premium suits full isolation, and Developer is never for production.", on: 'tier', hot: 'tier', send: ['gw>p private?!warn'] },
+  ],
+  end: ['One address, one set of rules', 'Tokens, limits, versions and docs in one place. Let the network requirement choose the tier.'],
+});

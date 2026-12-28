@@ -1,0 +1,153 @@
+---
+title: "Authorize Access to On-Premises Resources"
+seoTitle: "Authorize Access to On-Premises Resources | AZ-305"
+description: "Give secure access to on-premises apps and resources: application proxy, Microsoft Entra Private Access, Kerberos and Entra Domain Services."
+answer: "For **web apps** on-premises, publish them with **Microsoft Entra application proxy**. For other protocols and for replacing a VPN, use **Microsoft Entra Private Access**. Both use a **private network connector** that only connects **outbound**, so you apply **Conditional Access** without opening the firewall. For legacy apps moved to Azure, **Microsoft Entra Domain Services** offers Kerberos, NTLM and LDAP."
+updated: 2026-12-28
+readingMinutes: 11
+keyTerms:
+  - term: "Application proxy"
+    definition: "A service that publishes on-premises web apps through Microsoft Entra ID without inbound ports."
+  - term: "Private network connector"
+    definition: "A lightweight agent on a Windows server that makes outbound connections to the service."
+  - term: "Kerberos constrained delegation (KCD)"
+    definition: "Lets the connector request a ticket for the signed-in user to an app that uses Windows authentication."
+  - term: "Microsoft Entra Private Access"
+    definition: "Zero Trust network access to private apps and resources, using the Global Secure Access client."
+  - term: "Microsoft Entra Domain Services"
+    definition: "A managed domain with domain join, group policy, LDAP, Kerberos and NTLM, with no domain controllers to manage."
+interview:
+  - level: beginner
+    q: "Why not just open port 443 to the server?"
+    a: "That exposes the server to the whole internet before anyone signs in. A connector makes the call outwards, so there's nothing to open."
+    followUps: []
+  - level: intermediate
+    q: "Application proxy or Private Access?"
+    a: "Application proxy publishes HTTP and HTTPS apps that users reach in a browser. Private Access carries other TCP and UDP traffic through a client, so it can replace a VPN."
+    followUps: []
+  - level: scenario
+    q: "An intranet app uses Windows authentication. How do users get single sign-on from outside?"
+    a: "Publish it with application proxy, pre-authenticate with Microsoft Entra ID and configure KCD so the connector gets a Kerberos ticket for the user. The connector server must be domain-joined and allowed to delegate to the app's SPN."
+    followUps: []
+  - level: architecture
+    q: "Design remote access to replace a VPN for 3,000 users with web apps, file shares and an LDAP app."
+    a: "Private Access with Quick access first, then per-app access with its own Conditional Access for the sensitive systems, application proxy for web apps that should work from a browser without a client, two or more connectors per group near the apps, and Domain Services only for the workloads that move to Azure and still need LDAP."
+    followUps: []
+revision:
+  keyPoints:
+    - "Application proxy: web apps, browser access, no inbound ports."
+    - "Private Access: any private app or segment, per-app Conditional Access, needs the client."
+    - "Connectors dial out; run at least two in a group."
+    - "KCD gives single sign-on to Windows-authentication apps."
+    - "Domain Services is for legacy protocols in Azure, not for publishing on-premises apps."
+  mistakes:
+    - "Opening inbound firewall ports when a connector would do."
+    - "Choosing Domain Services to solve remote access."
+  examTips:
+    - "\"No inbound ports\" and \"web application\" points to application proxy."
+    - "\"Replace the VPN\" or \"non-web protocol\" points to Private Access."
+  quick:
+    - q: "What does the connector need inbound?"
+      a: "Nothing. The connector only makes outbound connections, so no inbound port is opened."
+    - q: "Which gives SSO to Windows-authentication apps?"
+      a: "Kerberos constrained delegation."
+    - q: "Which replaces a VPN?"
+      a: "Microsoft Entra Private Access."
+    - q: "Which provides LDAP in Azure without domain controllers?"
+      a: "Entra Domain Services provides LDAP in Azure without domain controllers to run."
+    - q: "How do you add MFA to an old app?"
+      a: "Pre-authentication with Conditional Access."
+references:
+  - title: "Remote access with application proxy"
+    url: https://learn.microsoft.com/entra/identity/app-proxy/overview-what-is-app-proxy
+  - title: "Microsoft Entra Private Access"
+    url: https://learn.microsoft.com/entra/global-secure-access/concept-private-access
+  - title: "KCD single sign-on"
+    url: https://learn.microsoft.com/entra/identity/app-proxy/how-to-configure-sso-with-kcd
+  - title: "Microsoft Entra Domain Services"
+    url: https://learn.microsoft.com/entra/identity/domain-services/overview
+related:
+  - "design-authentication-solution"
+  - "design-identity-management"
+  - "design-azure-resource-authorization"
+---
+
+## Start with a question
+
+<Story question="How do you let someone into one room of your office without handing over the front door key?">
+
+A VPN is a front door key: once in, you can wander the whole building. A receptionist who checks your ID and walks you to one room is different.
+
+**Application proxy** and **Private Access** are that receptionist. And they work without you unlocking any door from outside.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+There's a helper inside your house. Instead of you opening the door to strangers, the helper **phones out** to a trusted guard.
+
+The guard checks visitors first, then the helper carries their message to the right room.
+
+</Eli10>
+
+## Visual: access to on-premises apps in motion
+
+Watch a remote worker reach an app inside the office without anybody opening the firewall.
+
+<Explainer id="arc-publish-inside" />
+
+## The technical explanation
+
+### Pick the access path
+
+| Requirement | Recommend | Rules out |
+| --- | --- | --- |
+| Browser access to an internal web app, MFA, no inbound ports | **Application proxy** | Non-web protocols |
+| SMB, RDP, SSH or database ports for remote staff, per-app policy | **Private Access** | Devices that can't run the client |
+| Single sign-on to Integrated Windows Authentication | Application proxy or Private Access with **Kerberos** | Apps with no domain connectivity |
+| Legacy app **moved to Azure** needs LDAP, Kerberos, domain join | **Entra Domain Services** | Schema extensions or forest-wide admin rights |
+| Full control of the domain in Azure | **AD DS on VMs** | Low management effort |
+| Connect whole sites | **VPN or ExpressRoute** | Per-user, per-app control |
+
+### How application proxy works
+
+1. The user signs in to **Microsoft Entra ID**, where Conditional Access applies.
+2. The service passes the request to a **connector** inside your network, over a connection the connector opened.
+3. The connector signs in to the app for the user (for Windows authentication, with **KCD**, so it must be **domain-joined** and allowed to delegate to the app's SPN).
+
+Put at least **two connectors** in a connector group, close to the application.
+
+**Cost and effort:** you patch the connector servers and license the users. A VPN is familiar but grants network-level reach. Domain Services is billed per managed domain and syncs one way from Microsoft Entra ID.
+
+<TryIt labs="arc-onprem-access" text="Keep the connector server closed inbound, then add the MFA rule that the old app can't do by itself." />
+
+<Callout type="exam">
+Check the **protocol** and where the app lives. **Web app on-premises** = application proxy. **Any TCP/UDP, replace VPN** = Private Access. **App in Azure needing LDAP or NTLM** = Domain Services.
+</Callout>
+
+<DeepDive title="Header-based and form-based apps">
+
+Application proxy also handles header-based single sign-on and password-based sign-on for forms. Pick pre-authentication with Microsoft Entra ID unless the app can't work behind it, because passthrough skips Conditional Access.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Litware Health (fictional)"
+  industry="Healthcare"
+  problem="Clinicians use a VPN to reach a patient scheduling web app and a file share. Security wants MFA and per-application access, and the firewall team won't open inbound ports."
+  service="Application proxy with Entra pre-authentication and Kerberos single sign-on for the scheduling app, Private Access with a per-app policy for the file share, and two connectors in the hospital data centre."
+  why="Each need is met by the narrowest tool, all sign-ins go through Conditional Access, and no inbound rule is added."
+  outcome="The VPN was retired for clinicians, and a lost laptop can't browse the hospital network."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Application proxy for on-premises web apps.","Private Access to replace broad VPN access.","Domain Services for lifted legacy workloads in Azure."]}
+  avoid={["Publishing a server with a public IP and port forwarding.","Domain Services when you need schema extensions.","A single connector."]}
+  alternatives={["<strong>Modernize the app</strong> to use OpenID Connect directly.","<strong>Point-to-site VPN</strong> for small network-level needs.","<strong>Azure Bastion</strong> for administering Azure VMs."]}
+/>

@@ -1,0 +1,164 @@
+---
+title: "Design High Availability for Relational Data"
+seoTitle: "Azure SQL High Availability Design | AZ-305"
+description: "Recommend SQL availability: zone redundancy by tier, failover groups or active geo-replication, SQL MI, SQL in VMs, PostgreSQL and MySQL HA choices."
+answer: "For **zone** failures, make the database **zone redundant** (General Purpose, Business Critical, Hyperscale or Premium), with no committed data lost. For **region** failures, use a **failover group**, which replicates asynchronously and keeps one **listener name**, or **active geo-replication** for up to four readable copies. For **PostgreSQL and MySQL** flexible servers, enable zone-redundant high availability."
+updated: 2026-12-28
+readingMinutes: 12
+keyTerms:
+  - term: "Zone redundancy"
+    definition: "Spreading a database's compute and storage across availability zones in one region."
+  - term: "Failover group"
+    definition: "A group of databases replicated to another region with listener names that follow the primary."
+  - term: "Active geo-replication"
+    definition: "Per-database asynchronous replication to up to four readable secondaries."
+  - term: "Forced failover"
+    definition: "Promoting a secondary without waiting for it to catch up, accepting possible data loss."
+interview:
+  - level: beginner
+    q: "Does Azure SQL Database handle server failures for you?"
+    a: "Yes. Every tier has built-in availability for hardware and software faults. I add zone redundancy for a zone outage and a geo-secondary for a region outage."
+    followUps: []
+  - level: intermediate
+    q: "Why might you choose a failover group over active geo-replication?"
+    a: "The app keeps one connection name after failover, several databases move together and it works with Managed Instance."
+    followUps: []
+  - level: experienced
+    q: "What data can you lose in a geo-failover?"
+    a: "A planned failover synchronises first and loses nothing. A forced failover can lose the transactions that hadn't replicated, because replication is asynchronous."
+    followUps: []
+  - level: architecture
+    q: "Design availability for an order database with an RPO of zero inside a region and recovery from a region loss."
+    a: "Business Critical or General Purpose with zone redundancy for zero loss on a zone failure, plus a failover group to a second region with a customer managed policy. I'd document that a region failure may lose seconds of data."
+    followUps: []
+revision:
+  keyPoints:
+    - "Zone redundancy: General Purpose, Business Critical, Hyperscale, Premium. Not Basic or Standard DTU."
+    - "A zone failure with zone redundancy loses no committed data."
+    - "Failover groups give a listener name and work with SQL Database and Managed Instance."
+    - "Active geo-replication: per database, up to four secondaries."
+    - "Geo-replication is asynchronous, so a forced failover can lose data."
+  mistakes:
+    - "Expecting zone redundancy to survive a region outage."
+    - "Expecting connection strings to stay the same with geo-replication only."
+  examTips:
+    - "\"No change to the connection string after failover\" = **failover group**."
+    - "\"Read-only reporting in another region\" = geo-secondary or the read-only listener."
+    - "\"Zero data loss inside a region\" = **zone redundancy**."
+  quick:
+    - q: "Which DTU tiers lack zone redundancy?"
+      a: "The Basic and Standard DTU tiers lack zone redundancy."
+    - q: "What name does a failover group give the app?"
+      a: "A listener, such as fog-name.database.windows.net."
+    - q: "How many geo-secondaries does active geo-replication allow?"
+      a: "Active geo-replication allows up to four geo-secondaries."
+    - q: "Which failover can lose data?"
+      a: "A forced failover can lose data."
+    - q: "What SLA does zone-redundant PostgreSQL HA offer?"
+      a: "Zone-redundant PostgreSQL HA offers a 99.99% SLA."
+references:
+  - title: "Availability through local and zone redundancy in Azure SQL Database"
+    url: https://learn.microsoft.com/azure/azure-sql/database/high-availability-sla-local-zone-redundancy
+  - title: "Failover groups overview"
+    url: https://learn.microsoft.com/azure/azure-sql/database/failover-group-sql-db
+  - title: "Active geo-replication"
+    url: https://learn.microsoft.com/azure/azure-sql/database/active-geo-replication-overview
+related:
+  - "design-database-backup-and-recovery"
+  - "design-nonrelational-data-high-availability"
+  - "design-compute-high-availability"
+---
+
+## Start with a question
+
+<Story question="Your database is the one thing you can't just rebuild. What happens when its datacenter fails at 3 p.m.?">
+
+If there's one copy in one building, orders stop. If there's a copy in another building that's always up to date, they carry on. If the whole region fails, you need a copy far away, and then a little data may be missing.
+
+Those are two separate designs, and the exam checks that you can tell them apart.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+**Zone redundancy** is writing the same line in two notebooks on the same desk, one after the other. Lose one and you still have it all.
+
+A **failover group** is posting a copy to a friend in another city. It arrives a little later. If your house floods, the friend has nearly everything, and people still phone the same number.
+
+</Eli10>
+
+## Visual: database failover in motion
+
+Take away a zone, then a region, and watch whether the app has to change its connection string.
+
+<Explainer id="arc-listener-failover" />
+
+## The technical explanation
+
+### Decision table
+
+| Requirement | Recommend |
+| --- | --- |
+| Survive a zone failure, no committed data lost | Zone-redundant database |
+| Highest performance with a zone design | Business Critical, zone redundant |
+| Very large database, zone design | Hyperscale with zone redundancy, chosen at creation |
+| Survive a region outage with an unchanged connection name | Failover group |
+| Readable copies in several regions for one database | Active geo-replication |
+| Whole SQL Server estate moving with region failover | SQL Managed Instance failover group |
+| Full control of SQL Server in VMs | Always On availability groups across zones or regions |
+| PostgreSQL or MySQL flexible server, zone failure | Zone-redundant high availability |
+
+### Tier rules
+
+| Tier | Zone redundancy |
+| --- | --- |
+| Basic and Standard (DTU) | No |
+| General Purpose (serverless or provisioned) | Yes |
+| Business Critical and Premium | Yes, no extra charge for enabling it |
+| Hyperscale | Yes, set when the database is created |
+
+Typical targets from Microsoft: a zone failure with zone redundancy recovers in under about 30 seconds with no data loss, and a customer-managed geo-failover in under about 60 seconds with possible loss of unreplicated data. Test your own app.
+
+### What rules an option out
+
+- **Basic or Standard DTU** is out when the requirement says zone redundancy.
+- **Zone redundancy** is out as the answer to a region outage.
+- **Active geo-replication** is out when the connection string must not change, or for Managed Instance.
+- **Microsoft managed failover policy** is out if you need to control when it happens. It waits at least one hour and covers all groups in the region.
+- **A same-region geo-secondary** is out as disaster recovery.
+- PostgreSQL high availability is out on the Burstable tier.
+
+<TryIt labs="arc-bc-sql-ha" text="Turn on zone redundancy, try a partner server in the same region, then run a planned failover with a failover group." />
+
+### Cost and complexity
+
+A zone-redundant General Purpose database costs more than a locally redundant one. A geo-secondary is billed like another database, though a standby replica used only for DR can reduce licence cost. PostgreSQL's standby is billed like a second server. Spend where the RTO and RPO demand it.
+
+<Callout type="exam">
+The exam loves "RPO of 0 for a **zone** outage" (zone redundancy) next to "RPO of 5 seconds for a **region** outage" (geo-replication). Replication across regions is asynchronous, so never promise zero loss for a region failure.
+</Callout>
+
+<DeepDive title="The failover group listeners">
+The read-write listener is `name.database.windows.net` and follows the primary. The read-only listener is `name.secondary.database.windows.net` for reporting on the secondary. Both are DNS records with a short time to live, so clients reconnect after their cache expires, and the app should retry.
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Adventure Works Cycles (fictional)"
+  industry="E-commerce"
+  problem="The order database is on the Standard DTU tier in one region. A zone outage stopped sales and the business wants recovery from a region loss without changing app configuration."
+  service="Move to General Purpose with zone redundancy, add a failover group to a paired region with a customer managed policy, and point the app at the listener."
+  why="Zone redundancy covers the common failure with no data loss, and the failover group covers the rare one without new connection strings."
+  outcome="A planned failover drill moves the primary and the app reconnects without a deployment."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Production databases with uptime targets.","Region recovery with a stable connection name.","Offloading read reports to a geo-secondary."]}
+  avoid={["Paying for Business Critical when General Purpose meets the need.","Using replication to fix bad data. Use point-in-time restore.","A geo-secondary in the same region as disaster recovery."]}
+  alternatives={["<strong>Geo-restore</strong> when hours are fine and cost matters.","<strong>Cosmos DB</strong> when you need writes in many regions."]}
+/>

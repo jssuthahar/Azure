@@ -1,0 +1,154 @@
+---
+title: "Authorize Access to Azure Resources: RBAC and Managed Identities"
+seoTitle: "Azure RBAC and Managed Identity Design | AZ-305"
+description: "Design authorization for Azure resources: built-in roles, scope, groups, PIM, managed identities and conditions that give least privilege."
+answer: "Authorize people with **Azure RBAC**: give a **built-in role** to a **group** at the **narrowest scope** that works, and make privileged roles **eligible** through PIM. Authorize applications with **managed identities** plus **data plane roles**. Use a **custom role** only when no built-in role fits."
+updated: 2026-12-28
+readingMinutes: 11
+keyTerms:
+  - term: "Role assignment"
+    definition: "A role definition given to a principal at a scope."
+  - term: "Scope"
+    definition: "Management group, subscription, resource group or resource. Access is inherited downward."
+  - term: "Managed identity"
+    definition: "An identity Azure creates and rotates for a resource, system-assigned or user-assigned."
+  - term: "Data action"
+    definition: "A permission on data inside a resource, separate from managing the resource."
+  - term: "ABAC condition"
+    definition: "An extra test on a role assignment, for example only blobs with a certain tag."
+interview:
+  - level: beginner
+    q: "What's the difference between Entra roles and Azure roles?"
+    a: "Entra roles manage the directory, such as users and applications. Azure roles manage resources such as VMs and storage. Being Global Administrator doesn't give you VM access by default."
+    followUps: []
+  - level: intermediate
+    q: "System-assigned or user-assigned identity?"
+    a: "System-assigned lives and dies with one resource. User-assigned is its own resource you can share or set up before the compute exists, which suits scale-outs and blue-green deployments. Microsoft recommends user-assigned for Microsoft services."
+    followUps: []
+  - level: experienced
+    q: "Why can an Owner fail to read a secret?"
+    a: "Owner is a control plane role. In a vault with RBAC, reading secrets is a data action, so you need a role such as Key Vault Secrets User."
+    followUps: []
+  - level: architecture
+    q: "Design access for platform, app and audit teams across many subscriptions."
+    a: "Platform group gets eligible roles at a management group through PIM, app teams get Contributor on their own resource groups through subscription vending, auditors get Reader at the top, apps use managed identities with data roles on individual resources, and nobody holds standing Owner."
+    followUps: []
+revision:
+  keyPoints:
+    - "Assign to groups, not to people."
+    - "Choose the narrowest scope that does the job; inheritance only goes down."
+    - "Management and data permissions are separate."
+    - "Managed identities remove stored credentials for Azure workloads."
+    - "Use custom roles only when built-ins don't fit."
+  mistakes:
+    - "Giving Owner at subscription scope because it is quick."
+    - "Using a service principal secret where a managed identity works."
+  examTips:
+    - "\"No credentials in code\" points to a managed identity."
+    - "\"Allow them to manage VMs but not grant access\" points to a VM-specific role or Contributor, never Owner."
+  quick:
+    - q: "Which direction does access inherit?"
+      a: "Downward from the assigned scope."
+    - q: "Can Contributor assign roles?"
+      a: "No, Contributor can't assign roles."
+    - q: "Which identity survives resource deletion?"
+      a: "A user-assigned identity survives when the resource is deleted."
+    - q: "Who can manage role assignments?"
+      a: "Owner, User Access Administrator or RBAC Administrator."
+    - q: "What limits access by blob attributes?"
+      a: "An ABAC condition limits access by blob attributes."
+references:
+  - title: "What is Azure role-based access control?"
+    url: https://learn.microsoft.com/azure/role-based-access-control/overview
+  - title: "Managed identities for Azure resources"
+    url: https://learn.microsoft.com/entra/identity/managed-identities-azure-resources/overview
+related:
+  - "design-identity-governance"
+  - "design-secrets-keys-certificates"
+  - "design-management-groups-and-subscriptions"
+---
+
+## Start with a question
+
+<Story question="Would you give the cleaner the master key because it saves cutting one more?">
+
+A good building gives each person a key that opens what they need and nothing else. The cleaner doesn't get the safe. A delivery robot gets its own badge instead of borrowing yours.
+
+Azure authorization is that key plan: **who**, **what they can do** and **where**.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A **role** is a list of things you're allowed to do. A **scope** is which room the list works in.
+
+Give the list to a **team**, not to each child. And your app gets its **own badge**, so it never carries your password.
+
+</Eli10>
+
+## Visual: roles and managed identities in motion
+
+See a leaked password cause trouble, then watch the same app work with no password at all.
+
+<Explainer id="arc-app-no-password" />
+
+## The technical explanation
+
+### Design the assignment
+
+| Requirement | Recommend | Rules out |
+| --- | --- | --- |
+| Read everything across subscriptions | **Reader** at a management group | Per-resource-group assignments |
+| Manage one application's resources | A role on that **resource group** | Subscription-wide Contributor |
+| Manage VMs only | **Virtual Machine Contributor** | Contributor |
+| Actions no built-in role groups well | **Custom role** | Broad built-in roles |
+| Let a lead hand out some roles only | **RBAC Administrator** with a **condition** | Owner |
+| Privileged access for short periods | **PIM eligible** assignment | Permanent Owner |
+
+Roles add up across scopes. A deny assignment (created by Azure features such as deployment stacks or managed applications) overrides them.
+
+### Workload identity
+
+| Requirement | Recommend |
+| --- | --- |
+| One resource, identity dies with it | **System-assigned** managed identity |
+| Several resources share it, or grant access before deployment | **User-assigned** managed identity |
+| Workload outside Azure, such as GitHub Actions | **Workload identity federation** |
+| App signing in to Azure from a non-Azure server without federation | Service principal with a **certificate** |
+
+Then give that identity a **data role** such as *Storage Blob Data Reader* or *Key Vault Secrets User* on the specific resource.
+
+**Trade-off:** narrow scopes mean more assignments to manage. Groups and Bicep keep that manageable. There's a limit of role assignments per subscription, so assigning to users one by one also runs into a ceiling.
+
+<TryIt labs="arc-resource-authz" text="Contributor can't promote itself, Owner can't read a secret, and a managed identity gets one data role." />
+
+<Callout type="exam">
+Read for **least privilege** and **data vs management**. "The app must read blobs without keys" = **managed identity + Storage Blob Data Reader**. "Manage but don't grant access" = not Owner.
+</Callout>
+
+<DeepDive title="Where RBAC ends and Policy starts">
+
+RBAC controls who may perform an action. Azure Policy controls what the result may look like, whoever performs it. A Contributor can create a VM, and policy can still refuse it because of its region.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Adventure Works (fictional)"
+  industry="E-commerce"
+  problem="Thirty people are Owner on the production subscription and the storage account key sits in an app setting. An auditor wants proof of least privilege."
+  service="Entra groups per team with resource group roles, PIM-eligible Owner for two leads, a user-assigned identity for the web farm with Storage Blob Data Reader, and Shared Key access disabled."
+  why="Access follows the job, not the person, and there is no secret to leak or rotate."
+  outcome="Standing Owner dropped to none, the key was removed, and reviews now check five groups instead of thirty people."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Built-in roles on groups at resource group or management group scope.","Managed identities for every Azure-hosted workload.","PIM for any privileged role."]}
+  avoid={["Custom roles you have to maintain without a reason.","Owner as a default.","Account keys where an identity works."]}
+  alternatives={["<strong>Azure Policy</strong> for rules about resources rather than people.","<strong>Resource locks</strong> to stop accidental deletion.","<strong>SAS tokens</strong> for time-limited access by clients without identities."]}
+/>

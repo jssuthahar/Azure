@@ -1,0 +1,152 @@
+---
+title: "Design a Container-Based Solution"
+seoTitle: "Container Apps vs AKS vs ACI Design | AZ-305"
+description: "Recommend containers for AZ-305: compare Container Instances, Container Apps, AKS Standard and Automatic, and App Service, with registry and scaling."
+answer: "Pick the smallest container host that meets the needs. **Container Instances** runs a single job or burst of containers, **Container Apps** runs microservices and APIs with scaling to zero and no cluster, **App Service** runs a single web container with slots, and **AKS** is for teams that need the **Kubernetes API**. **AKS Automatic** keeps that API but lets Azure handle most cluster operations. Store images in **Azure Container Registry**."
+updated: 2026-12-28
+readingMinutes: 10
+keyTerms:
+  - term: "Azure Container Registry"
+    definition: "A private registry for images and artifacts, with geo-replication in the Premium tier."
+  - term: "KEDA"
+    definition: "Kubernetes-based event-driven autoscaling, used by Container Apps scale rules."
+  - term: "Revision"
+    definition: "An immutable version of a container app's template, which can receive a share of traffic."
+  - term: "AKS Automatic"
+    definition: "An AKS experience with node management, scaling and many security settings preconfigured."
+  - term: "Container group"
+    definition: "One or more containers in Container Instances that share a host, network and lifecycle."
+interview:
+  - level: beginner
+    q: "Where do you keep private container images in Azure?"
+    a: "In Azure Container Registry. The compute service pulls from it, ideally using a managed identity with the AcrPull role."
+    followUps: []
+  - level: intermediate
+    q: "Container Apps or AKS?"
+    a: "Container Apps if I want containers with scaling and revisions without running Kubernetes. AKS if I need the Kubernetes API, custom operators or control over nodes."
+    followUps: []
+  - level: architecture
+    q: "Design a container platform for ten microservices with a small operations team."
+    a: "I'd start with Container Apps in one environment per stage, images in a Premium registry if I need geo-replication, managed identities for pulls and data access, internal ingress between services and a gateway for external traffic. I'd revisit AKS Automatic only if a requirement needs the Kubernetes API."
+    followUps: []
+revision:
+  keyPoints:
+    - "ACI: single container groups, no built-in scaling or load balancing."
+    - "Container Apps: serverless containers, KEDA scaling, revisions, scale to zero."
+    - "App Service: one web container, deployment slots."
+    - "AKS: the Kubernetes API; Automatic reduces operations, Standard gives more control."
+    - "Images live in Azure Container Registry, pulled with managed identity."
+  mistakes:
+    - "Choosing AKS with no requirement for the Kubernetes API."
+    - "Using Container Instances for a service that must autoscale."
+    - "Setting minimum replicas to zero where cold starts aren't acceptable."
+  examTips:
+    - "\"Kubernetes API\" or \"custom operators\" means AKS."
+    - "\"Microservices, scale to zero, minimal management\" means Container Apps."
+    - "\"Run once and stop\" points to Container Instances or a Container Apps job."
+    - "\"Single web container with staging slot\" points to App Service."
+  quick:
+    - q: "Which service has no built-in scaling?"
+      a: "Container Instances has no built-in scaling."
+    - q: "What powers Container Apps scale rules?"
+      a: "KEDA powers Container Apps scale rules."
+    - q: "Which AKS option automates node management?"
+      a: "AKS Automatic automates node management."
+    - q: "Which registry tier supports geo-replication?"
+      a: "The Premium registry tier supports geo-replication."
+    - q: "Which Container Apps mode is needed for traffic splitting?"
+      a: "Traffic splitting needs multiple revision mode."
+references:
+  - title: "Compare Azure Container Apps with other container options"
+    url: https://learn.microsoft.com/azure/container-apps/compare-options
+  - title: "Introduction to AKS Automatic"
+    url: https://learn.microsoft.com/azure/aks/intro-aks-automatic
+  - title: "Azure Container Instances overview"
+    url: https://learn.microsoft.com/azure/container-instances/container-instances-overview
+related:
+  - "choose-compute-components"
+  - "design-serverless-solution"
+  - "design-api-integration"
+---
+
+## Start with a question
+
+<Story question="If your app is already in a box, who should carry the boxes?">
+
+A container is that box: your code and everything it needs, packed once and run anywhere. The question for a design is who moves the boxes around. You can do it yourself with a whole warehouse (Kubernetes), or hand them to a courier that adds more vans when there are more parcels.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Think of lunch boxes. One lunch box for one trip is easy. A school with hundreds of lunch boxes needs a system.
+
+**Container Instances** is carrying one box. **Container Apps** is a helper who makes more boxes when the queue grows. **AKS** is running the whole canteen yourself, with your own rules.
+
+</Eli10>
+
+## Visual: container hosting in motion
+
+Climb from the smallest container host to the biggest, and stop at the first one that fits.
+
+<Explainer id="arc-container-ladder" />
+
+## The technical explanation
+
+### From requirement to choice
+
+| Requirement | Recommend | Rules out |
+| --- | --- | --- |
+| Run one job or a short burst of containers | Container Instances | AKS (too much overhead) |
+| Microservices, HTTP or event scaling, scale to zero, little ops | Container Apps | Container Instances |
+| Single web app in a container, staging releases | App Service | AKS |
+| Kubernetes API, Helm charts, operators, node choice | AKS Standard | Container Apps |
+| Kubernetes API with minimal operations | AKS Automatic | Manual node pool design |
+| Windows containers in Kubernetes | AKS with Windows node pools | Container Apps (Linux only) |
+
+### Cost and effort
+
+- **Container Instances:** billed while the container runs. Simple, but you create each copy yourself.
+- **Container Apps:** consumption billing by use, and no compute cost while scaled to zero. A minimum of one replica removes cold starts and costs more.
+- **AKS:** you pay for nodes whether they're busy or not, and someone plans upgrades, though Automatic does much of it for you.
+
+### Design the supporting pieces
+
+- **Registry:** Azure Container Registry, pulled with a managed identity and the AcrPull role. Premium if you need geo-replication.
+- **Secrets:** Key Vault references, never baked into the image.
+- **Networking:** internal ingress between services, private endpoints for data, one public entry point.
+- **Scaling:** set a sensible maximum, or a bad queue can scale your bill and your database connections.
+- **Releases:** revisions with traffic splitting in Container Apps, or rolling updates in AKS.
+
+<TryIt labs="arc-ap-containers" text="Deploy an API with HTTP scaling, try to split traffic in single revision mode, then split it properly." />
+
+<Callout type="exam">
+The single most useful test: **does anything require the Kubernetes API?** If not, AKS is usually the wrong answer when the question also says to minimize administrative effort.
+</Callout>
+
+<DeepDive title="What Container Apps hides from you">
+
+Container Apps is built on Kubernetes, with KEDA, Envoy and optionally Dapr, but you can't run kubectl against it. That's the deal. If your design depends on a custom controller, a daemon set or a specific node feature, choose AKS early rather than migrating later.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Northwind Traders (fictional)"
+  industry="Retail"
+  problem="Twelve small services are moving to containers. Traffic is quiet overnight and spikes on promotion days, and the two-person platform team has never run Kubernetes."
+  service="Azure Container Apps with HTTP and queue scale rules, images in Azure Container Registry, managed identities and traffic splitting for releases."
+  why="It meets the scaling and release requirements without a cluster, and nothing in the list needs the Kubernetes API."
+  outcome="Quiet services cost almost no compute overnight and a bad release is rolled back by moving traffic."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Apps that need portable, repeatable packaging.","Services that scale independently.","Teams that build images in a pipeline."]}
+  avoid={["A single simple website that runs fine as code on App Service.","AKS for a small team with no Kubernetes need.","Stateful databases in containers when a managed database works."]}
+  alternatives={["<strong>Azure Red Hat OpenShift</strong> if the organisation already runs OpenShift.","<strong>Functions</strong> for small event handlers.","<strong>Azure Batch</strong> for large parallel jobs."]}
+/>

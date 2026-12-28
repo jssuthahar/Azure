@@ -1,0 +1,150 @@
+---
+title: "Design API Integration with Azure API Management"
+seoTitle: "API Management Design: Tiers and Networks | AZ-305"
+description: "Recommend an API integration design for AZ-305: API Management tiers including v2, virtual network options, policies, Logic Apps and front doors."
+answer: "Put **Azure API Management** in front of your APIs when consumers need one gateway with **keys, rate limits, token checks, versioning and documentation**. Pick the tier from the needs: **Consumption** for serverless and light use, **Developer** for testing only, **v2 tiers** for faster modern deployments, and **classic Premium** or **Premium v2** for full network isolation or heavy scale. Check the virtual network requirement first, because not every tier supports it."
+updated: 2026-12-28
+readingMinutes: 10
+keyTerms:
+  - term: "API gateway"
+    definition: "A single entry point that applies security and policies before forwarding calls to backends."
+  - term: "Policy"
+    definition: "XML rules applied to requests and responses, such as rate limits or token validation."
+  - term: "Virtual network injection"
+    definition: "Deploying the service inside your subnet so traffic can stay private."
+  - term: "Virtual network integration"
+    definition: "Outbound-only access from the service to resources in your network."
+  - term: "Self-hosted gateway"
+    definition: "A containerised gateway you run near your APIs, available in Developer and classic Premium."
+interview:
+  - level: beginner
+    q: "Why use an API gateway?"
+    a: "So security, limits and documentation live in one place and clients don't need to know where each backend is."
+    followUps: []
+  - level: intermediate
+    q: "Which tier for a production API that must reach a private backend only outbound?"
+    a: "Standard v2 with virtual network integration is a good fit. If the gateway itself must be private, I'd look at Premium or Premium v2."
+    followUps: []
+  - level: architecture
+    q: "Design API exposure for partners and internal apps across two regions."
+    a: "I'd put a web application firewall and global routing in front, use API Management for keys, JWT validation and quotas, keep backends private, and pick classic Premium if I need multi-region gateways. I'd add monitoring with Application Insights and version APIs so partners aren't broken."
+    followUps: []
+revision:
+  keyPoints:
+    - "Consumption: serverless, no virtual network."
+    - "Developer: test only, no production SLA."
+    - "Standard v2: outbound VNet integration; Premium v2: injection."
+    - "Classic Premium: multi-region and self-hosted gateway."
+    - "Policies handle rate limits, JWT validation, transformation and caching."
+  mistakes:
+    - "Choosing Consumption when the design needs a virtual network."
+    - "Using the Developer tier in production."
+    - "Treating API Management as a web application firewall."
+  examTips:
+    - "\"Multi-region gateway\" or \"self-hosted gateway\" means classic Premium (self-hosted also in Developer)."
+    - "\"Limit calls per subscription\" means a rate-limit or quota policy."
+    - "\"Protect against web attacks\" means adding Application Gateway or Front Door with WAF."
+    - "\"Minimize cost for light, spiky traffic\" points to Consumption."
+  quick:
+    - q: "Which tier is for non-production testing?"
+      a: "The Developer tier is for non-production testing."
+    - q: "Which tier has no virtual network support?"
+      a: "The Consumption tier has no virtual network support."
+    - q: "What applies a rate limit?"
+      a: "An API Management policy."
+    - q: "Which v2 tier can be injected into a VNet?"
+      a: "The Premium v2 tier can be injected into a VNet."
+    - q: "What validates a Microsoft Entra token at the gateway?"
+      a: "The validate-jwt or validate-azure-ad-token policy."
+references:
+  - title: "API Management v2 tiers"
+    url: https://learn.microsoft.com/azure/api-management/v2-service-tiers-overview
+  - title: "API Management with a virtual network"
+    url: https://learn.microsoft.com/azure/api-management/virtual-network-concepts
+  - title: "API Management key concepts"
+    url: https://learn.microsoft.com/azure/api-management/api-management-key-concepts
+related:
+  - "design-serverless-solution"
+  - "design-messaging-architecture"
+  - "optimize-network-security"
+---
+
+## Start with a question
+
+<Story question="If ten shops share one warehouse, do you give every shop its own key to the back door?">
+
+Probably not. You'd have one front desk that checks who they are, limits how much they take and writes it down. **API Management** is that desk for your APIs.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+It's the reception at a school.
+
+Visitors show a badge, sign in and are sent to the right room. Someone who comes 1,000 times in a minute gets told to wait.
+
+</Eli10>
+
+## Visual: an API gateway in motion
+
+Put a front desk in front of five messy APIs and watch what it stops at the door.
+
+<Explainer id="arc-api-front-desk" />
+
+## The technical explanation
+
+### Choose the tier
+
+| Requirement | Recommend | Rules out |
+| --- | --- | --- |
+| Small, spiky workload, pay per call | Consumption | Fixed-unit tiers |
+| Dev and test only | Developer | Production use |
+| Production with private backends (outbound) | Standard v2 | Consumption |
+| Whole gateway private | Premium v2 injection, or classic Developer or Premium | Standard v2, Basic v2 |
+| Multi-region, self-hosted gateway | Classic Premium | v2 tiers (not available there today) |
+
+You can't upgrade a classic instance to a v2 tier in place, so choose with the future in mind. A **private endpoint** covers private inbound access on several tiers, though not Consumption or Basic v2.
+
+### What goes into policies
+
+- **Identity:** validate Microsoft Entra tokens or keys.
+- **Protection:** rate limits and quotas per subscription.
+- **Shaping:** rewrite URLs, headers and payloads so backends can change.
+- **Performance:** response caching for read-heavy calls.
+
+### Where it fits with other services
+
+API Management handles APIs. **Logic Apps** orchestrates steps between systems, and **Application Gateway** or **Front Door** handles web attacks and routing. Don't ask one of them to do the others' job.
+
+<TryIt labs="arc-ap-api" text="Watch Consumption refuse a VNet, then import an API and add a rate limit policy." />
+
+<Callout type="exam">
+Read the **network** and **region** requirements before the price. They remove most tiers. "Minimize cost" never beats a stated networking need.
+</Callout>
+
+<DeepDive title="Gateway plus WAF">
+
+API Management doesn't inspect for common web attacks the way a web application firewall does. A common design puts Front Door or Application Gateway with WAF in front, and locks API Management so only that front can reach it. Name both layers when a question mentions OWASP threats.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Partner Services (fictional)"
+  industry="Professional services"
+  problem="Forty partners call six internal APIs with shared keys, one partner overloads the backend, and security says backends must not be reachable from the internet."
+  service="API Management Standard v2 with outbound virtual network integration, a subscription per partner, rate limit and token validation policies and Application Insights."
+  why="Each partner gets its own key and quota, the gateway reaches private backends and nothing else needs to change."
+  outcome="One partner can no longer slow everyone down, and access is revoked per partner."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Exposing APIs to partners or many client apps.","Applying the same security and limits to several backends.","Publishing and versioning APIs with a developer portal."]}
+  avoid={["A single internal service with one caller.","Replacing a web application firewall.","Orchestrating long business processes, which suits Logic Apps."]}
+  alternatives={["<strong>Application Gateway</strong> for web traffic routing.","<strong>Logic Apps</strong> for connector-based integration."]}
+/>

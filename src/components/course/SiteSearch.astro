@@ -1,15 +1,12 @@
 ---
 /**
  * Big search box with live results (ARIA combobox). Searches certifications,
- * lessons, comparisons, glossary terms and tools from a build-time index, all
+ * lessons, comparisons, glossary terms and tools from /search.json, all
  * in the browser. Enter opens the highlighted result (the first one by default).
  */
 import '../../styles/site-search.css';
-import { buildSearchIndex } from '../../lib/search-index';
 interface Props { id?: string; placeholder?: string; class?: string }
 const { id = 'site-search', placeholder = 'Search certifications, lessons and Azure terms…', class: cls = '' } = Astro.props;
-const rows = await buildSearchIndex();
-const json = JSON.stringify(rows).replace(/</g, '\\u003c');
 ---
 <div class={`ss ${cls}`} data-ss>
   <form class="ss-form" role="search" action="/sitemap/" data-ss-form>
@@ -21,7 +18,6 @@ const json = JSON.stringify(rows).replace(/</g, '\\u003c');
   </form>
   <ul id={`${id}-list`} class="ss-list" role="listbox" aria-label="Search results" hidden data-ss-list></ul>
   <p class="sr-only" aria-live="polite" data-ss-status></p>
-  <script type="application/json" data-ss-data set:html={json} />
 </div>
 
 <style is:global>
@@ -42,8 +38,11 @@ const json = JSON.stringify(rows).replace(/</g, '\\u003c');
 
 <script>
   import { mountSearch, type SearchHit } from '../../lib/site-search';
+  // The index is over 600 KB, so it loads when someone uses the box, not with the page.
+  let rows: Promise<SearchHit[]> | null = null;
+  const load = () => (rows ??= fetch('/search.json').then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json() as Promise<SearchHit[]>; }).catch((e) => { rows = null; throw e; }));
   document.querySelectorAll<HTMLElement>('[data-ss]').forEach((root) => {
-    const rows: SearchHit[] = JSON.parse(root.querySelector('[data-ss-data]')!.textContent || '[]');
-    mountSearch(root, () => rows);
+    root.addEventListener('focusin', () => { load().catch(() => {}); }, { once: true });
+    mountSearch(root, load);
   });
 </script>

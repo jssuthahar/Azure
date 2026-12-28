@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-app-no-password', lesson: 'design-azure-resource-authorization',
+  main: 'Right role, right place, <em>no password.</em>', sub: 'Azure RBAC for people, managed identities for apps.',
+  summary: 'An app with a stored key leaks it. Azure RBAC gives a group a built-in role at the narrowest scope, PIM makes a powerful role temporary, and a managed identity lets the app read blobs with a data role and no secret.',
+  nodes: { team: 'users|Web team|a group|0,0', role: 'tag|Built-in role|what they can do|1,0', sub: 'layers|Subscription|too wide|2,0', rg: 'app|Resource group|just right|2,1', app: 'code|Invoice app|has a stored key|0,2', id: 'key|Managed identity|Azure keeps it safe|1,2', blob: 'disk|Invoices|blob data|2,2' },
+  steps: [
+    { title: 'A key in the code', key: 'key', desc: 'Anyone with the code can now read the data.', status: 'storage key in a config file', say: "This app reads invoices with a storage key saved in its settings. The code was shared, the key went with it, and now a stranger can read every invoice.", on: 'app blob', down: 'blob', send: ['app>blob stored key!bad'], tag: { app: 'leaked!bad' } },
+    { title: 'People first: use a group', key: 'group', desc: 'A role assignment is who, what and where.', status: 'who + what + where', say: "Let's design it properly. For people, a role assignment has three parts: who, what and where. Give the role to a group, so a new team member only needs to join it.", on: 'team role', hot: 'team', send: ['team>role who + what'] },
+    { title: 'Pick the narrowest scope', key: 'narrowest scope', desc: 'Roles are inherited downwards, so a wide scope gives too much.', status: 'scope: resource group', say: "Now where? At the subscription, the web team could change everybody's resources. At their own resource group, they can change only theirs. Choose the narrowest scope that works.", on: 'sub rg', warn: 'sub', ok: 'rg', tag: { sub: 'too wide!warn' }, send: ['role>rg assign here!ok'] },
+    { title: 'Powerful roles expire', key: 'expire', desc: 'PIM makes privileged roles eligible, not permanent.', status: 'PIM · eligible, 1 hour', say: "For powerful roles such as Owner, use Privileged Identity Management. People are eligible, ask for the role when they need it, and lose it after an hour.", hot: 'role', note: { role: 'Owner for one hour' }, tag: { role: 'time limit!ok' } },
+    { title: 'The app gets an identity', key: 'identity', desc: 'Azure creates and rotates the credential. Your code never sees one.', status: 'managed identity', say: "For the app, turn on a managed identity. Azure creates the credential, rotates it and never shows it to you, so there's nothing left to leak.", on: 'id', note: { app: 'no key stored' }, ok: 'app id', send: ['app>id who am I?', 'id>app token!ok'] },
+    { title: 'Don\'t forget the data role', key: 'data role', desc: 'Contributor manages the account. Storage Blob Data Reader reads the blobs.', status: 'Storage Blob Data Reader', say: "One last trap. Contributor manages the storage account, but it doesn't open blobs through Entra ID. Reading data needs a data role, such as Storage Blob Data Reader.", ok: 'id blob', send: ['id>blob data role!ok'], note: { blob: 'read only' } },
+  ],
+  end: ['People: groups and narrow scope', 'Apps: a managed identity plus a data role. Custom roles only when nothing built in fits.'],
+});

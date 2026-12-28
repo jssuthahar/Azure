@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-news-or-river', lesson: 'design-event-driven-architecture',
+  main: 'Doorbell, river <em>or to-do list?</em>', sub: 'Event Grid, Event Hubs and Service Bus side by side.',
+  summary: 'Event Grid is a doorbell that announces single events to subscribers, with filters and retries. Event Hubs is a river that takes in huge streams and lets several readers replay them. Service Bus is a to-do list for work that must be done. One design can use all three.',
+  nodes: { blob: 'image|Photo uploaded|something happened|0,0', eg: 'bolt|Event Grid|the doorbell|1,0', th: 'code|Resize function|only wants .jpg|2,0', car: 'meter|10,000 taxis|position every second|0,1', eh: 'net|Event Hubs|the river|1,1', rd: 'eye|Two readers|map and fraud|2,1', pay: 'coin|Refund request|must be done|0,2', sb: 'layers|Service Bus|the to-do list|1,2', wk: 'gear|Refund worker|does it once|2,2' },
+  steps: [
+    { title: 'Three kinds of message', key: 'Three kinds', desc: 'News, a stream of readings, or a job to be done.', status: 'event · stream · command', say: "Three messages. A photo was uploaded. A taxi reports where it is. A customer wants a refund. They look alike, but they need different services.", on: 'blob car pay' },
+    { title: 'The doorbell: Event Grid', key: 'doorbell', desc: 'It tells subscribers that something happened, with filters and retries.', status: 'discrete event → Event Grid', say: "A photo was uploaded. That's one small piece of news. Event Grid rings the bell for whoever asked to know, and a filter passes on only the JPG files.", on: 'eg th', ok: 'th', send: ['blob>eg new photo', 'eg>th .jpg only!ok'] },
+    { title: 'If nobody answers', key: 'nobody answers', desc: 'Event Grid retries, then stores the event as a dead letter if you set that up.', status: 'retry → dead-letter', say: "What if the function is down? Event Grid tries again for a while. Give it a dead-letter location, and news that nobody took is kept there.", down: 'th', warn: 'eg', send: ['eg>th anyone?!bad'], tag: { eg: 'trying again!warn' } },
+    { title: 'The river: Event Hubs', key: 'river', desc: 'Partitions carry huge volume. Kafka clients work too.', status: 'telemetry stream → Event Hubs', say: "Ten thousand taxis send a position every second. That's not news, it's a river. Event Hubs takes it all in, split over partitions, and Kafka clients can use it too.", on: 'eh', hot: 'eh', send: ['car>eh positions', 'car>eh positions', 'car>eh positions'] },
+    { title: 'Several people can read it', key: 'read it', desc: 'Each consumer group reads at its own pace and can replay.', status: 'consumer groups · replay', say: "Reading doesn't empty the river. The live map and the fraud team each read at their own pace, and either one can go back and read the last hour again.", on: 'rd', ok: 'rd', send: ['eh>rd live map!ok', 'eh>rd replay 1 hour'] },
+    { title: 'The to-do list: Service Bus', key: 'to-do list', desc: 'Commands that must be processed reliably.', status: 'command → Service Bus', say: "The refund is a job that somebody has to finish. Put it on Service Bus, where it waits until a worker has really done it. Big systems often use all three together.", on: 'sb wk', ok: 'wk', send: ['pay>sb refund', 'sb>wk do it!ok'] },
+  ],
+  end: ['What kind of message is it?', 'News: Event Grid. A stream: Event Hubs. Work to do: Service Bus.'],
+});

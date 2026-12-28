@@ -1,0 +1,152 @@
+---
+title: "Design a Serverless Solution with Functions and Logic Apps"
+seoTitle: "Serverless Design: Functions and Logic Apps | AZ-305"
+description: "Design serverless for AZ-305: choose Flex Consumption, Premium or Dedicated Functions plans, and Consumption or Standard Logic Apps from requirements."
+answer: "Use **Azure Functions** for event-driven code and **Logic Apps** for low-code workflows that connect services. For new serverless function apps choose **Flex Consumption** (scale to zero, VNet integration, pay per use). Choose **Premium** for always-ready instances, deployment slots or Windows, and **Dedicated** when you want to reuse an App Service plan. For workflows, **Logic Apps Consumption** is one workflow billed per action, while **Standard** hosts many, with VNet support."
+updated: 2026-12-28
+readingMinutes: 10
+keyTerms:
+  - term: "Trigger"
+    definition: "The event that starts a function or workflow, such as an HTTP call, a queue message or a timer."
+  - term: "Flex Consumption"
+    definition: "The recommended serverless Functions plan: scale to zero, per-function scaling and VNet integration."
+  - term: "Cold start"
+    definition: "The delay when a new instance has to start before it can handle the first request."
+  - term: "Always ready instance"
+    definition: "An instance kept warm to avoid cold starts, billed even when idle."
+  - term: "Durable Functions"
+    definition: "An extension that keeps state so long, multi-step workflows can be written as code."
+interview:
+  - level: beginner
+    q: "What does serverless mean?"
+    a: "You supply code or a workflow and Azure runs it on demand, adds instances as needed and bills mostly for use. Servers exist, you just don't manage them."
+    followUps: []
+  - level: intermediate
+    q: "Functions or Logic Apps?"
+    a: "Functions when the work is custom code. Logic Apps when it's mostly connecting services with connectors and a visual flow. Many designs use both."
+    followUps: []
+  - level: architecture
+    q: "A workflow has a long multi-step approval and must survive restarts. How would you build it?"
+    a: "I'd use a stateful workflow: Durable Functions if the team writes code, or a Logic Apps stateful workflow if it's connector heavy. I'd keep each step idempotent, store the state in the platform and alert on failed runs."
+    followUps: []
+revision:
+  keyPoints:
+    - "Flex Consumption is the default for new serverless function apps."
+    - "Premium: always ready instances, slots, Windows or Linux."
+    - "Dedicated: runs on an App Service plan you already pay for."
+    - "HTTP responses must finish within 230 seconds whatever the plan."
+    - "Logic Apps Standard is single-tenant with VNet support; Consumption is per action."
+  mistakes:
+    - "Expecting deployment slots on Flex Consumption."
+    - "Running a long HTTP request instead of the async request-reply pattern."
+    - "Letting functions scale without limits against a small database."
+  examTips:
+    - "\"No cold start\" means always ready instances (Flex or Premium)."
+    - "\"Deployment slots\" rules out Flex Consumption."
+    - "\"Connect SaaS systems with little code\" points to Logic Apps."
+    - "\"Long running, stateful orchestration\" points to Durable Functions."
+  quick:
+    - q: "Which plan is recommended for new serverless apps?"
+      a: "Flex Consumption is the recommended plan for new serverless apps."
+    - q: "Does Flex Consumption support slots?"
+      a: "No, Flex Consumption doesn't support slots."
+    - q: "How long can an HTTP-triggered function take to respond?"
+      a: "An HTTP-triggered function has 230 seconds to respond."
+    - q: "Which Logic Apps option holds many workflows in one resource?"
+      a: "Logic Apps Standard holds many workflows in one resource."
+    - q: "What keeps state across function steps?"
+      a: "Durable Functions keeps state across function steps."
+references:
+  - title: "Azure Functions scale and hosting"
+    url: https://learn.microsoft.com/azure/azure-functions/functions-scale
+  - title: "Flex Consumption plan"
+    url: https://learn.microsoft.com/azure/azure-functions/flex-consumption-plan
+  - title: "Differences between Standard and Consumption logic apps"
+    url: https://learn.microsoft.com/azure/logic-apps/single-tenant-overview-compare
+related:
+  - "choose-compute-components"
+  - "design-event-driven-architecture"
+  - "design-messaging-architecture"
+---
+
+## Start with a question
+
+<Story question="Why pay someone to stand by the door all night if the doorbell rings twice?">
+
+You'd rather pay only when it rings. That's serverless: nothing runs until something happens, then Azure wakes up your code, handles it and goes quiet. The design work is choosing how awake you want it to stay, because waking up takes a moment.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A motion-sensor light switches on only when someone walks past.
+
+**Functions** is your own little instruction to run when that happens. **Logic Apps** is a ready-made chain: "when the letter arrives, copy it, send a message, file it".
+
+</Eli10>
+
+## Visual: serverless in motion
+
+Drop an invoice into storage and watch code appear, do its work and disappear.
+
+<Explainer id="arc-event-to-code" />
+
+## The technical explanation
+
+### Choose the Functions plan
+
+| Requirement | Plan | Why others fail |
+| --- | --- | --- |
+| Bursty, pay per use, VNet access | **Flex Consumption** | Dedicated costs when idle |
+| No cold starts, slots, Windows or long steady load | **Premium** | Flex has no slots and runs Linux only |
+| Reuse a paid App Service plan, predictable cost | **Dedicated** | Serverless plans bill separately |
+| Functions beside other containers | **Functions on Container Apps** | Plans without container support |
+
+The older **Consumption** plan is legacy. Don't pick it for new designs.
+
+Other facts that change a design: Flex Consumption can scale to 1,000 instances and offers 512 MB, 2,048 MB or 4,096 MB instances. An HTTP trigger still has to answer within 230 seconds, so use an asynchronous pattern for long work.
+
+### Choose the Logic Apps option
+
+| Requirement | Choice |
+| --- | --- |
+| A few simple integrations, pay per action | Consumption (one workflow per resource) |
+| Many workflows, VNet access, private endpoints, built-in connectors | Standard (single-tenant) |
+| Run close to on-premises systems | Standard hybrid deployment |
+
+### Protect what's behind you
+
+Serverless scales fast, so set a maximum instance count, use queues to absorb bursts and make every handler **idempotent**, since messages can arrive twice.
+
+<TryIt labs="arc-ap-serverless" text="Create a Flex app, have a slot refused, then move the slot-needing app to a Premium plan." />
+
+<Callout type="exam">
+"Pay only when running" and "minimize cost for intermittent load" point to **Flex Consumption**. "Avoid cold start" points to **always ready** instances. "Staging slot" rules Flex out.
+</Callout>
+
+<DeepDive title="Stateless by default, orchestration on purpose">
+
+Each function call may run on a different instance, so keep nothing in memory that matters. When a process has steps, waits and retries, don't chain queues by hand. Durable Functions (or a stateful Logic App) records progress for you and lets the process sleep for days without paying for an idle instance.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Tailspin Toys (fictional)"
+  industry="E-commerce"
+  problem="Order photos arrive in bursts after promotions, the team wants no servers, and finance wants approvals sent to Microsoft Teams and saved to SharePoint."
+  service="A Flex Consumption function app to resize images from a queue, and a Logic Apps workflow for the approval and filing steps."
+  why="Code handles the custom image work and connectors handle the business apps."
+  outcome="Nothing runs between bursts and the finance flow changes without a code release."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Spiky or intermittent work triggered by events.","Glue between services and SaaS tools.","Small teams that want little operations work."]}
+  avoid={["Steady high load where reserved compute is cheaper.","Very low latency where any cold start hurts and you won't pay for warm instances.","Long, CPU-heavy jobs better suited to Batch."]}
+  alternatives={["<strong>Container Apps jobs</strong> for containerised scheduled work.","<strong>App Service WebJobs</strong> if you already run the app there."]}
+/>

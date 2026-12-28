@@ -23,9 +23,10 @@ const others = exam.comparisons.filter((x) => x.slug !== c.slug);
 const url = new URL(Astro.url.pathname, SITE.url).href;
 const plain = (s: string) => s.replace(/\*\*|`/g, '');
 const crumbs = [{ name: 'Home', url: '/' }, { name: exam.code, url: `/${exam.slug}/` }, { name: 'Compare', url: `/${exam.slug}/compare/` }, { name: c.title, url: Astro.url.pathname }];
+const question = `What is the difference between ${new Intl.ListFormat('en').format(c.cols)}?`;
 const schema = [
   { '@type': 'TechArticle', '@id': `${url}#article`, headline: c.title, description: c.description, url, inLanguage: 'en', author: { '@id': ENTITY.personId }, publisher: { '@id': ENTITY.orgId }, about: c.cols.map((n) => ({ '@type': 'Thing', name: n })) },
-  { '@type': 'FAQPage', mainEntity: [[`What is the difference between ${c.cols.join(' and ')}?`, c.answer], ...c.faq].map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: plain(a) } })) },
+  { '@type': 'FAQPage', mainEntity: [[question, c.answer], ...c.faq].map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: plain(a) } })) },
 ];
 ---
 <Base title={c.seoTitle} description={c.description} type="article" schema={schema} breadcrumbs={crumbs}>
@@ -43,6 +44,7 @@ const schema = [
 
     <div class="answer-box mt-5" data-speakable>
       <p class="flex items-center gap-3 text-sm font-bold text-accent">30-second answer <button type="button" class="speak-btn" aria-label="Listen to the answer">🔊 Listen</button></p>
+      <p class="mt-1 font-semibold">{question}</p>
       <p class="mt-1 text-[1.05rem] leading-relaxed" set:html={inlineMd(c.answer)} />
       {c.sim && <a href="#simulate" class="mt-3 inline-flex items-center gap-2 rounded-md bg-[#107c10] px-5 py-2.5 font-semibold !text-white !no-underline hover:bg-[#0b5a0b]"><span aria-hidden="true">▶</span> Simulate it »</a>}
     </div>

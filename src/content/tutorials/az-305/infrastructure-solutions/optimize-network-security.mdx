@@ -1,0 +1,139 @@
+---
+title: "Optimize Network Security: Segmentation, Firewall and Private Link"
+seoTitle: "Azure Network Security Design: Private Link | AZ-305"
+description: "Design layered network security: NSGs, Azure Firewall, WAF, Private Link against service endpoints, network security perimeter and DDoS Protection tiers."
+answer: "Layer it. **Segment** with hub and spoke plus **NSGs**, **inspect** outbound and east-west traffic with **Azure Firewall**, protect web apps with a **WAF**, reach PaaS over **private endpoints** instead of public endpoints, and protect public IPs with **Azure DDoS Protection** (IP or Network tier). Each layer covers a gap in the others."
+updated: 2026-12-28
+readingMinutes: 11
+keyTerms:
+  - term: "Network security group"
+    definition: "Allow and deny rules for traffic to subnets and network interfaces."
+  - term: "Private endpoint"
+    definition: "A private IP in your virtual network for a specific PaaS resource through Private Link."
+  - term: "Service endpoint"
+    definition: "Lets a subnet reach a PaaS service's public endpoint over the Azure backbone and be allowed by its firewall."
+  - term: "Network security perimeter"
+    definition: "A logical boundary around PaaS resources that restricts their public network access."
+  - term: "DDoS IP and Network Protection"
+    definition: "IP protects single public IPs; Network protects a virtual network's public IPs and adds rapid response and cost protection."
+interview:
+  - level: beginner
+    q: "What does an NSG do?"
+    a: "It allows or denies traffic by source, destination, port and protocol, on a subnet or a network card."
+  - level: intermediate
+    q: "Private endpoint or service endpoint?"
+    a: "Private endpoint when on-premises needs access, the public endpoint must be off or data exfiltration is a risk. Service endpoint is a simpler, free option for Azure subnets."
+  - level: scenario
+    q: "Only approved websites may be reached from servers. What do you use?"
+    a: "Azure Firewall application rules with FQDNs, with routes sending outbound traffic to it."
+  - level: architecture
+    q: "Design a secure web app with a database."
+    a: "Front Door or Application Gateway with WAF at the edge, app in a subnet with NSGs, database behind a private endpoint with public access off, egress through a firewall and DDoS protection on public IPs."
+revision:
+  keyPoints:
+    - "NSG filters by address and port; Azure Firewall adds FQDN filtering and central policy."
+    - "WAF protects HTTP apps from web attacks."
+    - "Private endpoint plus private DNS, then disable public access."
+    - "DDoS Network Protection adds rapid response and cost protection."
+  mistakes:
+    - "Disabling public access before private DNS resolves."
+    - "Using NSGs to filter by domain name."
+    - "Treating WAF as a replacement for a firewall."
+  examTips:
+    - "\"Private IP for a PaaS resource\" points to private endpoint."
+    - "\"SQL injection protection\" points to WAF."
+    - "\"DDoS rapid response\" points to Network Protection."
+  quick:
+    - q: "Which filters by FQDN?"
+      a: "Azure Firewall filters by FQDN."
+    - q: "Which stops web attacks like SQL injection?"
+      a: "Web Application Firewall."
+    - q: "What gives PaaS a private IP?"
+      a: "A private endpoint gives a PaaS service a private IP."
+    - q: "Which DDoS tier has rapid response?"
+      a: "The Network Protection tier of DDoS Protection has rapid response."
+    - q: "Lowest priority number in an NSG wins?"
+      a: "Yes, first match wins, and rules are checked from the lowest number up."
+references:
+  - title: "Azure Private Link overview"
+    url: https://learn.microsoft.com/azure/private-link/private-link-overview
+  - title: "DDoS Protection tier comparison"
+    url: https://learn.microsoft.com/azure/ddos-protection/ddos-protection-sku-comparison
+  - title: "Network security perimeter"
+    url: https://learn.microsoft.com/azure/private-link/network-security-perimeter-concepts
+related:
+  - "design-internet-connectivity"
+  - "design-load-balancing-and-routing"
+  - "design-azure-resource-authorization"
+---
+
+## Start with a question
+
+<Story question="Why does a bank have a guard, a vault and cameras, not just a strong front door?">
+
+Because one lock can fail. A thief who gets past the door still meets the vault, and the camera sees him.
+
+Network security is the same idea: several layers, each with a job.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Rooms have their own doors (**segments**), a guard checks who goes out (**firewall**), a filter reads letters for nasty tricks (**WAF**), and your treasure is moved inside the house so strangers can't see it (**private endpoint**).
+
+</Eli10>
+
+## Visual: network security layers in motion
+
+Send one attacker at a network five times and add a wall after each try.
+
+<Explainer id="arc-layers-of-defence" />
+
+## The technical explanation
+
+### Decision table
+
+| Requirement | Recommend | What rules it out |
+| --- | --- | --- |
+| Allow or block ports between subnets | **NSG** (with ASGs) | Domain names or threat intelligence |
+| Central egress and east-west inspection | **Azure Firewall** | Budget for a tiny single app |
+| Protect HTTP apps from web attacks | **WAF** on Front Door or Application Gateway | Non-HTTP protocols |
+| PaaS reachable only privately, also from on-premises | **Private endpoint** | DNS you can't change |
+| Quick lock-down of PaaS to Azure subnets | **Service endpoint** | On-premises access or public access must be off |
+| Group PaaS resources behind one boundary | **Network security perimeter** | Services not yet supported |
+| Volumetric attack protection with analytics | **DDoS Protection** | Basic platform protection is enough |
+
+**DDoS IP Protection** suits a few public IPs. **Network Protection** suits many, and adds rapid response, cost protection and a WAF discount.
+
+<Callout type="exam">
+Match the layer to the threat. **Ports between tiers**: NSG. **Domain names**: firewall. **OWASP attacks**: WAF. **No public endpoint**: private endpoint. **Large flood attacks**: DDoS Protection.
+</Callout>
+
+<TryIt labs="arc-pf-network-security" text="Deny RDP, add a private endpoint, fix DNS and only then close the public door." />
+
+<DeepDive title="The DNS trap">
+
+A private endpoint does nothing if the name still resolves to the public IP. Link a `privatelink` private DNS zone to the virtual networks, forward queries from on-premises to Azure (for example with Azure DNS Private Resolver) and check resolution before you disable public access.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Humongous Insurance (fictional)"
+  industry="Insurance"
+  problem="A flat virtual network, a public database endpoint and a regulator asking how a breach would be contained."
+  service="Hub and spoke with NSGs, Azure Firewall for egress, WAF on Application Gateway, private endpoints for data and DDoS Network Protection."
+  why="Each layer covers a different attack path, and no data service is reachable from the internet."
+  outcome="A compromised web server can't scan the network or reach anything it wasn't allowed to."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Private endpoints for sensitive data services.","A firewall where egress must be controlled centrally.","WAF for every internet-facing web app."]}
+  avoid={["Network layers as a substitute for identity and RBAC.","A premium firewall tier for a throwaway test.","Closing public access before testing DNS."]}
+  alternatives={["<strong>Service endpoints</strong> for a simple internal app.","<strong>Third-party appliances</strong> if policy demands one vendor."]}
+/>

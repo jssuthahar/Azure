@@ -1,0 +1,162 @@
+---
+title: "Recovery Objectives and Site Recovery: RTO, RPO and Hybrid Workloads"
+seoTitle: "RTO, RPO and Azure Site Recovery Design | AZ-305"
+description: "Turn RTO and RPO into a design: choose Azure Site Recovery, backup or active-active for Azure and hybrid workloads, and know what rules each option out."
+answer: "Start with two numbers. **RTO** is how long the workload may be down and **RPO** is how much recent data you may lose. Then pick the cheapest design that meets both: **Azure Backup** for hours, **Azure Site Recovery** to replicate VMs and on-premises servers to another region for minutes, and a **running second deployment** when almost no downtime is allowed."
+updated: 2026-12-28
+readingMinutes: 11
+keyTerms:
+  - term: "Recovery time objective (RTO)"
+    definition: "The longest time a workload can be unavailable before the business is badly hurt."
+  - term: "Recovery point objective (RPO)"
+    definition: "The amount of recent data, measured in time, that the business can afford to lose."
+  - term: "Azure Site Recovery"
+    definition: "A disaster recovery service that replicates VMs and physical servers and orchestrates failover and failback."
+  - term: "Recovery plan"
+    definition: "An ordered list of machines, scripts and manual steps that Site Recovery runs as one failover."
+  - term: "Test failover"
+    definition: "A drill that creates VMs in an isolated network while replication carries on."
+interview:
+  - level: beginner
+    q: "What's the difference between RTO and RPO?"
+    a: "RTO is about downtime, how quickly the service has to be back. RPO is about data, how far back in time I can restore. An hour of RTO and fifteen minutes of RPO means back within an hour, losing at most fifteen minutes of changes."
+    followUps: []
+  - level: intermediate
+    q: "Why does the Site Recovery vault sit in a different region from the VMs?"
+    a: "Because a regional outage is exactly what I'm protecting against. If the vault were in the source region, the thing that drives the failover would be down with the workload."
+    followUps: []
+  - level: scenario
+    q: "A client runs VMware on-premises and wants disaster recovery without a second datacenter. What do you suggest?"
+    a: "Replicate the VMs to Azure with Site Recovery, using the replication appliance on-premises. They pay mainly for storage and protected instances until a failover, then VMs are created in Azure."
+    followUps: []
+  - level: architecture
+    q: "How would you design recovery for an order system with a web tier, an API and a SQL database?"
+    a: "I'd agree RTO and RPO first. For VM tiers I'd use Site Recovery with a recovery plan that starts the database first. For a PaaS database I'd use a SQL failover group instead, because Site Recovery doesn't replicate PaaS services. I'd keep Azure Backup for history and test the plan on a schedule."
+    followUps: []
+revision:
+  keyPoints:
+    - "RTO is downtime allowed, RPO is data loss allowed. The business sets both."
+    - "Backup gives history and takes hours. Site Recovery replicates and takes minutes. A live second deployment takes least and costs most."
+    - "Site Recovery covers Azure VMs, VMware VMs, Hyper-V VMs and physical servers, not PaaS services."
+    - "For Azure-to-Azure replication the vault is outside the source region."
+    - "Test failover runs in an isolated network and doesn't stop replication."
+  mistakes:
+    - "Picking active-active when the RTO is four hours."
+    - "Treating replication as a replacement for backup."
+  examTips:
+    - "\"Replicate on-premises servers to Azure for disaster recovery\" = **Azure Site Recovery**."
+    - "\"Minimize cost\" = the cheapest option that still meets **both** numbers."
+    - "\"Verify the DR plan without affecting production\" = **test failover**."
+  quick:
+    - q: "Which number is about data loss?"
+      a: "RPO is the number about data loss."
+    - q: "Which number is about downtime?"
+      a: "RTO is the number about downtime."
+    - q: "Which service replicates VMs to another region?"
+      a: "Azure Site Recovery replicates VMs to another region."
+    - q: "What runs a multi-VM failover in order?"
+      a: "A recovery plan runs a multi-VM failover in order."
+    - q: "What should you do after a failover, before failing back?"
+      a: "Commit it and re-protect the VMs."
+references:
+  - title: "About Azure Site Recovery"
+    url: https://learn.microsoft.com/azure/site-recovery/site-recovery-overview
+  - title: "Azure to Azure disaster recovery architecture"
+    url: https://learn.microsoft.com/azure/site-recovery/azure-to-azure-architecture
+related:
+  - "design-compute-backup-and-recovery"
+  - "design-compute-high-availability"
+  - "design-database-backup-and-recovery"
+---
+
+## Start with a question
+
+<Story question="Your shop's website goes down at 10 a.m. on a sale day. How long can it stay down, and how many orders can you lose?">
+
+Most owners answer "no time and no orders". Then they see the bill for that and change their mind. The useful answer is two numbers, one for **time** and one for **data**.
+
+Those numbers are the **recovery time objective (RTO)** and the **recovery point objective (RPO)**. Every recovery design is chosen to meet them.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+You're building a sandcastle. **RPO** is "how long ago did I take the last photo of it?" If the wave comes, you lose everything built since the photo.
+
+**RTO** is "how long until my castle stands again?" A photo and a bucket takes an afternoon. A second castle already built further up the beach takes no time, but you did the work twice.
+
+</Eli10>
+
+## Visual: RTO and RPO in motion
+
+Stop the clock at the moment of a disaster and measure in both directions.
+
+<Explainer id="arc-rto-rpo-clock" />
+
+## The technical explanation
+
+### Start with tiers, not products
+
+Ask the business for RTO and RPO per workload, not one pair for everything. A payroll run and an internal wiki don't deserve the same money.
+
+### Decision table
+
+| Requirement | Recommend | Why |
+| --- | --- | --- |
+| RTO of hours, RPO up to a day, lowest cost | Azure Backup, restore when needed | You pay for stored recovery points only |
+| RTO under about an hour, RPO of minutes, VM workloads | Azure Site Recovery | Continuous replication, VMs created at failover |
+| On-premises VMware, Hyper-V or physical servers, no second datacenter | Site Recovery to Azure | Azure becomes the recovery site |
+| RTO of minutes | Warm standby in a second region | Resources already running, then scaled up |
+| Almost no downtime | Active-active in two or more regions | Both regions serve all the time |
+| PaaS data service | The service's own feature, such as a SQL failover group | Site Recovery replicates machines, not PaaS services |
+
+### What rules an option out
+
+- **Site Recovery** is out for PaaS databases and for undoing deleted data.
+- **Backup only** is out when the RPO is minutes, because a VM policy runs hours apart.
+- **Active-active** is out when the application can't handle writes in two places, or the budget is tight.
+- Any design that keeps everything in one region is out when the requirement says "region outage".
+
+### Site Recovery facts to design with
+
+- Sources: Azure VMs (region to region), VMware VMs, Hyper-V VMs and physical servers to Azure.
+- Replication is **continuous** for Azure VMs and VMware. Hyper-V can replicate as often as every 30 seconds.
+- For Azure VMs, **crash-consistent** recovery points are made every five minutes by default. Add **app-consistent** points for databases.
+- The vault goes in a region other than the source. Target resources such as networks can be prepared in advance, and VMs are created at failover.
+- A **recovery plan** groups machines, orders them and can run scripts.
+- A **test failover** proves it works without touching production.
+
+<TryIt labs="arc-bc-site-recovery" text="Put the vault in the wrong region and get refused, then replicate, drill, fail over, commit and re-protect." />
+
+### Cost and complexity
+
+Site Recovery sits in the middle: you pay per protected machine plus storage, and you don't run a second set of VMs. The price of that saving is the failover time while VMs are created and started. Warm standby and active-active buy that time back with a monthly bill and more moving parts.
+
+<Callout type="exam">
+Read for the **numbers** first. "RTO of 4 hours, minimize cost" points to backup and restore, even if Site Recovery sounds better. "Must fail over VMs to a secondary region with minimal data loss" points to **Site Recovery**. "Test without impacting production" is **test failover**.
+</Callout>
+
+<DeepDive title="Composite recovery time">
+RTO is for the whole workload. If the VMs take 20 minutes, DNS takes 5 and a database takes 30, and they can't run in parallel, you're at 55 minutes before anyone has checked the app. Design the order, then measure it in a drill.
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Tailspin Parcels (fictional)"
+  industry="Logistics"
+  problem="The tracking system runs on VMware in one datacenter. The board set an RTO of 2 hours and an RPO of 30 minutes, and won't fund a second datacenter."
+  service="Azure Site Recovery replicates the VMware VMs to Azure with a recovery plan that starts the database before the web servers. Azure Backup keeps 30 days of history."
+  why="Replication meets the RPO, Azure replaces the second site, and backup still covers deleted or corrupted data."
+  outcome="A quarterly test failover finishes well inside 2 hours, and nothing changes in production during the drill."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Region or site recovery for VMs and physical servers.","Disaster recovery for on-premises workloads without a second datacenter.","Rehearsing recovery with test failovers."]}
+  avoid={["Recovering deleted or corrupted data. Use Azure Backup.","PaaS databases that have their own replication.","Meeting a near-zero RTO, where an already running second region is needed."]}
+  alternatives={["<strong>Azure Backup</strong> when hours are acceptable.","<strong>Active-active</strong> when downtime isn't.","<strong>Service replication</strong> for SQL, Cosmos DB and storage."]}
+/>

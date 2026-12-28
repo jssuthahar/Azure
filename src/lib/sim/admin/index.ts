@@ -15,9 +15,14 @@ import * as secIdentity from './sec-identity';
 import * as secData from './sec-data';
 import * as secCompute from './sec-compute';
 import * as secPosture from './sec-posture';
+import * as arcGovernance from './arc-governance';
+import * as arcData from './arc-data';
+import * as arcContinuity from './arc-continuity';
+import * as arcApps from './arc-apps';
+import * as arcPlatform from './arc-platform';
 
-// SC-500 modules come first: each only claims command paths the others don't know.
-const AREAS = [secDefender, secIdentity, secData, secCompute, secPosture, identity, storage, compute, apps, network, ops];
+// AZ-305 and SC-500 modules come first: each only claims command paths the others don't know.
+const AREAS = [arcGovernance, arcData, arcContinuity, arcApps, arcPlatform, secDefender, secIdentity, secData, secCompute, secPosture, identity, storage, compute, apps, network, ops];
 
 /** `az …` (tokens after "az"). */
 export function az(tokens: string[], w: World): AdminOut | null {

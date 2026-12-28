@@ -12,5 +12,6 @@ import { TOURS_AGENT as AGT } from './ai-103/portal-tours';
 import { TOURS_MULTI as MAS } from './ai-500/portal-tours';
 import { TOURS_MLOPS as MLO } from './ai-300/portal-tours';
 import { TOURS_SEC as SEC } from './sc-500/portal-tours';
+import { TOURS_ARCH as ARC } from './az-305/portal-tours';
 
-export const TOURS = { ...AZ, ...AI, ...DEV, ...GH, ...ADM, ...AGT, ...MAS, ...MLO, ...SEC };
+export const TOURS = { ...AZ, ...AI, ...DEV, ...GH, ...ADM, ...AGT, ...MAS, ...MLO, ...SEC, ...ARC };

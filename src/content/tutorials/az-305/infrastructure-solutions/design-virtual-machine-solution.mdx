@@ -1,0 +1,159 @@
+---
+title: "Design a Virtual Machine-Based Solution"
+seoTitle: "Design Azure VM Solutions: Sizes and Spread | AZ-305"
+description: "Design VM workloads for AZ-305: pick size families, Flexible scale sets and zones, Spot VMs, Dedicated Host and reservations from the requirements."
+answer: "Use VMs when you need **operating system control**. Pick a **size family** from the workload (D general, E memory, F compute, L storage, N GPU), put the fleet in a **Virtual Machine Scale Set with Flexible orchestration** across **availability zones**, and match cost to behaviour: **reservations or savings plans** for steady load, **Spot** for work that can be interrupted, and **Azure Dedicated Host** only when you must have single-customer hardware."
+updated: 2026-12-28
+readingMinutes: 10
+keyTerms:
+  - term: "Flexible orchestration"
+    definition: "The recommended scale set mode: standard VMs spread across zones or fault domains, up to 1,000 instances."
+  - term: "Azure Spot VM"
+    definition: "Spare capacity at a discount with no SLA, evicted with 30 seconds notice."
+  - term: "Azure Dedicated Host"
+    definition: "A whole physical server reserved for one subscription's VMs, billed per host."
+  - term: "Availability zone"
+    definition: "A separate group of datacentres in a region with its own power, cooling and network."
+  - term: "VM size family"
+    definition: "A letter that signals the hardware balance, for example D (general), E (memory) and F (compute)."
+interview:
+  - level: beginner
+    q: "When would you choose a VM over a platform service?"
+    a: "When the app needs control of the operating system, such as custom drivers, agents, old software or a specific OS configuration."
+    followUps: []
+  - level: intermediate
+    q: "How do you keep a VM web tier available if a zone fails?"
+    a: "I'd put it in a Flexible scale set across three zones behind a zone-redundant load balancer, keep enough instances that two zones can carry the load, and keep state outside the VMs."
+    followUps: []
+  - level: architecture
+    q: "A customer wants to cut VM costs without risking the service. What do you propose?"
+    a: "I'd split the fleet by behaviour. The steady baseline gets reservations or a savings plan, predictable peaks use autoscale, and interruptible jobs use Spot with checkpoints. I'd right-size from monitoring data first, and check licence benefits such as Azure Hybrid Benefit."
+    followUps: []
+revision:
+  keyPoints:
+    - "Pick the size family from the bottleneck: CPU, memory, disk or GPU."
+    - "Flexible scale sets across zones give scale and resilience."
+    - "Spot is for interruptible work, has no SLA and doesn't support B-series."
+    - "Dedicated Host is for isolation or licence control, and you pay for the whole host."
+    - "Reservations and savings plans suit steady load."
+  mistakes:
+    - "Using Spot for a customer-facing tier."
+    - "Choosing Dedicated Host just to get better availability."
+    - "Placing all instances in one zone and calling it highly available."
+  examTips:
+    - "\"Can be interrupted\" and \"lowest cost\" means Spot."
+    - "\"Must not share physical hardware\" means Dedicated Host (or an isolated size)."
+    - "\"Steady 24/7 for three years\" means reservations or a savings plan."
+    - "\"Survive a datacentre failure\" means availability zones, not an availability set."
+  quick:
+    - q: "Which family is memory optimised?"
+      a: "The E-series VM family is memory optimised."
+    - q: "Which scale set mode is recommended?"
+      a: "Flexible orchestration is the recommended scale set mode."
+    - q: "How much notice does a Spot eviction give?"
+      a: "A Spot eviction gives about 30 seconds of notice."
+    - q: "What does Dedicated Host bill?"
+      a: "Dedicated Host bills for the whole physical host."
+    - q: "Does an availability set protect against a zone failure?"
+      a: "No, only rack and update failures inside a datacentre."
+references:
+  - title: "Virtual Machine Scale Sets orchestration modes"
+    url: https://learn.microsoft.com/azure/virtual-machine-scale-sets/virtual-machine-scale-sets-orchestration-modes
+  - title: "Azure Spot Virtual Machines"
+    url: https://learn.microsoft.com/azure/virtual-machines/spot-vms
+  - title: "Azure Dedicated Host overview"
+    url: https://learn.microsoft.com/azure/virtual-machines/dedicated-hosts
+  - title: "Virtual machine sizes"
+    url: https://learn.microsoft.com/azure/virtual-machines/sizes/overview
+related:
+  - "choose-compute-components"
+  - "design-batch-processing-solution"
+  - "design-compute-high-availability"
+---
+
+## Start with a question
+
+<Story question="Why would a company still rent whole servers in the age of serverless?">
+
+Because some software expects a real machine. An old finance system might need a particular Windows service, a licence tied to hardware or a driver nobody can change. You could rewrite it, but not by Friday. A **virtual machine** gives it a home, and your job is to make that home resilient and not too expensive.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A VM is like renting a house. You choose the size, you decorate it and you clean it.
+
+Renting **two or three houses in different streets** means a power cut in one street doesn't leave you stuck. A **Spot** house is cheap, but the owner can ask you to leave with almost no warning.
+
+</Eli10>
+
+## Visual: a VM fleet in motion
+
+Build a fleet that grows, heals and doesn't cost more than it should.
+
+<Explainer id="arc-vm-fleet" />
+
+## The technical explanation
+
+### Choose the size
+
+| Workload signal | Family to start with |
+| --- | --- |
+| Balanced web or app server | D-series |
+| Databases, caches, in-memory analytics | E-series |
+| CPU-heavy batch or web tier | F-series |
+| High local disk throughput (big data, NoSQL) | L-series |
+| AI training, rendering, visualisation | N-series (GPU) |
+| Small, idle most of the time | B-series (burstable, uses CPU credits) |
+
+Right-size from real monitoring data before you buy a reservation.
+
+### Spread for availability
+
+| Requirement | Design | Trade-off |
+| --- | --- | --- |
+| Survive a datacentre (zone) failure | Flexible scale set across three zones | Cross-zone design and enough capacity in two zones |
+| Survive a rack or host failure only | Availability set or regional scale set | No zone protection |
+| Survive a region outage | A second region with replication or redeployment | Cost and data replication work |
+
+### Match cost to behaviour
+
+| Behaviour | Option | What rules it out |
+| --- | --- | --- |
+| Steady 24/7 | Reservation or savings plan for compute | Uncertain or short-lived workload |
+| Interruptible (render, CI, batch) | Spot VMs | Needs an SLA, can't checkpoint |
+| Existing Windows Server or SQL licences | Azure Hybrid Benefit | No eligible licences |
+| Single-customer hardware, control over maintenance timing | Dedicated Host | Cost per whole host, and you manage capacity |
+
+<TryIt labs="arc-ap-vm-design" text="Spread a scale set across zones, get refused for a B-series Spot VM, then place a VM on a dedicated host." />
+
+<Callout type="exam">
+Watch for the words that separate the three: **interrupt** (Spot), **commit** (reservation), **isolate** (Dedicated Host). Availability zones beat availability sets when the requirement mentions a datacentre failure.
+</Callout>
+
+<DeepDive title="State decides your scaling">
+
+A scale set only works well when instances are interchangeable. Keep sessions in a cache or database, files in a storage account and configuration in App Configuration. Then autoscale can add and remove instances freely, and a failed VM is something you replace instead of repair.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fabrikam Studios (fictional)"
+  industry="Media"
+  problem="A review portal must survive a zone outage, overnight video rendering must be cheap, and one rights-management server must run on hardware used by no other customer."
+  service="A Flexible scale set of D-series VMs across three zones, Spot VMs for rendering with work saved to storage, and one Dedicated Host for the rights server."
+  why="Each requirement is different: resilience, lowest cost for interruptible work and physical isolation."
+  outcome="The portal keeps running through a zone failure and only the isolated workload pays for isolation."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Software that needs operating system control or cannot be changed yet.","Lift and shift with a later plan to modernise.","Workloads needing special hardware such as GPUs or isolation."]}
+  avoid={["A plain web app that fits App Service.","Short event-driven code that fits Functions.","Running your own database VM when a managed database meets the need."]}
+  alternatives={["<strong>App Service</strong> for web apps and APIs.","<strong>Container Apps</strong> for containerised services.","<strong>Azure VMware Solution</strong> for moving VMware estates as they are."]}
+/>

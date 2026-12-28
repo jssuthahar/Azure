@@ -1,0 +1,142 @@
+---
+title: "Design On-Premises Connectivity: VPN, ExpressRoute and Virtual WAN"
+seoTitle: "VPN vs ExpressRoute vs Virtual WAN Design | AZ-305"
+description: "Recommend site-to-site VPN, ExpressRoute or Virtual WAN from bandwidth, latency, cost and resiliency needs, including Global Reach and FastPath."
+answer: "Use **site-to-site VPN** for quick, cheaper encrypted tunnels over the internet, **ExpressRoute** for a **private** connection with predictable bandwidth, and **Virtual WAN (Standard)** when many branches, users and virtual networks need **transit** through Microsoft-managed hubs. For resilience, keep a **VPN as backup** for ExpressRoute or use two circuits in different locations."
+updated: 2026-12-28
+readingMinutes: 11
+keyTerms:
+  - term: "ExpressRoute"
+    definition: "A private connection to Microsoft through a provider or your own ports, not crossing the public internet."
+  - term: "ExpressRoute Global Reach"
+    definition: "Links ExpressRoute circuits so your on-premises sites talk to each other over Microsoft's network."
+  - term: "ExpressRoute Direct"
+    definition: "Your own 10, 100 or 400 Gbps port pairs into Microsoft's network."
+  - term: "Virtual WAN"
+    definition: "Microsoft-managed hubs that connect branches, users, circuits and VNets with transit between them."
+  - term: "Local, Standard, Premium"
+    definition: "Circuit SKUs that set which Azure regions you can reach: the nearby region, the geopolitical area, or worldwide."
+interview:
+  - level: beginner
+    q: "Is ExpressRoute traffic encrypted?"
+    a: "Not by default. It's private, but you add IPsec or MACsec on ExpressRoute Direct when encryption is required."
+  - level: intermediate
+    q: "When do you need Premium ExpressRoute?"
+    a: "When you must reach regions outside the circuit's geopolitical area, or need more virtual network links or routes."
+  - level: scenario
+    q: "Branches in three countries need Azure and each other. What do you suggest?"
+    a: "A Standard Virtual WAN with VPN for small branches, ExpressRoute for big sites, and hubs in each geography."
+  - level: architecture
+    q: "Design a resilient hybrid link for a bank."
+    a: "Two ExpressRoute circuits in different peering locations, zone-redundant gateways, a VPN as a last fallback, and tested failover with BGP."
+revision:
+  keyPoints:
+    - "VPN: internet, IPsec, minutes to set up; VpnGw AZ SKUs for production."
+    - "ExpressRoute: private, needs a provider or Direct ports, weeks of lead time."
+    - "Virtual WAN Basic is site-to-site VPN only."
+    - "Global Reach connects your sites; Local circuits don't support it."
+  mistakes:
+    - "Assuming ExpressRoute is encrypted."
+    - "Picking Basic Virtual WAN and expecting ExpressRoute."
+    - "A single circuit with no failover path."
+  examTips:
+    - "\"Traffic must not cross the internet\" points to ExpressRoute."
+    - "\"Quickly and cheaply\" points to VPN."
+    - "\"Any-to-any between many sites and VNets\" points to Virtual WAN Standard."
+  quick:
+    - q: "Which is faster to set up?"
+      a: "A site-to-site VPN is faster to set up than ExpressRoute."
+    - q: "Which links two sites through ExpressRoute?"
+      a: "Global Reach links two sites through ExpressRoute."
+    - q: "Which Virtual WAN type supports ExpressRoute?"
+      a: "The Standard Virtual WAN type supports ExpressRoute."
+    - q: "Subnet name for a VPN gateway?"
+      a: "The subnet for a VPN gateway must be named GatewaySubnet."
+    - q: "Typical backup for ExpressRoute?"
+      a: "A site-to-site VPN is the typical backup for ExpressRoute."
+references:
+  - title: "About Azure VPN Gateway SKUs"
+    url: https://learn.microsoft.com/azure/vpn-gateway/about-gateway-skus
+  - title: "ExpressRoute Global Reach"
+    url: https://learn.microsoft.com/azure/expressroute/expressroute-global-reach
+  - title: "Azure Virtual WAN overview"
+    url: https://learn.microsoft.com/azure/virtual-wan/virtual-wan-about
+related:
+  - "design-internet-connectivity"
+  - "optimize-network-performance"
+  - "design-compute-high-availability"
+---
+
+## Start with a question
+
+<Story question="Would you drive to work on the public road or a private lane?">
+
+The public road is there today and costs little, but traffic changes. A private lane is predictable and yours, and somebody has to build it first.
+
+That's **VPN** against **ExpressRoute**.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A **VPN** is a locked box sent by ordinary post.
+
+**ExpressRoute** is your own courier road to the warehouse.
+
+**Virtual WAN** is a sorting hub where all the roads meet, so any shop can send to any other.
+
+</Eli10>
+
+## Visual: connecting an office to Azure in motion
+
+Connect one office, then cut the cable, then connect forty branches.
+
+<Explainer id="arc-road-to-azure" />
+
+## The technical explanation
+
+### Decision table
+
+| Requirement | Recommend | What rules it out |
+| --- | --- | --- |
+| Few sites, low cost, ready this week | **Site-to-site VPN** | Needs private path or very high steady bandwidth |
+| Individual remote users | **Point-to-site VPN** | Whole office access |
+| Private, predictable, large bandwidth | **ExpressRoute** | A short project or small branch budget |
+| 10 Gbps and above, physical isolation | **ExpressRoute Direct** | Providers can deliver what you need |
+| Many branches and VNets, any-to-any | **Virtual WAN Standard** | One or two VNets, simpler hub and spoke is cheaper |
+| Sites must talk to each other over circuits | **Global Reach** | Local SKU circuits |
+
+VPN gateways use the **AZ** SKUs (VpnGw1AZ to VpnGw5AZ, up to about 10 Gbps aggregate) for new deployments. Basic is for test work only. For circuits, **Local** reaches the nearby region with data transfer included, **Standard** the geopolitical area and **Premium** every region. ExpressRoute isn't encrypted by itself.
+
+<Callout type="exam">
+Listen for the words: **private** (ExpressRoute), **encrypted over the internet** (VPN), **transit between sites and VNets** (Virtual WAN Standard). A **failover** requirement often wants ExpressRoute **plus** a VPN.
+</Callout>
+
+<TryIt labs="arc-pf-hybrid" text="Fix a missing GatewaySubnet, order a circuit and see why Basic Virtual WAN refuses ExpressRoute." />
+
+<DeepDive title="Where FastPath fits">
+
+The ExpressRoute gateway normally sits in the data path. **FastPath** lets traffic bypass it to reach VMs directly. It needs a large gateway SKU (UltraPerformance, ErGw3AZ or a scalable gateway with enough units), so it's a performance choice for heavy flows, not a default.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Woodgrove Bank (fictional)"
+  industry="Banking"
+  problem="Core systems need private, steady links from two datacentres, and 60 small branches need access at low cost."
+  service="ExpressRoute from each datacentre, VPN from branches, all joined in a Standard Virtual WAN with a firewall in the hubs."
+  why="Private circuits for the critical path, cheap tunnels for small sites, one place to manage transit."
+  outcome="Branches reach Azure and each other, and a circuit failure falls back to VPN."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["VPN to start fast or connect small sites.","ExpressRoute for private, heavy or latency-sensitive traffic.","Virtual WAN at many-site, many-region scale."]}
+  avoid={["ExpressRoute when the project ends in a month.","A single circuit for critical traffic.","Virtual WAN for one VNet and one office."]}
+  alternatives={["<strong>Hub and spoke with peering</strong> you manage yourself.","<strong>Microsoft Entra Private Access</strong> for per-app access instead of network VPN."]}
+/>

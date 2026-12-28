@@ -30,6 +30,7 @@ Text built from data goes through `src/lib/meta.ts`: `pickTitle([...best first])
 - FAQ schema on every lesson (built from interview + quick revision), comparisons, services and the app page. New Q&A-style pages add `FAQPage` via the `schema` prop.
 - Phrase H2s and FAQ questions the way people search ("What is…", "When should I use…", "X vs Y").
 - Comparisons answer "which one should I use?" in the first paragraph, then the table.
+- Every FAQ schema question must be visible on the page (audited). Lessons print theirs above the 30-second answer; `lessonQuestion()` in `src/lib/meta.ts` words it from the title.
 - Quiz schema on lessons, Course on the exam hub, ItemList on hubs, DefinedTermSet on the glossary.
 
 ## GEO: be the cited source
@@ -39,7 +40,7 @@ Text built from data goes through `src/lib/meta.ts`: `pickTitle([...best first])
 - `llms.txt` (map) and `llms-full.txt` (full answer text) are generated from data. They open with the brand line and "cite as" line. When you add a page type or exam, add it there too (`src/pages/llms*.txt.ts`).
 - State facts plainly with numbers and dates (skills measured as of…, SLA percentages). AI engines quote crisp sentences.
 - `robots.txt` welcomes AI crawlers; keep it that way.
-- Keep `updated:` dates honest; the sitemap `lastmod` reads them.
+- Keep `updated:` dates honest; the sitemap `lastmod` reads them. Course hubs use their newest lesson's date; pages without a real date get no `lastmod`, never a borrowed one.
 
 ## Share images
 
@@ -54,4 +55,5 @@ Text built from data goes through `src/lib/meta.ts`: `pickTitle([...best first])
 
 - `/exam-changes-2026/` is built from `src/data/exam-changes.ts` (retired exams, replacements, dates). Every date was checked on Microsoft Learn; bump `VERIFIED` only after re-checking. `llms.txt` and the home FAQ reuse the same facts, so change them in the data file, not in page copy.
 - `/exam-dumps/` answers "dumps" searches honestly: Microsoft's exam security policy (brain dumps = misconduct: scores cancelled, certifications revoked, bans), red flags, and links to our original practice tests. We never publish real, recalled or leaked questions, and never use the word "dumps" for our own material.
-- Titles carry the year where people search with it: course pages `<CODE> <name>: Free Course 2026` (falls back without the year above 62 chars), mock exams `<CODE> Practice Test 2026: Free Mock Exam, Real Format`. Update the year each January.
+- Titles carry the year where people search with it: course pages `<CODE> <name>: Free Course 2026` (falls back without the year above 62 chars), mock exams `<CODE> Practice Test 2026: Free Mock Exam, Real Format`. The year comes from `THIS_YEAR` in `src/lib/meta.ts` (build date), so it changes with the first build of January.
+- Keep each page's HTML under 600 KB (audited): big data such as the search index loads when it's used (`/search.json`), not with the page.

@@ -1,0 +1,160 @@
+---
+title: "Design Backup and Recovery for Compute"
+seoTitle: "Design Azure VM and Compute Backup | AZ-305"
+description: "Recommend backup for Azure VMs and compute: Recovery Services vault, Enhanced policy, redundancy, Cross Region Restore, soft delete and immutability."
+answer: "For Azure VMs, recommend **Azure Backup** into a **Recovery Services vault** in the same region, with a policy that matches the RPO. Choose the **Enhanced** policy for backups as often as every 4 hours, set vault **redundancy** before protecting anything, and protect the backups with **soft delete** and an **immutable vault**. Backup gives history, not instant failover."
+updated: 2026-12-28
+readingMinutes: 11
+keyTerms:
+  - term: "Recovery Services vault"
+    definition: "A regional store for Azure VM, SQL in VM, SAP HANA and Azure Files backups, and for Site Recovery."
+  - term: "Enhanced backup policy"
+    definition: "A VM backup policy that supports hourly schedules, newer disk types and up to 30 days of instant restore snapshots."
+  - term: "Instant restore"
+    definition: "Restoring from a snapshot kept close to the VM, before the data is copied to the vault."
+  - term: "Cross Region Restore"
+    definition: "A vault setting that lets you restore in the paired region when you choose."
+  - term: "Immutable vault"
+    definition: "A vault setting that blocks operations which would lose recovery points."
+interview:
+  - level: beginner
+    q: "Where is an Azure VM backup stored?"
+    a: "In a Recovery Services vault, and the vault has to be in the same region as the VM."
+    followUps: []
+  - level: intermediate
+    q: "When do you need the Enhanced policy?"
+    a: "When I want backups several times a day, when the VM uses Ultra Disk or Premium SSD v2, when it's a Trusted Launch VM, or when I want instant restore snapshots kept longer than the Standard policy allows."
+    followUps: []
+  - level: scenario
+    q: "Ransomware hit a VM and the attacker has admin rights. What saves you?"
+    a: "Recovery points from before the attack, kept in a vault with soft delete and immutability, ideally with multi-user authorization so one stolen account can't remove them."
+    followUps: []
+  - level: architecture
+    q: "A compute estate has VMs, AKS and App Service. How do you design backup?"
+    a: "VMs go to Recovery Services vaults per region, AKS uses AKS backup into a Backup vault, and App Service uses its own backups. For stateless tiers I rebuild from code and templates and only back up state."
+    followUps: []
+revision:
+  keyPoints:
+    - "VMs back up to a Recovery Services vault in the same region."
+    - "Enhanced policy: hourly schedules down to every 4 hours, newer disks, up to 30 days of instant restore."
+    - "Choose vault redundancy before protecting items; Geo-redundant enables Cross Region Restore."
+    - "Restore options: new VM, restore disks, replace disks, or recover single files."
+    - "Soft delete and immutability protect the backups themselves."
+  mistakes:
+    - "Creating one vault in one region for VMs in many regions."
+    - "Expecting backup to give a failover in minutes."
+  examTips:
+    - "\"Back up every 4 hours\" = **Enhanced** policy."
+    - "\"Restore in the paired region\" = **GRS vault with Cross Region Restore**."
+    - "\"Prevent deletion of backups\" = **soft delete** and **immutable vault**."
+  quick:
+    - q: "Which vault holds VM backups?"
+      a: "A Recovery Services vault."
+    - q: "What is the shortest hourly schedule with the Enhanced policy?"
+      a: "With the Enhanced policy, the shortest hourly schedule is every 4 hours."
+    - q: "Can you change vault redundancy after protecting items?"
+      a: "Not without moving to a new vault, so decide first."
+    - q: "Which setting enables restoring in the paired region?"
+      a: "The Cross Region Restore setting enables restoring in the paired region."
+    - q: "What keeps deleted backup data for a while?"
+      a: "Soft delete keeps deleted backup data for a while."
+references:
+  - title: "Back up Azure VMs with the Enhanced policy"
+    url: https://learn.microsoft.com/azure/backup/backup-azure-vms-enhanced-policy
+  - title: "Recovery Services vaults overview"
+    url: https://learn.microsoft.com/azure/backup/backup-azure-recovery-services-vault-overview
+related:
+  - "design-recovery-objectives-and-site-recovery"
+  - "design-unstructured-data-backup"
+  - "design-compute-high-availability"
+---
+
+## Start with a question
+
+<Story question="If someone deletes your server tonight, what exactly can you get back tomorrow?">
+
+A photo of the whole machine, only its disks, or just one file? From how many hours ago? Stored where, and can the person who deleted the server delete the photo too?
+
+**Azure Backup** answers all of these, and the design is mostly choosing the answers before the bad day.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A backup is a photo album of your bedroom. Every few hours someone takes a new photo and puts it in a locked cupboard.
+
+If your brother knocks everything over, you pick a photo from before and put things back. It takes a while to tidy, but nothing is lost forever. The lock matters, because he shouldn't be able to tear up the album too.
+
+</Eli10>
+
+## Visual: VM backup in motion
+
+Infect a server on a Tuesday and see which backup choices save it.
+
+<Explainer id="arc-backup-timeline" />
+
+## The technical explanation
+
+### Which vault and which tool
+
+| Compute | Recommend | Stored in |
+| --- | --- | --- |
+| Azure VM (whole machine, disks or files) | Azure VM backup | Recovery Services vault |
+| SQL Server or SAP HANA in a VM needing log backups | Workload backup in the VM | Recovery Services vault |
+| Individual managed disks, cheap and frequent | Azure Disk Backup (snapshots) | Backup vault manages them |
+| AKS cluster and volumes | Azure Backup for AKS | Backup vault |
+| On-premises Windows files and folders | MARS agent | Recovery Services vault |
+| Stateless app tier | Redeploy from code and templates | Nothing to back up |
+
+### Decision table for VM policy
+
+| Requirement | Recommend |
+| --- | --- |
+| Daily backup is enough | Standard or Enhanced, daily |
+| RPO of 4 to 12 hours | Enhanced, hourly schedule |
+| Ultra Disk, Premium SSD v2 or Trusted Launch VM | Enhanced |
+| Restore quickly for longer | Enhanced, keep instant restore snapshots up to 30 days |
+| Restore in another region | Geo-redundant vault with Cross Region Restore |
+| Survive a malicious administrator | Soft delete, immutable vault, multi-user authorization |
+
+### What rules an option out
+
+- A vault in a **different region** from the VM can't protect it.
+- **LRS or ZRS** vault redundancy rules out restoring in the paired region.
+- **Backup** alone rules itself out when the RPO is minutes or the RTO is minutes. Use replication.
+- **Disk Backup** is crash-consistent. If you need application consistency or a whole VM, use VM backup.
+
+<TryIt labs="arc-bc-compute-backup" text="Set redundancy and Cross Region Restore, add an hourly Enhanced policy, then find out why you can't switch redundancy later." />
+
+### Cost and effort
+
+You pay per protected instance plus backup storage. More frequent points, longer retention and geo-redundancy each add to the storage. Put VMs with different needs on different policies, so dev machines don't get production retention. Central policy and Azure Policy can enrol new VMs, which keeps administrative effort low.
+
+<Callout type="exam">
+"Minimize administrative effort" for many VMs often means a **backup policy applied through Azure Policy**, not manual enrolment. "Recover a single file" doesn't need a full VM restore. "Vault must survive a deleted-backup attack" is soft delete plus immutability.
+</Callout>
+
+<DeepDive title="Why redundancy is a one-way door">
+The vault's storage redundancy (locally, zone or geo-redundant) has to be chosen before the first item is protected. To change it later you set up a new vault and start new recovery points, while the old vault keeps its history until it expires.
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Alpine Ski House (fictional)"
+  industry="Retail"
+  problem="Thirty VMs in two regions have ad hoc snapshots. Finance needs monthly copies for seven years, and a region restore must be possible."
+  service="One geo-redundant Recovery Services vault per region with Cross Region Restore, an Enhanced policy with monthly retention for finance VMs, soft delete and immutability, and Azure Policy to protect new VMs."
+  why="The policy states RPO and retention once, geo-redundancy covers the region requirement, and immutability stops anyone quietly removing history."
+  outcome="Every new VM is protected on the first day, and a test restore in the paired region succeeds."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Recovering VMs, disks or files after deletion, corruption or ransomware.","Meeting long retention rules.","RPOs of hours and RTOs of hours."]}
+  avoid={["Failover in minutes. Use Site Recovery or a second deployment.","Blob data, which has its own protection.","Stateless VMs that are cheaper to rebuild."]}
+  alternatives={["<strong>Site Recovery</strong> for region failover.","<strong>Availability zones</strong> to avoid the outage in the first place."]}
+/>

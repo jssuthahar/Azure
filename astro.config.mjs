@@ -20,7 +20,12 @@ const walk = (dir) => readdirSync(dir).forEach((f) => {
   if (m) lastmod.set(`${SITE_URL}/${rel}/`, new Date(m[1]).toISOString());
 });
 walk(new URL('./src/content/tutorials', import.meta.url).pathname);
-const newest = [...lastmod.values()].sort().at(-1);
+// Pages without a date of their own: a course hub gets its newest lesson's date, everything else gets none.
+// A made-up date teaches search engines to ignore all of them.
+for (const [url, date] of [...lastmod]) {
+  const hub = `${SITE_URL}/${url.split('/')[3]}/`;
+  if (date > (lastmod.get(hub) ?? '')) lastmod.set(hub, date);
+}
 
 // https://astro.build/config
 export default defineConfig({
@@ -31,7 +36,7 @@ export default defineConfig({
     sitemap({
       filter: (page) => !page.includes('/404') && !page.includes('/offline/') && !page.includes('/progress/') && !page.includes('/embed/3d/') && !page.includes('/embed/portal/') && !page.includes('/embed/lab/'),
       serialize(item) {
-        item.lastmod = lastmod.get(item.url) ?? newest;
+        item.lastmod = lastmod.get(item.url);
         return item;
       },
     }),

@@ -1,0 +1,151 @@
+---
+title: "Design Identity Management: Workforce, Partners and Customers"
+seoTitle: "Identity Management: Workforce, B2B, Customers | AZ-305"
+description: "Design identity management for employees, partners and customers: Entra Cloud Sync, B2B collaboration, External ID external tenants and provisioning."
+answer: "Decide **where each kind of identity lives**. Employees are **members** of your **workforce tenant**, synchronized from HR or Active Directory. Partners use **B2B collaboration** as guests with their own credentials. Customers of your apps go into a separate **external tenant** in **Microsoft Entra External ID**. Azure AD B2C is no longer sold to new customers."
+updated: 2026-12-28
+readingMinutes: 10
+keyTerms:
+  - term: "Workforce tenant"
+    definition: "The Microsoft Entra tenant that holds employees, internal apps and guests."
+  - term: "External tenant"
+    definition: "A separate tenant configuration for consumers and business customers of your apps."
+  - term: "B2B collaboration"
+    definition: "Inviting external users as guests who sign in with their own credentials."
+  - term: "Cross-tenant access settings"
+    definition: "Rules for how your tenant collaborates with specific other Microsoft Entra organizations."
+  - term: "HR-driven provisioning"
+    definition: "Creating and updating accounts from an HR system such as Workday or SAP SuccessFactors."
+interview:
+  - level: beginner
+    q: "What is a guest user?"
+    a: "Someone from outside who is invited into your tenant. They sign in with their own account, and you control what they can reach."
+    followUps: []
+  - level: intermediate
+    q: "Why not create local accounts for partners?"
+    a: "You'd own their password and you'd have to remember to remove them. With B2B their company disables the account when they leave, and you still control access."
+    followUps: []
+  - level: scenario
+    q: "You're building a consumer app. Where do users sign up?"
+    a: "In an external tenant with a sign-up flow that offers email one-time passcode or social accounts. It keeps customers away from the employee directory. I wouldn't start a new design on Azure AD B2C."
+    followUps: []
+  - level: architecture
+    q: "Design identities for a company with an HR system, two AD forests and many suppliers."
+    a: "HR-driven provisioning as the source of truth, Cloud Sync for the forests, dynamic groups for departments, B2B for suppliers with cross-tenant access settings and MFA trust for big ones, and access reviews so guests don't stay forever."
+    followUps: []
+revision:
+  keyPoints:
+    - "Employees are members in the workforce tenant; partners are B2B guests; customers go to an external tenant."
+    - "Azure AD B2C is closed to new customers."
+    - "Cloud Sync handles multiple disconnected forests with lightweight agents."
+    - "Cross-tenant access settings can trust a partner's MFA."
+    - "Automate the joiner, mover and leaver lifecycle from HR."
+  mistakes:
+    - "Creating member accounts and passwords for supplier staff."
+    - "Putting consumer accounts into the employee directory."
+  examTips:
+    - "\"Users use their existing work account\" means B2B."
+    - "\"Self-service sign-up for customers with social accounts\" means an external tenant."
+  quick:
+    - q: "Where do customers belong?"
+      a: "Customers belong in an external tenant."
+    - q: "How do partners sign in?"
+      a: "With their own credentials as B2B guests."
+    - q: "Which sync tool suits disconnected forests?"
+      a: "Microsoft Entra Cloud Sync."
+    - q: "Can a new company buy Azure AD B2C?"
+      a: "No, not since 1 May 2025."
+    - q: "What controls collaboration with one partner tenant?"
+      a: "Cross-tenant access settings."
+references:
+  - title: "Microsoft Entra External ID overview"
+    url: https://learn.microsoft.com/entra/external-id/external-identities-overview
+  - title: "Azure AD B2C FAQ (end of sale)"
+    url: https://learn.microsoft.com/azure/active-directory-b2c/faq
+  - title: "What is Microsoft Entra Cloud Sync?"
+    url: https://learn.microsoft.com/entra/identity/hybrid/cloud-sync/what-is-cloud-sync
+related:
+  - "design-authentication-solution"
+  - "design-identity-governance"
+  - "design-azure-resource-authorization"
+---
+
+## Start with a question
+
+<Story question="A supplier's employee leaves. Who switches off their access to your system?">
+
+In a building, staff have their own badges. Visitors show their company ID at the desk and get a sticker. Shoppers use the front door and don't need either.
+
+If you give a visitor a staff badge, someone must remember to take it back. Designing identity is deciding **who gets a badge, who gets a sticker and who just walks in**.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Your school has **pupils** (employees), **visiting coaches** (partners) and people who come to the **school fair** (customers).
+
+Pupils are on the school list. Coaches bring their own ID card. Fair visitors get their own small list, kept somewhere else.
+
+</Eli10>
+
+## Visual: workforce, partner and customer identities in motion
+
+Three people want in: an employee, a partner and a shopper. See which door each one gets.
+
+<Explainer id="arc-three-doors" />
+
+## The technical explanation
+
+### Who goes where
+
+| Requirement | Recommend | Rules out |
+| --- | --- | --- |
+| Employees and contractors you manage | **Member** accounts in the workforce tenant | Guest accounts for people who need a mailbox and full management |
+| Partner staff with their own directory | **B2B collaboration** | New passwords you have to manage |
+| Consumers or business customers of your app | **External tenant** (External ID) | The workforce directory |
+| Join on-premises AD to the cloud | **Entra Connect Sync** or **Cloud Sync** | Manual account creation |
+| Accounts created from HR | **HR-driven provisioning** | Waiting for tickets |
+| SaaS apps need the same users | **Application provisioning** (SCIM) | CSV uploads |
+
+### Partners
+
+B2B guests keep their own credentials. **External collaboration settings** say who can invite and from which domains. **Cross-tenant access settings** control inbound and outbound access with a specific organisation and can trust their MFA and compliant devices. **B2B direct connect** is for shared channels in Teams without creating a guest object.
+
+### Customers
+
+An external tenant offers sign-up and sign-in flows with email, one-time passcodes and social providers. SSO to Microsoft 365 isn't supported there. **Azure AD B2C** stopped being sold to new customers on 1 May 2025. Existing customers can carry on, but new designs use External ID.
+
+**Cost and complexity:** External ID is billed on monthly active external users, with a free allowance. A separate tenant adds administration, and that's the price of keeping customers apart.
+
+<TryIt labs="arc-signin-identity" text="Invite a partner, group her, then try to reset her password from your side." />
+
+<Callout type="exam">
+Look for who the user **works for**. Own company account at another organisation: **B2B**. Member of the public: **external tenant**. Your payroll: **workforce member**.
+</Callout>
+
+<DeepDive title="Groups carry the design">
+
+Assign apps and roles to groups, not to people. Dynamic groups follow attributes such as department, so a move in HR changes access without a ticket. Dynamic membership needs Microsoft Entra ID P1.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Wide World Importers (fictional)"
+  industry="Logistics"
+  problem="Haulage partners share one generic login, and a new customer portal is about to launch. Constraints: partners mustn't get new passwords, and customer accounts must not appear in the employee directory."
+  service="B2B collaboration for partner staff with cross-tenant access settings for the two largest hauliers, an external tenant with email and social sign-up for the portal, and HR-driven provisioning for employees."
+  why="Each audience gets the identity type designed for it, and leavers at a partner lose access when their own company disables them."
+  outcome="The shared login was removed, portal customers register themselves, and employee accounts are created the day HR enters a starter."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["B2B for partners who need your internal apps.","An external tenant for apps you publish to customers.","Provisioning automation when there's an HR system."]}
+  avoid={["Shared accounts.","New Azure AD B2C designs.","Guest accounts for your own staff."]}
+  alternatives={["<strong>Social or one-time passcode sign-in</strong> for guests without a work account.","<strong>Entitlement management</strong> to let partners request access.","<strong>Multitenant app registration</strong> when your app serves other organisations' employees."]}
+/>

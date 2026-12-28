@@ -1,0 +1,152 @@
+---
+title: "Design Data Integration: Data Factory, Fabric and Data Lake"
+seoTitle: "Data Factory, Fabric and Data Lake Design | AZ-305"
+description: "Design data integration with Azure Data Factory, Fabric Data Factory, integration runtimes and a data lake, including on-premises sources."
+answer: "Use **Data Factory** to copy and orchestrate data from many sources into a **data lake**, with a **self-hosted integration runtime** for private networks. For a new analytics estate, weigh **Data Factory in Microsoft Fabric**, which Microsoft points new users to. Keep raw data first, then transform it."
+updated: 2026-12-28
+readingMinutes: 9
+keyTerms:
+  - term: "Pipeline"
+    definition: "A set of activities, such as copy and transform, run on a schedule or trigger."
+  - term: "Integration runtime"
+    definition: "The compute that moves data: Azure, self-hosted or Azure-SSIS."
+  - term: "Linked service"
+    definition: "A stored connection to a data source or destination."
+  - term: "ELT"
+    definition: "Load raw data first, then transform it where it lands."
+  - term: "OneLake"
+    definition: "The single logical data lake inside Microsoft Fabric."
+interview:
+  - level: beginner
+    q: "What does Data Factory do?"
+    a: "It moves data from sources to destinations and orchestrates the steps."
+    followUps: []
+  - level: intermediate
+    q: "How do you read from an on-premises database?"
+    a: "Install a self-hosted integration runtime near it and point the linked service at that runtime."
+    followUps: []
+  - level: architecture
+    q: "Design ingestion for a company with SaaS, on-premises and cloud data."
+    a: "Data Factory or Fabric pipelines into a lake with raw, cleaned and curated layers, a self-hosted runtime for private sources, incremental loads or change data capture, managed identities, private endpoints and monitoring."
+    followUps: []
+revision:
+  keyPoints:
+    - "Data Factory is batch and orchestration, not second-by-second streaming."
+    - "A self-hosted runtime reaches private networks over outbound connections."
+    - "Azure-SSIS runtime runs existing SSIS packages."
+    - "Data Factory in Fabric is the newer generation."
+    - "Store raw data in the lake so you can reprocess it."
+  mistakes:
+    - "Using Data Factory for real-time alerts."
+    - "Forgetting the self-hosted runtime for private sources."
+    - "Transforming data and throwing away the raw copy."
+  examTips:
+    - "Copy on a schedule with many connectors means Data Factory."
+    - "On-premises source means self-hosted integration runtime."
+    - "Run existing SSIS packages means Azure-SSIS integration runtime."
+  quick:
+    - q: "Runtime for private sources?"
+      a: "A self-hosted integration runtime reaches private sources."
+    - q: "Runtime for SSIS packages?"
+      a: "The Azure-SSIS integration runtime runs SSIS packages."
+    - q: "What stores a connection?"
+      a: "A linked service stores a connection."
+    - q: "Where does raw data usually land?"
+      a: "Raw data usually lands in a data lake."
+    - q: "Fabric's lake?"
+      a: "OneLake is Fabric's data lake."
+references:
+  - title: "Introduction to Azure Data Factory"
+    url: https://learn.microsoft.com/en-us/azure/data-factory/introduction
+  - title: "Integration runtimes"
+    url: https://learn.microsoft.com/en-us/azure/data-factory/concepts-integration-runtime
+  - title: "What is Microsoft Fabric?"
+    url: https://learn.microsoft.com/en-us/fabric/fundamentals/microsoft-fabric-overview
+related:
+  - "design-data-analysis"
+  - "migrate-databases-to-azure"
+  - "design-event-driven-architecture"
+---
+
+## Start with a question
+
+<Story question="Your sales are in one place, your stock in another and your website data in a third. Who carries them into one report every night?">
+
+Imagine a delivery van on a fixed round. It collects parcels from several shops and drops them at one warehouse. Some shops are behind a locked gate, so you post a helper **inside** the gate who passes parcels out.
+
+The van is a **pipeline** and the helper is the **self-hosted runtime**.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A robot collects papers from many houses every night and puts them in one big box.
+
+When a house is locked, a little helper inside passes the papers through the door.
+
+</Eli10>
+
+## Visual: a data pipeline in motion
+
+Bring sales data out of a locked office network, keep a raw copy and turn it into something useful.
+
+<Explainer id="arc-data-pipeline" />
+
+## The technical explanation
+
+### Decision table
+
+| Requirement | Recommend |
+| --- | --- |
+| Scheduled copy and orchestration from many sources | Azure Data Factory |
+| New analytics platform in one SaaS | Data Factory in Microsoft Fabric |
+| Source inside a private network | Self-hosted integration runtime |
+| Keep existing SSIS packages | Azure-SSIS integration runtime |
+| Continuous events | Event Hubs, not a pipeline |
+| Near real-time copy of an operational database into analytics | Mirroring in Fabric, or change data capture |
+
+A common lake layout has **raw**, **cleaned** and **curated** folders (often called bronze, silver and gold). Raw stays untouched so you can rebuild the others.
+
+### What rules an option out
+
+- **Data Factory** is out for sub-minute reactions to events.
+- **The Azure runtime** is out for sources with no network path from Azure.
+- **Fabric** may be out when the organisation can't adopt a SaaS capacity model or needs full control of network isolation that it can't meet. Check current features first.
+- **Azure Synapse pipelines** still serve existing Synapse estates, but new designs usually start with Fabric.
+
+```bash
+az datafactory integration-runtime self-hosted create -g rg-arc-etl --factory-name adf-arc01 -n ir-onprem
+```
+
+<TryIt labs="arc-data-integration" text="Get refused by a private SQL Server, add a self-hosted runtime and run the pipeline." />
+
+<Callout type="exam">
+Look for the **source location** and the **timing**. Private source means self-hosted runtime. Existing SSIS means the Azure-SSIS runtime. Streaming words mean you're in the wrong product.
+</Callout>
+
+<DeepDive title="Security for pipelines">
+
+Use the factory's managed identity to reach storage and databases, keep any remaining secrets in Key Vault and use managed private endpoints where data must not cross public endpoints. Run heavy copies close to the data to avoid extra egress and latency.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Litware Manufacturing (fictional)"
+  industry="Manufacturing"
+  problem="ERP data sits in SQL Server in the plant, sales in a SaaS CRM and costs in Azure SQL. Finance needs one refreshed dataset by 6 a.m. The plant network allows no inbound connections."
+  service="Data Factory with a self-hosted runtime in the plant, nightly incremental loads into Data Lake Storage and transformations into curated folders."
+  why="The runtime needs only outbound access, which suits the plant rule. A streaming design was ruled out because a daily refresh is enough."
+  outcome="Finance reports are ready each morning without opening the plant firewall."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Scheduled ingestion and orchestration.", "Hybrid sources through a self-hosted runtime.", "Lake-first ELT for analytics."]}
+  avoid={["Real-time processing of events.", "Point-to-point scripts with stored passwords.", "Discarding raw data."]}
+  alternatives={["<strong>Fabric mirroring</strong> for near real-time replicas.", "<strong>Azure Databricks</strong> for code-heavy transformations.", "<strong>Logic Apps</strong> for application workflows rather than bulk data."]}
+/>

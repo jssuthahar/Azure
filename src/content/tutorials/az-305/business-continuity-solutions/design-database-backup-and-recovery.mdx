@@ -1,0 +1,160 @@
+---
+title: "Design Backup and Recovery for Databases"
+seoTitle: "Azure Database Backup and Recovery Design | AZ-305"
+description: "Design database recovery on Azure: SQL PITR and long-term retention, geo-restore, SQL in VMs, PostgreSQL and MySQL backups, and Cosmos DB restore."
+answer: "Azure PaaS databases back up automatically, so design **retention** and **recovery**. In **Azure SQL**, point-in-time restore reaches **1 to 35 days** and **long-term retention** keeps full copies up to **10 years**. **Geo-restore** needs geo-redundant backup storage. For **SQL in a VM** use Azure Backup, and for **Cosmos DB** use **continuous backup** when you need point-in-time restore."
+updated: 2026-12-28
+readingMinutes: 12
+keyTerms:
+  - term: "Point-in-time restore (PITR)"
+    definition: "Restoring a database to a chosen moment within the retention window, as a new database."
+  - term: "Long-term retention (LTR)"
+    definition: "Keeping selected full backups in separate storage for up to ten years."
+  - term: "Geo-restore"
+    definition: "Restoring a database from geo-replicated backups to a server in another region."
+  - term: "Continuous backup (Cosmos DB)"
+    definition: "A backup mode that lets you restore an account to a point in time within 7, 30 or 35 days."
+interview:
+  - level: beginner
+    q: "Do you need to schedule backups for Azure SQL Database?"
+    a: "No. It takes full, differential and log backups itself. I choose how long to keep them and where the copies go."
+    followUps: []
+  - level: intermediate
+    q: "What happens when you restore an Azure SQL database to yesterday?"
+    a: "I get a new database. The original stays as it is, and I decide whether to copy rows back or switch the application over."
+    followUps: []
+  - level: experienced
+    q: "A logical SQL server was deleted by mistake. What can you recover?"
+    a: "Point-in-time backups go with the server. If long-term retention was configured, those copies stay and I can restore them to another server."
+    followUps: []
+  - level: architecture
+    q: "Design recovery for a finance database that needs 7 years of history and a region-loss plan."
+    a: "35 days of PITR, LTR with yearly copies for 7 years, geo-redundant backup storage for geo-restore, and a failover group if the RTO is shorter than a geo-restore can meet."
+    followUps: []
+revision:
+  keyPoints:
+    - "Azure SQL PITR: 7 days by default, 1 to 35 days (Basic 1 to 7)."
+    - "LTR: weekly, monthly and yearly copies, up to 10 years."
+    - "Geo-restore needs geo or geo-zone-redundant backup storage and takes minutes or hours."
+    - "Every restore creates a new database."
+    - "Cosmos DB continuous backup gives self-service point-in-time restore."
+  mistakes:
+    - "Expecting PITR to reach back a year."
+    - "Choosing local backup redundancy and then asking for geo-restore."
+  examTips:
+    - "\"Keep for 7 years\" = **long-term retention**."
+    - "\"Restore to 10 minutes before the bad update\" = **PITR**."
+    - "\"Region lost, cheapest recovery\" = **geo-restore**, if hours are acceptable."
+  quick:
+    - q: "What is the longest PITR window in Azure SQL Database?"
+      a: "The longest PITR window in Azure SQL Database is 35 days."
+    - q: "How long can LTR keep copies?"
+      a: "LTR can keep copies for up to 10 years."
+    - q: "What does geo-restore need?"
+      a: "Geo-redundant or geo-zone-redundant backup storage."
+    - q: "Does a restore overwrite the database?"
+      a: "No. It creates a new one."
+    - q: "Which Cosmos DB mode gives self-service point-in-time restore?"
+      a: "Continuous backup gives self-service point-in-time restore in Cosmos DB."
+references:
+  - title: "Automated backups in Azure SQL Database"
+    url: https://learn.microsoft.com/azure/azure-sql/database/automated-backups-overview
+  - title: "Long-term retention"
+    url: https://learn.microsoft.com/azure/azure-sql/database/long-term-retention-overview
+  - title: "Continuous backup with point-in-time restore in Azure Cosmos DB"
+    url: https://learn.microsoft.com/azure/cosmos-db/continuous-backup-restore-introduction
+related:
+  - "design-relational-data-high-availability"
+  - "design-unstructured-data-backup"
+  - "design-recovery-objectives-and-site-recovery"
+---
+
+## Start with a question
+
+<Story question="Someone ran an update without a WHERE clause. How do you get yesterday's prices back without losing today's orders?">
+
+You don't overwrite the live database. You **restore a copy** as it was before the mistake, then move just the broken rows back.
+
+That's **point-in-time restore**, and it's why database backup design is about how far back you can go, how long you keep copies and where they live.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A database is a notebook that many people write in. The backup is a camera that keeps taking pictures of every page.
+
+If someone scribbles over page 12, you don't burn the notebook. You print page 12 as it looked at lunch time and copy the right lines back.
+
+</Eli10>
+
+## Visual: database restore in motion
+
+Run an UPDATE without a WHERE and find the way back, whether it was today or six years ago.
+
+<Explainer id="arc-undo-the-update" />
+
+## The technical explanation
+
+### Decision table
+
+| Database and requirement | Recommend |
+| --- | --- |
+| Azure SQL: undo a mistake from the last few weeks | PITR (up to 35 days) |
+| Azure SQL or Managed Instance: keep monthly or yearly copies for years | Long-term retention |
+| Azure SQL: region outage, hours acceptable, cheapest | Geo-restore from geo-redundant backups |
+| Azure SQL: region outage, minutes | Failover group (see the HA lesson) |
+| SQL Server in a VM, 15 minute log backups | Azure Backup workload backup for SQL in Azure VM |
+| PostgreSQL flexible server | Automated backups, 7 to 35 days; Backup vault for long-term |
+| MySQL flexible server | Automated backups, 1 to 35 days, optional geo-redundant storage |
+| Cosmos DB, rewind after a bad delete | Continuous backup (7, 30 or 35 days) |
+
+### Azure SQL details that change the answer
+
+- Full backups weekly, differentials every 12 or 24 hours, and log backups roughly every 10 minutes.
+- Default retention is 7 days. Change it per database.
+- **Backup storage redundancy** is geo-redundant by default. Switching to local or zone-redundant removes geo-restore.
+- A deleted database can be restored to the same server within the retention window. A deleted server takes its PITR backups with it. LTR copies survive.
+- A geo-secondary keeps its own PITR setting, so set it there too.
+
+### What rules an option out
+
+- **PITR** is out for anything older than 35 days.
+- **LTR** is out when you need an exact minute, because it keeps weekly full copies.
+- **Geo-restore** is out when the RTO is short, or when data residency forbids copies outside the region.
+- **Periodic backup** in Cosmos DB is out when you want to restore by yourself to a chosen moment.
+- PostgreSQL geo-redundant backup is chosen **when the server is created**, so it's out as a later add-on.
+
+<TryIt labs="arc-bc-database-backup" text="Set 35 days and 7 years, restore a database, and watch Cosmos DB periodic backup refuse a point-in-time restore." />
+
+### Cost and complexity
+
+Longer retention windows and LTR add backup storage cost, so check what your tier includes. Cosmos DB's 7-day continuous tier has no backup storage charge, while the longer tiers do, and restores are billed. Keep retention as long as a rule requires and no longer.
+
+<Callout type="exam">
+Separate the three words. **Retention** (how far back), **redundancy** (where the copies are) and **restore** (what comes out). A question that says "after the logical server was deleted" points to **LTR**.
+</Callout>
+
+<DeepDive title="Recovery time is part of the design">
+A restore of a very large database can take hours. If the RTO is 15 minutes, no backup meets it. Use replication for the recovery time and backup for the history, then test a restore so you know how long it really takes.
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fourth Coffee Insurance (fictional)"
+  industry="Insurance"
+  problem="Policy data must be kept for 7 years, mistakes must be reversible for a month, and the regulator doesn't allow data outside one country."
+  service="Azure SQL Database with 35 days of PITR, long-term retention with yearly copies for 7 years and zone-redundant backup storage, plus zone redundancy for the database."
+  why="PITR covers mistakes, LTR covers the audit rule, and zone-redundant storage keeps the copies inside the region."
+  outcome="The team restores a single day's records on request and shows auditors a yearly copy. Region loss is documented as an accepted risk, with a failover plan inside the country where a pair allows it."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Undoing wrong writes and deletes.","Meeting multi-year retention rules.","Recovering after a region loss when hours are fine."]}
+  avoid={["Meeting a minutes-level RTO with restore alone.","Relying on PITR after deleting the logical server.","Local backup redundancy when a region recovery is required."]}
+  alternatives={["<strong>Failover groups</strong> for fast region recovery.","<strong>Zone redundancy</strong> for datacenter failures."]}
+/>

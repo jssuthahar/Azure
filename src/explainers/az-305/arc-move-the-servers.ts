@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-move-the-servers', lesson: 'migrate-workloads-to-iaas-and-paas',
+  main: 'Copy, test, <em>then switch.</em>', sub: 'IaaS or PaaS, replication and test migration.',
+  summary: 'A server is replicated to Azure while it keeps running. A test migration starts a copy in an isolated network, and the cutover happens in a short window. VMware and Hyper-V can use agentless replication, physical servers need an agent, and simple web apps can go to PaaS.',
+  nodes: { src: 'server|Booking server|still working|0,0', rep: 'layers|Replica disks|kept up to date|1,0', live: 'server|Azure VM|the new home|2,0', test: 'eye|Test copy|isolated network|1,1', u: 'users|Staff|working all day|0,1', phys: 'cpu|Physical server|needs an agent|0,2', web: 'app|Simple web app|App Service|1,2', avs: 'cloud|Azure VMware|VMware as it is|2,2', off: 'x|Old server|switched off last|2,1' },
+  steps: [
+    { title: 'IaaS or PaaS?', key: 'PaaS', desc: 'Depends on the operating system: a VM. Small changes are fine: a platform service.', status: 'choose the target', say: "The booking server depends on its operating system, so it becomes a virtual machine. The simple web app doesn't, so it can go to App Service and leave the patching behind.", on: 'src web', hot: 'src', ok: 'web' },
+    { title: 'Copy it while it works', key: 'while it works', desc: 'Replication copies the disks, then keeps sending changes.', status: 'replicating · users online', say: "Nobody has to stop working. Azure copies the disks first, and then keeps sending the changes, while the staff carry on booking.", on: 'u rep', ok: 'u', send: ['u>src bookings!ok', 'src>rep changes'] },
+    { title: 'With or without an agent', key: 'agent', desc: 'Agentless for VMware and Hyper-V. Agent-based for physical servers and other clouds.', status: 'agentless · agent-based', say: "VMware and Hyper-V machines can be copied without installing anything on them. A physical server, or one in another cloud, needs a small agent.", on: 'phys', warn: 'phys', send: ['phys>rep with an agent!warn'] },
+    { title: 'Test it in a bubble', key: 'Test', desc: 'A test migration runs in an isolated network. The source is not touched.', status: 'test migration', say: "Never skip this part. A test migration starts a copy in an isolated network. You find the wrong driver or the missing firewall rule today, not on the big night.", on: 'test', hot: 'test', send: ['rep>test start a copy', 'test>rep works!ok'] },
+    { title: 'Sunday, two in the morning', key: 'Sunday', desc: 'Final sync, short stop, start in Azure.', status: 'cutover · short downtime', say: "Early on Sunday, stop the old server, send the last changes and start the new one in Azure. On Monday the staff sign in and carry on.", on: 'live off', off: 'test', down: 'src', ok: 'live', note: { src: 'stopped' }, send: ['src>rep last changes', 'rep>live start!ok'], tag: { off: 'keep a while!warn' } },
+    { title: 'If it has to stay VMware', key: 'VMware', desc: 'Azure VMware Solution runs VMware on dedicated Azure hosts.', status: 'Azure VMware Solution', say: "And if the team must keep its VMware tools and move hundreds of machines unchanged, Azure VMware Solution runs VMware itself in Azure.", on: 'avs', hot: 'avs' },
+  ],
+  end: ['Replicate, rehearse, cut over', 'IaaS when the OS matters, PaaS when you can change a little. Always run a test migration.'],
+});

@@ -1,4 +1,5 @@
 ---
+import { lessonQuestion } from '../../../lib/meta';
 import { ENTITY } from '@msdevbuild/config';
 import { getCollection, render } from 'astro:content';
 import LearningLayout from '../../../layouts/LearningLayout.astro';
@@ -57,6 +58,8 @@ const labs = [...new Set([...tryItLabs, ...labsForTopic(topicSlug!).map((l) => l
   .filter((l): l is NonNullable<typeof l> => Boolean(l) && (l!.exam ?? 'az-900') === exam.slug);
 const d = entry.data;
 const hasSims = Boolean(exam.lessonSims[topicSlug!]);
+/** The heading above the lesson's explainer video, so the answer box can offer it as a second way in. */
+const videoAt = entry.body?.includes('<Explainer') ? headings.find((h) => h.depth === 2 && / in motion$/i.test(h.text))?.slug : undefined;
 const examTips = d.revision.examTips ?? [];
 // Topic cluster links for the sidebar (comparisons, service reference, what-ifs about this lesson).
 const lessonCompares = exam.comparisons.filter((c) => c.lessons.includes(topicSlug!));
@@ -74,6 +77,8 @@ const toc = [
 ];
 
 const url = new URL(Astro.url.pathname, SITE.url).href;
+// AEO: the question the 30-second answer answers. Search engines only accept FAQ questions people can see, so it's printed too.
+const question = lessonQuestion(d.title, exam.code);
 const shareText = `${d.title}: a free ${exam.code} lesson with simulations and a quiz`;
 const crumbs = [
   { name: 'Home', url: '/' },
@@ -129,10 +134,7 @@ const schema = [
     '@type': 'FAQPage',
     '@id': `${url}#faq`,
     mainEntity: [
-      [/^(what|why|how|when|which)\b/i.test(d.title) ? `${d.title.replace(/\?$/, '')}?`
-        : d.title.includes(': ') ? `What is ${d.title.replace(/^(.*?): (.*)$/, '$1 ($2)')}?`
-        : /^(\w+ing|factors)\b|\bvs\b| and /i.test(d.title) ? `What do you need to know about ${d.title} for ${exam.code}?`
-        : `What is ${d.title.replace(/^The /, 'the ')}?`, d.answer],
+      [question, d.answer],
       ...d.revision.quick.map((x) => [x.q, x.a]),
       ...d.interview.filter((x) => x.level === 'beginner').slice(0, 2).map((x) => [x.q, x.a]),
     ].map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: String(a).replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim() } })),
@@ -164,13 +166,19 @@ const schema = [
       <!-- 1 · 30-second answer -->
       <div class="answer-box mt-5" data-speakable data-slide-group="intro">
         <p class="flex items-center gap-3 text-sm font-bold text-accent">30-second answer <button type="button" class="speak-btn" aria-label="Listen to the answer">🔊 Listen</button></p>
+        {question.replace('?', '') !== d.title.replace('?', '') && <p class="mt-1 font-semibold">{question}</p>}
         <p class="answer-text mt-1" set:html={inlineMd(d.answer)} />
         {hasSims && (
           <a href="#simulations" data-sim-tab="3d" class="simulate-btn mt-3 inline-flex items-center gap-2 rounded-md bg-[#107c10] px-5 py-2.5 text-base font-semibold !text-white !no-underline shadow-sm hover:bg-[#0b5a0b]">
             <span aria-hidden="true">▶</span> Simulate it »
           </a>
         )}
-        {hasSims && <span class="ml-3 text-sm text-muted">No Azure account needed</span>}
+        {videoAt && (
+          <a href={`#${videoAt}`} class="watch-btn mt-3 ml-2 inline-flex items-center gap-2 rounded-md border-2 border-[#107c10] px-4 py-2 text-base font-semibold !no-underline">
+            <span aria-hidden="true">🎬</span> Watch the video
+          </a>
+        )}
+        {hasSims && <span class="ml-3 text-sm text-muted">No Azure account or licence needed</span>}
       </div>
       {me.objectives.length > 0 && (
         <p class="mt-3 text-sm text-muted" data-slide-group="intro">
@@ -291,6 +299,14 @@ const schema = [
     const h1 = document.querySelector('article h1')?.textContent?.trim();
     if (h1) localStorage.setItem('msdb-last-lesson', JSON.stringify({ url: location.pathname, title: h1 }));
   } catch {}
+  // While a video, a simulation or the quiz fills the middle of the screen, ask the shared
+  // support card to wait (data-msdb-busy). On phones it would sit on top of Play and Check.
+  const hands = new IntersectionObserver(
+    (es) => es.forEach((e) => (e.target as HTMLElement).toggleAttribute('data-msdb-busy', e.isIntersecting)),
+    { rootMargin: '-25% 0px -25% 0px' },
+  );
+  document.querySelectorAll('.xv, #simulations, .kc').forEach((el) => hands.observe(el));
+
   const btn = document.getElementById('mark-done') as HTMLButtonElement | null;
   if (btn) {
     const key = btn.dataset.key!;

@@ -1,0 +1,142 @@
+---
+title: "Design Internet Connectivity: Public IPs, NAT Gateway and Egress"
+seoTitle: "Azure Outbound Access and NAT Gateway Design | AZ-305"
+description: "Design inbound and outbound internet access: default outbound retirement, NAT Gateway Standard and StandardV2, public IPs and firewall egress for AZ-305."
+answer: "Since new virtual networks default to **private subnets**, you choose outbound access on purpose. Use **NAT Gateway** for scalable outbound with a **stable public IP**, **Azure Firewall** with a route when you must **filter or log** traffic, and keep **inbound** separate: **Application Gateway**, **Front Door** or a **public load balancer**."
+updated: 2026-12-28
+readingMinutes: 10
+keyTerms:
+  - term: "Default outbound access"
+    definition: "An implicit Azure-owned public IP for VMs with no explicit outbound method. New virtual networks no longer rely on it."
+  - term: "NAT gateway"
+    definition: "A managed service that gives subnets outbound internet access through your public IPs. It never accepts new inbound connections."
+  - term: "SNAT"
+    definition: "Translating private source addresses to a public one for outbound connections."
+  - term: "Private subnet"
+    definition: "A subnet with default outbound access turned off."
+  - term: "Forced tunnelling"
+    definition: "Sending internet-bound traffic through a firewall or on-premises network using routes."
+interview:
+  - level: beginner
+    q: "What does a NAT gateway do?"
+    a: "It lets VMs in a subnet reach the internet using its public IPs, without exposing them to inbound connections."
+  - level: intermediate
+    q: "What changed about default outbound access?"
+    a: "For new virtual networks on newer API versions, subnets are private by default, so you must configure an outbound method. Existing networks weren't changed."
+  - level: scenario
+    q: "A partner allows only your IP address. What do you design?"
+    a: "A NAT gateway with a public IP prefix on the subnet, then give the partner the prefix."
+  - level: architecture
+    q: "Design egress for a hub and spoke with inspection."
+    a: "Spokes route 0.0.0.0/0 to Azure Firewall in the hub, the firewall filters by FQDN and uses a public IP prefix, and NAT gateway can sit on the firewall subnet for SNAT scale."
+revision:
+  keyPoints:
+    - "New VNets default to private subnets."
+    - "NAT Gateway is outbound only and needs no inbound opening."
+    - "StandardV2 is zone redundant and needs StandardV2 public IPs."
+    - "Basic public IPs are retired."
+  mistakes:
+    - "Assuming a new VM can reach the internet with no configuration."
+    - "Using NAT gateway to publish a website."
+    - "Putting a public IP on every VM."
+  examTips:
+    - "\"Static outbound IP, no inbound\" points to NAT gateway."
+    - "\"Filter outbound by domain\" points to Azure Firewall."
+    - "\"Avoid SNAT port exhaustion\" points to NAT gateway."
+  quick:
+    - q: "Does NAT gateway allow inbound connections?"
+      a: "No, NAT gateway doesn't allow inbound connections."
+    - q: "Which NAT SKU is zone redundant?"
+      a: "The StandardV2 NAT gateway SKU is zone redundant."
+    - q: "Where does NAT gateway attach?"
+      a: "A NAT gateway attaches to a subnet."
+    - q: "Who filters outbound by FQDN?"
+      a: "Azure Firewall filters outbound traffic by FQDN."
+    - q: "Are new subnets outbound by default?"
+      a: "No, new subnets don't get outbound internet access by default."
+references:
+  - title: "Default outbound access in Azure"
+    url: https://learn.microsoft.com/azure/virtual-network/ip-services/default-outbound-access
+  - title: "Azure NAT Gateway SKUs"
+    url: https://learn.microsoft.com/azure/nat-gateway/nat-sku
+related:
+  - "optimize-network-security"
+  - "design-load-balancing-and-routing"
+  - "design-on-premises-connectivity"
+---
+
+## Start with a question
+
+<Story question="Why can your phone open websites, but strangers can't open your phone?">
+
+Your home router sends your requests out under one address and lets replies back in. Nobody outside can start a conversation with your phone.
+
+A **NAT gateway** does that for a subnet full of VMs.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A school has one front-office phone. Every class calls out through it, so people outside only see the office number.
+
+Nobody can ring a classroom directly. If you want visitors, you open a proper front door: that's a different service.
+
+</Eli10>
+
+## Visual: outbound internet access in motion
+
+Start a server that can't reach the internet and give it the right way out.
+
+<Explainer id="arc-way-out" />
+
+## The technical explanation
+
+### Outbound options
+
+| Requirement | Recommend | What rules it out |
+| --- | --- | --- |
+| Scalable outbound, fixed IPs, no inbound | **NAT gateway** | Needs to filter destinations |
+| Filter and log by FQDN or category | **Azure Firewall** via a route | Cost for a tiny workload |
+| One VM, rare need | **Public IP on the NIC** | Exposes the VM, doesn't scale |
+| Already using a public load balancer | **Outbound rules** | Extra SNAT port planning |
+
+**NAT Gateway StandardV2** is zone redundant, offers more bandwidth and supports IPv6, but it needs **StandardV2** public IPs and isn't available in every region. **Standard** is zonal. You can't upgrade one to the other.
+
+For the API version released after 31 March 2026, **new virtual networks** get private subnets, so VMs need an explicit method. Existing networks weren't changed.
+
+### Inbound options
+
+A **public load balancer** for TCP and UDP, **Application Gateway** for regional web apps with WAF, **Front Door** for global web apps, and **Azure Firewall DNAT** to publish through a central point. For administration use **Azure Bastion**, not public RDP or SSH.
+
+<Callout type="exam">
+"Ensure outbound connections use a **known, static public IP** and **no inbound** access" is **NAT gateway**. Add **"only approved websites"** and you need a **firewall** with a **user-defined route**.
+</Callout>
+
+<TryIt labs="arc-pf-outbound" text="Hit the retired Basic IP and the SKU mismatch, then build a zone-redundant NAT gateway and a firewall route." />
+
+<DeepDive title="NAT gateway and a firewall together">
+
+A firewall behind a NAT gateway keeps inspection and adds SNAT capacity and stable addresses. Routing still sends workload traffic to the firewall first. Check region support and the SKU pairing before you combine them.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Northwind Payments (fictional)"
+  industry="Fintech"
+  problem="A banking partner allows traffic only from addresses you register, and new app VMs can't reach the internet at all."
+  service="A StandardV2 NAT gateway with a public IP prefix on the app subnet, and Application Gateway with WAF for inbound."
+  why="Outbound gets a predictable, zone-redundant address range with nothing exposed to inbound."
+  outcome="The partner registers one prefix, and the VMs stay private."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["NAT gateway for private subnets that call APIs and download updates.","A firewall route when egress must be filtered.","A public load balancer or Application Gateway for inbound."]}
+  avoid={["NAT gateway to receive traffic.","Public IPs on every VM.","Relying on default outbound access."]}
+  alternatives={["<strong>Private Link</strong> to reach Azure PaaS without the internet.","<strong>Firewall DNAT</strong> to publish an internal service centrally."]}
+/>

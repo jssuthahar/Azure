@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-access-that-ends', lesson: 'design-identity-governance',
+  main: 'Access that <em>knows when to stop.</em>', sub: 'PIM, access reviews, access packages and lifecycle workflows.',
+  summary: 'Lena joins, collects access as she changes jobs and later leaves. Lifecycle workflows handle joining and leaving, access packages give access that expires, PIM makes admin roles temporary, and access reviews remove what is no longer needed.',
+  nodes: { lena: 'user|Lena|new starter|0,1', lw: 'clock|Lifecycle workflow|join and leave|1,0', pkg: 'layers|Access package|project bundle|1,1', pim: 'key|PIM|admin for an hour|1,2', app: 'app|Project apps|files, site, group|2,1', adm: 'gear|Admin role|very powerful|2,2', rev: 'eye|Access review|still needed?|2,0' },
+  steps: [
+    { title: 'Day one', key: 'Day one', desc: 'A lifecycle workflow prepares the account when somebody joins.', status: 'joiner → workflow', say: "Lena joins on Monday. A lifecycle workflow has her account and groups ready before she sits down, so nobody has to remember a checklist.", on: 'lena lw', ok: 'lena', send: ['lw>lena welcome!ok'] },
+    { title: 'She asks, the owner approves', key: 'asks', desc: 'An access package bundles groups, apps and sites, with approval and an expiry date.', status: 'entitlement management', say: "She joins a project and requests its access package. The project owner approves it, and she gets the files, the site and the group in one go. It ends in ninety days.", on: 'pkg app', hot: 'pkg', send: ['lena>pkg request', 'pkg>app 90 days!ok'], tag: { app: 'expires!ok' } },
+    { title: 'Admin, but only for an hour', key: 'an hour', desc: 'PIM makes her eligible. She activates the role with MFA and a reason.', status: 'PIM · just in time', say: "One night she must fix a setting that needs an admin role. With PIM she's only eligible. She activates it, gives a reason, passes MFA, and it's gone after an hour.", on: 'pim adm', hot: 'pim', send: ['lena>pim reason + MFA', 'pim>adm 1 hour!ok'], tag: { adm: '1 hour!warn' } },
+    { title: 'Access piles up', key: 'piles up', desc: 'People change jobs and keep everything they had before.', status: 'access creep', say: "Two years and three jobs later, Lena can still open things from her first project. It's nobody's fault. Access just piles up when nothing removes it.", warn: 'lena app', note: { lena: 'three jobs later' }, tag: { lena: 'too much!warn' } },
+    { title: 'Ask: still needed?', key: 'still needed', desc: 'Access reviews ask owners or users, and can remove access automatically.', status: 'access review · every quarter', say: "An access review asks the owner every quarter: does she still need this? If the answer is no, or nobody answers, the access can be removed. It works for guests too.", on: 'rev', hot: 'rev', send: ['rev>app still needed?', 'app>rev no, remove!ok'] },
+    { title: 'The last day', key: 'last day', desc: 'The leaver workflow switches the account off. Know the licence: P2 or ID Governance.', status: 'Entra ID P2 or ID Governance', say: "When Lena leaves, the workflow switches her account off that day. And remember the licence: PIM, reviews and packages need Entra ID P2 or ID Governance.", dim: 'pkg pim app adm rev', note: { lena: 'account off' }, send: ['lw>lena goodbye!warn'], tag: { lena: 'disabled!warn' } },
+  ],
+  end: ['Give, check, remove', 'Packages give, PIM limits, reviews check, workflows start and finish.'],
+});

@@ -1,0 +1,150 @@
+---
+title: "Design a Messaging Architecture: Service Bus and Storage Queues"
+seoTitle: "Messaging Design: Service Bus vs Queues | AZ-305"
+description: "Choose Service Bus queues or topics, or Azure Storage queues, for AZ-305: ordering, duplicates, dead-lettering, message size, tiers and resilience."
+answer: "Use a **queue** to decouple a sender from a worker. **Azure Storage queues** are simple and cheap for large backlogs of small messages. Choose **Azure Service Bus** when you need **topics** (many subscribers), **FIFO with sessions**, **duplicate detection**, **dead-lettering** or transactions. **Premium** adds predictable capacity, private endpoints and messages up to 100 MB. Events that only announce something happened belong on Event Grid instead."
+updated: 2026-12-28
+readingMinutes: 10
+keyTerms:
+  - term: "Queue"
+    definition: "A buffer where each message is processed by one consumer."
+  - term: "Topic and subscription"
+    definition: "A publish and subscribe model where each subscription gets its own copy of a message."
+  - term: "Peek-lock"
+    definition: "A receive mode that locks a message until you complete it, so it isn't lost if the worker crashes."
+  - term: "Dead-letter queue"
+    definition: "A sub-queue holding messages that could not be delivered or processed."
+  - term: "Session"
+    definition: "A Service Bus feature that groups related messages so they're processed in order."
+interview:
+  - level: beginner
+    q: "Why put a queue between two services?"
+    a: "So the sender doesn't wait and the receiver can fall behind or restart without losing work."
+    followUps: []
+  - level: intermediate
+    q: "Storage queue or Service Bus?"
+    a: "Storage queue for a simple, large backlog of small messages. Service Bus when I need ordering, duplicate detection, topics, dead-lettering or transactions."
+    followUps: []
+  - level: architecture
+    q: "Design order processing where billing and shipping both react and no order is lost."
+    a: "I'd publish each order to a Service Bus topic with a subscription per team, use peek-lock and complete only after saving, make handlers idempotent with duplicate detection on the order id, alert on dead-letter counts and use Premium with availability zones if latency and isolation matter."
+    followUps: []
+revision:
+  keyPoints:
+    - "Storage queue: up to 64 KB messages, simple, large capacity."
+    - "Service Bus Standard: 256 KB messages; Premium: up to 100 MB."
+    - "Topics need Standard or Premium."
+    - "Sessions give ordered processing; duplicate detection removes repeats."
+    - "Failed messages go to the dead-letter queue after the max delivery count."
+  mistakes:
+    - "Using a queue when several systems need the same message."
+    - "Assuming Storage queues guarantee order."
+    - "Never monitoring the dead-letter queue."
+  examTips:
+    - "\"First in, first out\" points to Service Bus sessions."
+    - "\"Several independent subscribers\" points to topics."
+    - "\"Over 80 GB of messages\" points to Storage queues."
+    - "\"Private endpoint for Service Bus\" means Premium."
+  quick:
+    - q: "Maximum Storage queue message size?"
+      a: "A Storage queue message can be at most 64 KB."
+    - q: "Which Service Bus tier has no topics?"
+      a: "The Basic Service Bus tier has no topics."
+    - q: "What gives ordered processing?"
+      a: "Sessions give ordered processing."
+    - q: "Where do repeatedly failing messages go?"
+      a: "Messages that keep failing go to the dead-letter queue."
+    - q: "Which tier carries messages up to 100 MB?"
+      a: "The Premium tier carries messages up to 100 MB."
+references:
+  - title: "Storage queues and Service Bus queues compared"
+    url: https://learn.microsoft.com/azure/service-bus-messaging/service-bus-azure-and-service-bus-queues-compared-contrasted
+  - title: "Service Bus Premium messaging"
+    url: https://learn.microsoft.com/azure/service-bus-messaging/service-bus-premium-messaging
+  - title: "Compare Azure messaging services"
+    url: https://learn.microsoft.com/azure/service-bus-messaging/compare-messaging-services
+related:
+  - "design-event-driven-architecture"
+  - "design-serverless-solution"
+  - "design-api-integration"
+---
+
+## Start with a question
+
+<Story question="What happens to the kitchen when 40 tables order at once?">
+
+The waiter doesn't stand at the stove waiting. They clip each order to a rail and go back to the tables. Cooks take orders one by one, and a burnt dish gets set aside to check. That rail is a **queue**, and it keeps a busy night from turning into chaos.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A queue is a line of notes. One helper takes a note, does the job, then throws the note away.
+
+A **topic** is a school announcement: every class gets its own copy.
+
+</Eli10>
+
+## Visual: queues and topics in motion
+
+Crash the kitchen in the middle of the lunch rush and see why no order is lost.
+
+<Explainer id="arc-queue-at-work" />
+
+## The technical explanation
+
+### From requirement to choice
+
+| Requirement | Recommend | Rules out |
+| --- | --- | --- |
+| Simple backlog, very large total size, small messages | Storage queue | Service Bus (queue size up to 80 GB) |
+| Many systems need the same message | Service Bus topic with subscriptions | Storage queue |
+| Order within a group | Service Bus sessions | Storage queue |
+| Drop duplicate sends | Service Bus duplicate detection | Storage queue |
+| Private network access, predictable latency | Service Bus Premium | Basic and Standard |
+| "A file was uploaded" notification | Event Grid | A queue you have to poll |
+
+### Design the failure path
+
+1. **Peek-lock** so a crash doesn't lose the message, then complete it after saving your work.
+2. Set a **maximum delivery count**; after that the message is dead-lettered.
+3. Make handlers **idempotent**, since a message can be delivered more than once.
+4. Watch queue length and dead-letter count with alerts.
+5. For regional resilience, look at Service Bus Premium geo-replication or geo-disaster recovery, and test which one carries data.
+
+### Cost and effort
+
+Storage queues are inexpensive and need almost no setup. Service Bus Standard is pay as you go with many features. Premium reserves messaging units, so it costs more and gives isolation and predictable performance.
+
+<TryIt labs="arc-ap-messaging" text="Find out why Basic can't do topics, then build a queue, a topic and a filtered subscription." />
+
+<Callout type="exam">
+Count the consumers. **One** worker means a queue. **Several** independent teams means a topic. Then check ordering, size and network requirements to pick the tier or service.
+</Callout>
+
+<DeepDive title="The outbox problem">
+
+Saving an order to a database and publishing a message are two separate actions, so one can fail after the other. The outbox pattern writes both to the database in one transaction and a relay publishes later. Mention it when a requirement says no order may ever be lost.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Adventure Works (fictional)"
+  industry="Retail"
+  problem="Checkout calls billing and shipping directly, so when shipping is down, customers can't pay. Orders for one customer must be applied in order."
+  service="A Service Bus topic with billing and shipping subscriptions, sessions keyed on customer id and dead-letter alerts."
+  why="Checkout publishes once and returns at once, each team processes at its own pace and order per customer is kept."
+  outcome="A shipping outage delays parcels, not payments, and nothing is lost."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Work that must not be lost and can happen later.","Smoothing bursts so a slow service isn't overwhelmed.","Fan-out to independent consumers."]}
+  avoid={["Requests needing an immediate answer.","High-volume telemetry streams, which fit Event Hubs.","Simple notifications of state changes, which fit Event Grid."]}
+  alternatives={["<strong>Event Grid</strong> for discrete events.","<strong>Event Hubs</strong> for streams.","<strong>Azure Managed Redis</strong> for lightweight, short-lived lists."]}
+/>

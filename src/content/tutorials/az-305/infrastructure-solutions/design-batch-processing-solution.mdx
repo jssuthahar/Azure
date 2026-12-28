@@ -1,0 +1,146 @@
+---
+title: "Design a Batch Processing Solution"
+seoTitle: "Azure Batch Design: Pools and Spot Nodes | AZ-305"
+description: "Design batch processing for AZ-305: Azure Batch accounts, pools, jobs and tasks, autoscale, dedicated and Spot nodes, and when other services fit better."
+answer: "Use **Azure Batch** for large numbers of parallel or compute-heavy tasks. You create a **pool** of nodes, submit a **job** made of **tasks**, and Batch schedules them. Mix a small **dedicated** node count with **Spot** nodes for cost, use an **autoscale** formula to follow the queue and shrink to zero, and make tasks safe to rerun. For small scheduled scripts, **Container Apps jobs** or **Functions** are simpler."
+updated: 2026-12-28
+readingMinutes: 9
+keyTerms:
+  - term: "Pool"
+    definition: "A group of compute nodes of one VM size that runs tasks."
+  - term: "Job"
+    definition: "A logical group of tasks assigned to a pool."
+  - term: "Task"
+    definition: "One command line or container run on a node."
+  - term: "Spot node"
+    definition: "A discounted node built from spare capacity that can be taken back at any time."
+  - term: "Autoscale formula"
+    definition: "An expression Batch evaluates regularly to set the number of nodes."
+interview:
+  - level: beginner
+    q: "What is Azure Batch for?"
+    a: "Running lots of parallel jobs, such as rendering, simulation or media processing, without building your own scheduler."
+    followUps: []
+  - level: intermediate
+    q: "How do you keep Batch costs low without missing a deadline?"
+    a: "I'd keep a small dedicated floor, add Spot nodes for the bulk, autoscale on pending tasks and scale to zero afterwards. I'd make tasks short or checkpointed so eviction only costs a little."
+    followUps: []
+  - level: architecture
+    q: "Design a nightly risk calculation of 50,000 independent scenarios."
+    a: "I'd put inputs in Blob Storage, create one job with tasks per group of scenarios, run a pool with dedicated and Spot nodes on autoscale, write results to storage and alert if the job isn't finished by a set time. The application submitting work authenticates with Microsoft Entra ID and the pool uses a managed identity."
+    followUps: []
+revision:
+  keyPoints:
+    - "Account, pool, job, task is the Batch model."
+    - "Spot nodes cut cost, but tasks get requeued on eviction."
+    - "Autoscale follows the workload and can reach zero nodes."
+    - "Start tasks prepare each node."
+    - "Small scheduled work fits Container Apps jobs or Functions."
+  mistakes:
+    - "Using only Spot nodes for work with a strict deadline."
+    - "Long tasks with no checkpoint on Spot."
+    - "Leaving a fixed large pool running after the work ends."
+  examTips:
+    - "\"Thousands of parallel tasks\" or \"HPC\" points to Azure Batch."
+    - "\"Lowest cost, interruption tolerated\" means Spot nodes."
+    - "\"Scale with the number of pending tasks\" means an autoscale formula."
+    - "Don't build a custom scheduler on VMs when Batch meets the need."
+  quick:
+    - q: "What do tasks run on?"
+      a: "Batch tasks run on nodes in a pool."
+    - q: "What groups tasks?"
+      a: "A job groups tasks."
+    - q: "Do Spot nodes have an SLA?"
+      a: "No, Spot nodes don't have an SLA."
+    - q: "What can set the node count automatically?"
+      a: "An autoscale formula can set the node count automatically."
+    - q: "What runs when a node joins a pool?"
+      a: "The start task runs when a node joins a pool."
+references:
+  - title: "Azure Batch nodes and pools"
+    url: https://learn.microsoft.com/azure/batch/nodes-and-pools
+  - title: "Run Batch workloads on Spot VMs"
+    url: https://learn.microsoft.com/azure/batch/batch-spot-vms
+  - title: "Create a Batch account and run tasks with the CLI"
+    url: https://learn.microsoft.com/azure/batch/quick-create-cli
+related:
+  - "choose-compute-components"
+  - "design-virtual-machine-solution"
+  - "design-messaging-architecture"
+---
+
+## Start with a question
+
+<Story question="How would you mark 50,000 exam papers by tomorrow morning?">
+
+You wouldn't do it alone. You'd hire many markers, hand out stacks, collect the results and send everyone home. **Azure Batch** is the organiser: it hires the machines, gives out the work and lets them go when the stack is done.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Imagine washing 1,000 plates with friends.
+
+The **pool** is your friends, the **job** is "wash all plates" and each **task** is one plate. If a friend has to leave suddenly, someone else washes that plate again.
+
+</Eli10>
+
+## Visual: batch processing in motion
+
+Render ten thousand frames before morning and watch the pool grow, survive a loss and empty itself.
+
+<Explainer id="arc-render-farm" />
+
+## The technical explanation
+
+### From requirement to choice
+
+| Requirement | Recommend | Rules out |
+| --- | --- | --- |
+| Thousands of parallel, compute-heavy tasks | Azure Batch | One large VM and a cron job |
+| Containerised task that runs on a schedule or event | Container Apps jobs | A Batch pool you must manage |
+| Short code per message | Azure Functions | Batch |
+| Tightly coupled MPI simulation | Batch with multi-instance tasks or HPC VM sizes | Functions |
+| Data transformation pipelines | Azure Data Factory or Databricks | Hand-written Batch code |
+
+### Design choices inside Batch
+
+- **Node size:** pick it from one task's CPU and memory, then pack tasks per node.
+- **Dedicated vs Spot:** dedicated guarantees progress; Spot is cheaper with no SLA.
+- **Scaling:** fixed for known work, an autoscale formula on pending tasks for variable work.
+- **Data:** inputs and outputs in Blob Storage or Azure Files; don't keep results only on the node.
+- **Failure:** set retries, make tasks idempotent and checkpoint long ones.
+- **Identity and network:** managed identity on the pool, and a VNet pool if it must reach private data.
+
+<TryIt labs="arc-ap-batch" text="Create a Batch account, get a job refused for a missing pool, then run frames on dedicated and Spot nodes." />
+
+<Callout type="exam">
+When a question says jobs can tolerate interruption and cost matters, choose **Spot nodes**. When it says the job must finish by a time, keep a **dedicated** baseline as well.
+</Callout>
+
+<DeepDive title="Pool lifetime is a trade-off">
+
+A pool per job means you pay only while working, but each job waits for nodes to start and run setup. A long-lived autoscaling pool starts faster and costs more when idle. Short, frequent jobs usually want the shared pool; rare, big ones usually want to create and delete it.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Litware Animation (fictional)"
+  industry="Media"
+  problem="Rendering 8,000 frames on in-house servers takes a week, the budget is tight, and the final cut is due at 9 am on Friday."
+  service="Azure Batch with a small dedicated floor, a large Spot target driven by autoscale, frames stored in Blob Storage and each frame as one task."
+  why="Frames are independent and short, so an eviction costs one frame, and the dedicated nodes protect the deadline."
+  outcome="The render finishes overnight and the pool scales back to zero."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Large parallel or scientific workloads.","Jobs that run for hours and then stop.","Work that can be split into independent tasks."]}
+  avoid={["A single script once a day.","Interactive requests that need a reply now.","Work that needs constant servers."]}
+  alternatives={["<strong>Container Apps jobs</strong> for scheduled container work.","<strong>Azure CycleCloud</strong> to run your own HPC schedulers.","<strong>Databricks or Fabric</strong> for big data processing."]}
+/>

@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-way-out', lesson: 'design-internet-connectivity',
+  main: 'The new server <em>can\'t get out.</em>', sub: 'Private subnets, NAT Gateway, Azure Firewall and separate ways in.',
+  summary: 'New virtual networks use private subnets by default, so a VM has no way to the internet. NAT Gateway gives a stable public address for outbound traffic, Azure Firewall filters and logs it, and inbound traffic arrives through a different door such as Application Gateway or Front Door.',
+  nodes: { vm: 'server|New VM|private subnet|0,1', vm2: 'server|Second VM|same subnet|0,0', nat: 'arrow|NAT Gateway|one stable address|1,0', fw: 'shield|Azure Firewall|filters and logs|1,1', web: 'globe|Internet|updates and partners|2,0', bad: 'x|Unknown site|not on the list|2,1', in: 'app|App Gateway|the way in|1,2', u: 'users|Customers|come in here|2,2', par: 'lock|Partner|allows one address|0,2' },
+  steps: [
+    { title: 'Why does it fail?', key: 'fail', desc: 'In new virtual networks, subnets are private by default.', status: 'no default outbound access', say: "You start a new server and it can't download its updates. Nothing is broken. New virtual networks use private subnets, so you have to choose the way out yourself.", on: 'vm web', warn: 'vm', send: ['vm>web update?!bad'], tag: { vm: 'no way out!warn' } },
+    { title: 'Add a NAT Gateway', key: 'NAT Gateway', desc: 'Every VM in the subnet goes out through it.', status: 'subnet → NAT Gateway', say: "The usual answer is a NAT Gateway. Attach it to the subnet, and every machine can go out. Nobody on the internet can use it to come in.", on: 'nat vm2', ok: 'nat', send: ['vm>nat update', 'vm2>nat update', 'nat>web out!ok'] },
+    { title: 'One address to remember', key: 'One address', desc: 'A stable public IP lets partners allow you on their firewall.', status: 'same public IP every time', say: "A partner asks: which address do you call from? With NAT Gateway, it's always the same one, however many servers you add. They allow it once.", on: 'par', ok: 'par', send: ['nat>web 203.0.113.7!ok'], tag: { par: 'allowed!ok' } },
+    { title: 'Need to say no?', key: 'say no', desc: 'Azure Firewall allows by name and logs every request. A route sends traffic to it.', status: 'route 0.0.0.0/0 → firewall', say: "NAT Gateway lets everything out. If you must control where servers go, send the traffic through Azure Firewall with a route. It allows by name and writes a log.", on: 'fw bad', hot: 'fw', send: ['vm>fw all traffic', 'fw>web updates!ok', 'fw>bad blocked!bad'] },
+    { title: 'Coming in is separate', key: 'separate', desc: 'Application Gateway, Front Door or a public load balancer.', status: 'inbound ≠ outbound', say: "Customers coming in are a different question with a different door. Use Application Gateway or Front Door for web traffic, or a public load balancer for other protocols.", on: 'in u', off: 'bad', ok: 'in', send: ['u>in shop', 'in>vm request!ok'] },
+    { title: 'No public address on VMs', key: 'No public address', desc: 'With both doors in place, servers stay private.', status: 'VMs: private only', say: "With one door out and one door in, no server needs a public address of its own. That's the design to draw in the exam, and in real life.", ok: 'vm vm2 nat in', tag: { vm: 'private!ok', vm2: 'private!ok' } },
+  ],
+  end: ['One way out, another way in', 'NAT Gateway for a stable address, Azure Firewall to filter, and a separate front door for customers.'],
+});

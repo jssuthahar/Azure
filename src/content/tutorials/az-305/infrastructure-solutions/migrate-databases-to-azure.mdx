@@ -1,0 +1,148 @@
+---
+title: "Migrate Databases to Azure"
+seoTitle: "Migrate Databases to Azure: Online or Offline | AZ-305"
+description: "Choose a database migration target and method: SQL Database, Managed Instance or SQL on VMs, DMS, MI link, Log Replay, backup restore and BACPAC."
+answer: "Pick the **target** for compatibility first (**SQL Database**, **SQL Managed Instance** or **SQL Server on a VM**), then the **method** for downtime. **Online** methods (**Managed Instance link**, **Log Replay Service**, **Azure Database Migration Service** online to MI or VM, transactional replication) keep the source running until cutover. **Offline** methods (native restore, BACPAC) take it down for the copy."
+updated: 2026-12-28
+readingMinutes: 11
+keyTerms:
+  - term: "Online migration"
+    definition: "The source stays in use while data replicates, with a short stop at cutover."
+  - term: "Offline migration"
+    definition: "The application is down from the start of the copy until the target is ready."
+  - term: "Managed Instance link"
+    definition: "Near real-time replication from SQL Server to SQL Managed Instance using distributed availability groups."
+  - term: "Log Replay Service"
+    definition: "Restores full, differential and log backups from Blob Storage into SQL Managed Instance."
+  - term: "BACPAC"
+    definition: "A file holding a database's schema and data, used to import into Azure SQL."
+interview:
+  - level: beginner
+    q: "What's the difference between online and offline migration?"
+    a: "Offline stops the app while data copies. Online keeps it running and only stops it for the final switch."
+  - level: intermediate
+    q: "Why would you pick Managed Instance over SQL Database?"
+    a: "When the app uses instance features such as SQL Agent, cross-database queries or CLR, which SQL Database doesn't offer the same way."
+  - level: scenario
+    q: "A database must move with under five minutes of downtime to Managed Instance. What do you choose?"
+    a: "The Managed Instance link, after checking the SQL Server version and network connectivity, then a planned failover."
+  - level: architecture
+    q: "How would you migrate 200 databases from several SQL Servers?"
+    a: "Assess with Azure Migrate or Azure Arc, group them by target and downtime, automate with PowerShell or CLI, move the low-risk ones first and keep a fallback for each."
+revision:
+  keyPoints:
+    - "SQL Database: database-level features, DMS migrates offline."
+    - "Managed Instance: high compatibility, link or Log Replay for online."
+    - "SQL on VM: full control, restore .bak or replicate."
+    - "Data Migration Assistant is retired, as is Azure Data Studio."
+  mistakes:
+    - "Choosing SQL Database for an app that relies on SQL Agent."
+    - "Expecting a .bak file to restore into SQL Database."
+    - "Ignoring logins, jobs and TDE certificates."
+  examTips:
+    - "\"Minimal downtime\" to MI points to the link."
+    - "\"Small database, downtime acceptable, SQL Database\" points to BACPAC or offline DMS."
+    - "\"OS access or an old SQL version\" points to SQL on a VM."
+  quick:
+    - q: "Can Azure SQL Database restore a .bak file?"
+      a: "No, Azure SQL Database can't restore a .bak file."
+    - q: "Lowest downtime path to Managed Instance?"
+      a: "The Managed Instance link."
+    - q: "Is DMA still supported?"
+      a: "No, it was retired in July 2025."
+    - q: "Target that keeps OS access?"
+      a: "SQL Server on an Azure VM."
+    - q: "What does online migration reduce?"
+      a: "Online migration reduces downtime."
+references:
+  - title: "SQL Server to Azure SQL Managed Instance migration overview"
+    url: https://learn.microsoft.com/azure/azure-sql/migration-guides/managed-instance/sql-server-to-managed-instance-overview
+  - title: "Managed Instance link overview"
+    url: https://learn.microsoft.com/azure/azure-sql/managed-instance/managed-instance-link-feature-overview
+  - title: "Azure Database Migration Service overview"
+    url: https://learn.microsoft.com/azure/dms/dms-overview
+related:
+  - "choose-relational-data-store"
+  - "migrate-unstructured-data"
+  - "assess-workloads-for-migration"
+---
+
+## Start with a question
+
+<Story question="Can a shop move its till without closing for a day?">
+
+Yes, if the new till keeps copying every sale from the old one, and you swap them between two customers.
+
+If a day's closure is fine, you just pack it up and set it up again. **Downtime tolerance** decides how clever you need to be.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+**Offline** is closing the library, moving every book, then opening again.
+
+**Online** is keeping the library open while a helper copies books next door. When the copy matches, you close for a minute and switch the sign.
+
+</Eli10>
+
+## Visual: a database migration in motion
+
+Move a live database two ways and compare how long the shop stays closed.
+
+<Explainer id="arc-database-move" />
+
+## The technical explanation
+
+### Step 1: the target
+
+| Requirement | Recommend | What rules it out |
+| --- | --- | --- |
+| New or modern app, least administration | **Azure SQL Database** | SQL Agent, cross-database queries or other instance features |
+| Lift an instance with minimal changes | **SQL Managed Instance** | Need for OS access or features it lacks |
+| Full control, old version, third-party software on the server | **SQL Server on Azure VM** | A goal of no patching |
+
+### Step 2: the method
+
+| Method | Target | Mode | Choose when |
+| --- | --- | --- | --- |
+| **Managed Instance link** | MI | Online | Lowest downtime; needs network connectivity |
+| **Log Replay Service** | MI | Online-style | You can send backups to Blob Storage |
+| **Azure DMS** | MI, VM (online or offline); SQL Database (offline) | Both | Portal or scripted migrations at scale |
+| **Native backup and restore** | MI, VM | Offline | Simple moves with a downtime window |
+| **BACPAC import** | SQL Database, MI | Offline | Small databases |
+| **Transactional replication** | SQL Database, MI, VM | Online | Selected tables or a gradual cutover |
+
+Assessment tools changed: **Data Migration Assistant** (July 2025) and **Azure Data Studio** (February 2026) are retired. Use Azure Migrate, the SQL migration assessment in Azure Arc or the Visual Studio Code MSSQL extension. For PostgreSQL, Azure Database for PostgreSQL has a built-in **migration service** with online and offline modes.
+
+<Callout type="exam">
+Check two things in order: **can the target run the app**, then **how much downtime is allowed**. **SQL Database** never restores a native `.bak`. **"Near-zero downtime"** to **Managed Instance** is the **link**.
+</Callout>
+
+<TryIt labs="arc-pf-database-migration" text="Try to import a .bak into SQL Database, read the refusal and use a BACPAC." />
+
+<DeepDive title="Things that don't move with the data">
+
+Server logins, SQL Agent jobs, linked servers and the certificate that protects TDE are outside the database files. Plan each one. For TDE databases, move the certificate or key first, or the restore fails.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fabrikam Health (fictional)"
+  industry="Healthcare"
+  problem="A 2 TB SQL Server with SQL Agent jobs runs bookings all day, and clinics accept at most 10 minutes of downtime."
+  service="SQL Managed Instance as the target, the Managed Instance link over ExpressRoute and a failover at 2 a.m."
+  why="The jobs rule out SQL Database, and the downtime limit rules out backup and restore."
+  outcome="Bookings stop for a few minutes, jobs run on the new instance and reads can move to Azure before cutover."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Online methods when the database is critical and busy.","Offline methods for small databases or approved outage windows.","DMS when many databases need the same process."]}
+  avoid={["Online complexity for a small dev database.","BACPAC for very large busy databases.","Choosing the target before checking feature compatibility."]}
+  alternatives={["<strong>Replatform later</strong>: rehost to a VM now, move to Managed Instance after.","<strong>Azure Arc</strong> assessment to keep checking readiness."]}
+/>

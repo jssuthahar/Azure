@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-lose-a-zone', lesson: 'design-compute-high-availability',
+  main: 'Rack, zone, region: <em>what can you lose?</em>', sub: 'Availability sets, zones, scale sets and a second region.',
+  summary: 'One VM is a single point of failure. An availability set survives a rack failure, availability zones survive a datacenter failure and a second region survives a regional one. A load balancer with health probes hides the broken instance and a scale set replaces it.',
+  nodes: { u: 'users|Customers|want to buy|0,1', lb: 'net|Load balancer|health probes|1,1', v1: 'server|Web VM 1|zone 1|2,0', v2: 'server|Web VM 2|zone 2|2,1', v3: 'server|Web VM 3|zone 3|2,2', ss: 'scale|Scale set|adds and replaces|1,0', r2: 'globe|Second region|a standby copy|1,2' },
+  steps: [
+    { title: 'One server, one problem', key: 'one problem', desc: 'A single VM goes down and the shop closes.', status: 'single point of failure', say: "One web server does all the work. When its rack fails, the shop closes. That's a single point of failure, and it's the first thing to remove.", on: 'u v1', down: 'v1', send: ['u>v1 buy!bad'], tag: { v1: 'down!bad' } },
+    { title: 'Rack failure: a set', key: 'a set', desc: 'An availability set spreads VMs over racks in one datacenter: 99.95%.', status: 'availability set · 99.95%', say: "Put two servers in an availability set, and Azure places them in different racks. One rack can fail. But they're still in the same building.", on: 'v2 lb', note: { v1: 'rack A', v2: 'rack B' }, down: 'v1', ok: 'v2', send: ['u>lb buy', 'lb>v2 rack B!ok'] },
+    { title: 'Building failure: zones', key: 'zones', desc: 'Availability zones are separate datacenters: 99.99%.', status: 'availability zones · 99.99%', say: "Spread them over three availability zones, and you can lose a whole datacenter. The other zones have their own power, cooling and network.", on: 'v3', note: { v1: 'zone 1', v2: 'zone 2', v3: 'zone 3' }, down: 'v1', ok: 'v2 v3', send: ['u>lb buy', 'lb>v2 zone 2!ok', 'lb>v3 zone 3!ok'] },
+    { title: 'Who notices the failure?', key: 'notices', desc: 'Health probes take a sick instance out of rotation.', status: 'health probe: no answer', say: "Something has to notice. The load balancer keeps asking each server: are you well? When one stops answering, no more customers are sent there.", hot: 'lb', down: 'v1', send: ['lb>v1 are you well?!bad', 'lb>v2 are you well?!ok'], tag: { v1: 'skipped!warn' } },
+    { title: 'And who replaces it?', key: 'replaces', desc: 'Scale sets repair instances and follow demand.', status: 'automatic repairs + autoscale', say: "A scale set does. It replaces the broken server by itself, and adds more when the sale starts. Your job is to keep state out of the servers, so any one can be replaced.", on: 'ss', ok: 'v1 ss', note: { v1: 'new, zone 1' }, send: ['ss>v1 replace!ok'] },
+    { title: 'If the region is lost', key: 'region', desc: 'Only a second region covers this, and it costs much more.', status: 'second region', say: "Zones don't help if the whole region is lost. That needs a copy in a second region, and it costs a lot more. Recommend it only when the requirement says region.", on: 'r2', down: 'v1 v2 v3', ok: 'r2', send: ['u>lb buy', 'lb>r2 fail over!ok'] },
+  ],
+  end: ['Match the design to the failure', 'Rack: availability set. Datacenter: zones. Region: a second region. Probes and scale sets do the rest.'],
+});

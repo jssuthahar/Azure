@@ -1,0 +1,158 @@
+---
+title: "Design Log Routing: Diagnostic Settings, DCRs and Event Hubs"
+seoTitle: "Azure Log Routing: Diagnostic Settings and DCRs | AZ-305"
+description: "Choose how Azure logs reach their destination: diagnostic settings to Log Analytics, Storage or Event Hubs, and data collection rules for guest data."
+answer: "Use **diagnostic settings** for **platform logs**: resource logs and the activity log can go to a **Log Analytics workspace** (query), a **storage account** (archive) or **Event Hubs** (stream to a SIEM). Use **data collection rules** with the **Azure Monitor Agent** for data from inside a machine. Enforce both with **Azure Policy**."
+updated: 2026-12-28
+readingMinutes: 10
+keyTerms:
+  - term: "Diagnostic setting"
+    definition: "A per-resource setting that sends platform logs and metrics to chosen destinations."
+  - term: "Data collection rule (DCR)"
+    definition: "A reusable rule that says what to collect, how to transform it and where to send it."
+  - term: "Azure Monitor Agent"
+    definition: "The agent that collects guest logs and performance data from machines, following DCRs."
+  - term: "Transformation"
+    definition: "A KQL step in a DCR that filters or reshapes data before it is stored."
+  - term: "Activity log"
+    definition: "The subscription record of who did what, kept by the platform for 90 days."
+interview:
+  - level: beginner
+    q: "What happens to resource logs if you do nothing?"
+    a: "They aren't collected. Platform metrics and the activity log are there automatically, but resource logs need a diagnostic setting before they go anywhere."
+    followUps: []
+  - level: intermediate
+    q: "How do you send Key Vault logs to a third-party SIEM?"
+    a: "With a diagnostic setting that streams to an event hub, which the SIEM reads. The event hub has to be in the same region as the vault."
+    followUps: []
+  - level: experienced
+    q: "How do you cut the cost of noisy VM logs?"
+    a: "Collect fewer event levels and counters in the data collection rule, and add a transformation that drops rows or columns at ingestion. Filtering before storage is much cheaper than deleting later."
+    followUps: []
+  - level: architecture
+    q: "Design log routing for 40 subscriptions so nothing is forgotten."
+    a: "Assign an Azure Policy initiative with deployIfNotExists at a management group so every supported resource gets a diagnostic setting to the central workspace, plus a storage archive for audit categories and an event hub for the SIEM. Machines get the Azure Monitor Agent and DCR associations by policy too, with regional destinations."
+    followUps: []
+revision:
+  keyPoints:
+    - "Diagnostic settings carry platform logs and metrics to workspace, storage, Event Hubs or a partner."
+    - "Storage and Event Hubs destinations must be in the same region as a regional resource."
+    - "A resource can have up to five diagnostic settings, one destination of each type per setting."
+    - "Guest OS data needs the Azure Monitor Agent and a data collection rule."
+    - "Azure Policy with deployIfNotExists keeps new resources logging."
+  mistakes:
+    - "Expecting a VM diagnostic setting to collect Windows events or Syslog."
+    - "Choosing a storage account or event hub in a different region from the resource."
+  examTips:
+    - "\"Stream to an external SIEM\" means Event Hubs."
+    - "\"Keep cheaply for audit, rarely read\" means a storage account, with immutability if it must not change."
+  quick:
+    - q: "Which destination feeds a third-party SIEM?"
+      a: "Event Hubs feeds a third-party SIEM."
+    - q: "How long is the activity log kept by default?"
+      a: "The activity log is kept for 90 days by default."
+    - q: "What collects guest logs?"
+      a: "Azure Monitor Agent with a DCR."
+    - q: "How many diagnostic settings per resource?"
+      a: "Each resource can have up to five diagnostic settings."
+    - q: "How do you enforce settings at scale?"
+      a: "Azure Policy with deployIfNotExists."
+references:
+  - title: "Diagnostic settings in Azure Monitor"
+    url: https://learn.microsoft.com/azure/azure-monitor/platform/diagnostic-settings
+  - title: "Data collection rules in Azure Monitor"
+    url: https://learn.microsoft.com/azure/azure-monitor/data-collection/data-collection-rule-overview
+related:
+  - "design-logging-solution"
+  - "design-monitoring-solution"
+  - "design-compliance-solution"
+---
+
+## Start with a question
+
+<Story question="A key vault secret was read last night. Is that written down anywhere?">
+
+A security camera that isn't connected to a recorder sees everything and remembers nothing.
+
+Azure resources are like that. Many **resource logs** are only kept if you wire them to a destination. **Routing** is choosing the wire.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Letters arrive at a sorting office. Some go to a **desk** where people read them (workspace).
+
+Some go into a **box in the attic** to keep for years (storage). Some go onto a **conveyor belt** to another company (Event Hubs).
+
+A letter nobody addressed just gets thrown away.
+
+</Eli10>
+
+## Visual: log routing in motion
+
+Follow one log as it takes three different roads, then see what a data collection rule adds.
+
+<Explainer id="arc-log-routes" />
+
+## The technical explanation
+
+### Choose the destination
+
+| Requirement | Destination | Notes |
+| --- | --- | --- |
+| Query, alert, correlate | **Log Analytics workspace** | Most common |
+| Keep for years at low cost, rarely read | **Storage account** | Add immutability for tamper protection |
+| Feed a third-party SIEM or custom pipeline | **Event Hubs** | Consumers read the stream |
+| Vendor integration offered by a partner | **Partner solution** | Depends on the partner |
+
+One setting can send to one destination of each type. A resource allows **five** settings. For regional resources, **storage and event hubs must be in the same region** as the resource, and if they have a firewall, trusted Microsoft services must be allowed.
+
+### Choose the pipe
+
+| Data | Pipe |
+| --- | --- |
+| Resource logs, activity log, platform metrics | **Diagnostic settings** |
+| Windows events, Syslog, performance counters inside a machine | **Azure Monitor Agent + DCR** |
+| Custom data from your own code or files | DCR with the Logs ingestion API or agent |
+| Application traces | Application Insights (OpenTelemetry) |
+
+A **DCR** is reusable: one rule, many machines, through associations. It can apply a **transformation** that filters rows before they're stored, which is the cheapest place to remove noise.
+
+**What rules an option out:** "guest OS events" rules out diagnostic settings. "A SIEM outside Azure needs near real-time data" rules out a storage archive.
+
+### Do it for every resource
+
+Manual settings drift. Assign **Azure Policy** with the `deployIfNotExists` effect at a management group so new resources get their settings automatically. It needs a managed identity and a remediation task for existing resources.
+
+<TryIt labs="arc-log-routing" text="Send vault audit logs to three places, then hit the VM and wrong-region designs that don't work." />
+
+<Callout type="exam">
+Map the verb to the destination: **analyze** = workspace, **archive** = storage, **stream** = Event Hubs. "From inside the VM" = **agent and DCR**. "Automatically for all new resources" = **Azure Policy**.
+</Callout>
+
+<DeepDive title="Activity log and tenant-level data">
+
+The activity log is per subscription; export it with a subscription-level diagnostic setting to keep it beyond 90 days or join it with other data. Microsoft Entra sign-in and audit logs are configured separately, in the Entra admin center, and use the same three kinds of destination.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fabrikam Bank (fictional)"
+  industry="Financial services"
+  problem="Auditors require seven years of Key Vault and database audit logs, the security vendor's SIEM needs them within minutes, and engineers want to query the last quarter."
+  service="Diagnostic settings deployed by policy: audit categories to a workspace, to an immutable storage account in the same region and to an event hub read by the SIEM. VM Syslog is collected through a data collection rule with a transformation that drops informational messages."
+  why="Each requirement gets the destination built for it, and policy means a new database can't be created without logging."
+  outcome="One change covers every subscription, the archive costs a fraction of keeping everything interactive, and the SIEM receives the stream."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Diagnostic settings for every resource whose logs you might need.","Event Hubs when a system outside Azure Monitor must consume the data.","DCRs to collect and filter machine data."]}
+  avoid={["Sending every category everywhere; you pay for each copy.","Using diagnostic settings for guest data.","Manual configuration across many subscriptions."]}
+  alternatives={["<strong>Data export rules</strong> to copy workspace tables to storage or Event Hubs.","<strong>Microsoft Sentinel connectors</strong> for security sources.","<strong>Application Insights</strong> for application telemetry."]}
+/>

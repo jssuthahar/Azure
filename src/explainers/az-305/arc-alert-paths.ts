@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-alert-paths', lesson: 'design-monitoring-solution',
+  main: 'From a slow page <em>to the right phone.</em>', sub: 'Metrics, logs, alert types and action groups in one picture.',
+  summary: 'A checkout app slows down. Application Insights shows the slow call, a metric alert fires on response time, a log search alert finds failed payments, and both use one action group. Health alerts cover Azure problems, and a workbook shows the story.',
+  nodes: { app: 'app|Checkout app|normal|0,0', ai: 'eye|App Insights|traces every request|1,0', met: 'meter|Metric alert|a number, fast|0,1', log: 'search|Log search alert|a KQL condition|1,1', hea: 'warn|Health alert|Azure itself|2,1', ag: 'bolt|Action group|who gets told|1,2', oc: 'user|On-call phone|SMS and app|2,2', wb: 'layers|Workbook|the whole story|2,0' },
+  steps: [
+    { title: 'Watch from inside the code', key: 'inside the code', desc: 'Application Insights records requests, failures and calls to other services.', status: 'App Insights · traces', say: "Checkout feels slow today. Application Insights sits inside the app and records every request, so it can show that the slow part is the call to the payment service.", on: 'app ai', warn: 'app', send: ['app>ai trace!warn'] },
+    { title: 'A number crosses a line', key: 'number', desc: 'Metric alerts suit simple thresholds and react quickly.', status: 'response time > 2 s', say: "Response time is just a number, so use a metric alert. It's quick and cheap: when the average passes two seconds, it fires.", on: 'met', hot: 'met', send: ['app>met 3.4 s!bad'], tag: { met: 'fired!bad' } },
+    { title: 'A question needs logs', key: 'logs', desc: 'Log search alerts run a KQL query on a schedule.', status: 'KQL · failed payments by card', say: "But which card type is failing? That's a question, not a number. A log search alert runs a KQL query on a schedule and fires when the answer looks wrong.", on: 'log', hot: 'log', send: ['ai>log query'] },
+    { title: 'Tell the right person once', key: 'right person', desc: 'Alerts share an action group: email, SMS, webhook, runbook.', status: 'alert → action group → phone', say: "Alerts don't hold phone numbers. They point at an action group, and that decides who's told and how. Change the on-call person in one place, not in fifty alerts.", on: 'ag oc', ok: 'oc', send: ['met>ag alert!bad', 'log>ag alert!bad', 'ag>oc SMS!ok'] },
+    { title: 'Is it us, or is it Azure?', key: 'Azure', desc: 'Service Health alerts report platform problems in your regions.', status: 'service health · your region', say: "Sometimes the fault isn't yours. A service health alert tells you when Azure has a problem in your region, and it can use the same action group.", on: 'hea', hot: 'hea', send: ['hea>ag Azure issue!warn'] },
+    { title: 'Show it on one page', key: 'one page', desc: 'Workbooks and Grafana turn the data into something people can read.', status: 'workbook · Grafana', say: "In the morning, everybody wants to know what happened. A workbook puts the metrics, the logs and the timeline on one page. That's a complete monitoring design.", on: 'wb', ok: 'app wb', note: { app: 'healthy again' }, send: ['ai>wb charts!ok'] },
+  ],
+  end: ['Match the alert to the signal', 'Number: metric alert. Question: log search alert. Azure itself: health alert. All share action groups.'],
+});

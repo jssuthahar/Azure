@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-who-cannot-see', lesson: 'design-relational-data-protection',
+  main: 'Who must <em>not</em> see it?', sub: 'TDE, Always Encrypted, masking and row-level security.',
+  summary: 'A card number sits in a database. TDE stops a thief with a stolen backup, Always Encrypted hides it from the database administrator, dynamic data masking hides digits from support staff, and row-level security limits which rows a salesperson sees.',
+  nodes: { app: 'app|Payment app|holds the key|0,1', db: 'db|Card numbers|4929 1234 5678 9012|1,1', th: 'x|Backup thief|has the file|0,0', dba: 'gear|Database admin|sees every table|1,0', sup: 'chat|Support agent|needs 4 digits|2,0', sal: 'user|Sales rep, north|only her customers|2,1', net: 'lock|Private endpoint|no public door|0,2', ent: 'shield|Entra sign-in|no shared password|1,2' },
+  steps: [
+    { title: 'Start with a person', key: 'a person', desc: 'Every control answers "who must not see this?"', status: 'who must not see it?', say: "Here's a card number. Before you pick a feature, ask one question: who must not see it? The answer changes everything.", on: 'app db', hot: 'db', send: ['app>db save card'] },
+    { title: 'The backup thief', key: 'thief', desc: 'Transparent data encryption protects files and backups. It is on by default.', status: 'TDE · data at rest', say: "Someone steals a backup file. Transparent data encryption makes the file useless without the key. But anybody who can query the database still sees everything.", on: 'th', down: 'th', send: ['th>db stolen file!bad', 'db>th x9$k#q!ok'], tag: { th: 'unreadable!ok' } },
+    { title: 'The database admin', key: 'admin', desc: 'Always Encrypted keeps the key in the app, never in the database.', status: 'Always Encrypted', say: "Now the administrator, who can read every table. Always Encrypted keeps the key with the app, so the database itself only ever holds scrambled text.", on: 'dba', ok: 'app', send: ['dba>db SELECT *', 'db>dba 0x01A7...!ok'], tag: { app: 'has the key!ok' } },
+    { title: 'The support agent', key: 'support', desc: 'Dynamic data masking changes what a query shows, not what is stored.', status: 'dynamic data masking', say: "Support staff only need the last four digits. Dynamic data masking hides the rest in the results. It's a curtain, not a safe, so don't use it against an attacker.", on: 'sup', ok: 'sup', send: ['db>sup XXXX 9012!ok'] },
+    { title: 'The sales rep', key: 'sales', desc: 'Row-level security filters which rows come back.', status: 'row-level security', say: "The sales rep may see full details, but only for her own region. Row-level security filters the rows, so the same query gives each rep a different list.", on: 'sal', ok: 'sal', send: ['sal>db my customers', 'db>sal north only!ok'] },
+    { title: 'And who gets in at all?', key: 'gets in', desc: 'Entra authentication and private endpoints decide who can connect.', status: 'identity + network', say: "Around all of it, control who can connect. Use Microsoft Entra sign-in in place of shared passwords, and a private endpoint, so there's no public door to knock on.", off: 'th', on: 'net ent', ok: 'net ent', send: ['ent>db who!ok', 'net>db from where!ok'] },
+  ],
+  end: ['Name the person, then the control', 'File thief: TDE. Admin: Always Encrypted. Support: masking. Wrong region: row-level security.'],
+});

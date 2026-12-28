@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-container-ladder', lesson: 'design-container-solution',
+  main: 'Climb the ladder, <em>stop when it fits.</em>', sub: 'Container Instances, Container Apps, App Service and AKS.',
+  summary: 'An image is pushed to Azure Container Registry and pulled with a managed identity. Container Instances runs one job, App Service one web container, Container Apps many services with scale to zero, and AKS gives the Kubernetes API, with AKS Automatic taking on most of the operations.',
+  nodes: { dev: 'code|Dev team|builds an image|0,0', acr: 'layers|Container Registry|private images|1,0', id: 'key|Managed identity|AcrPull role|2,0', aci: 'clock|Container Instances|one job, then stop|0,1', web: 'app|App Service|one web container|1,1', ca: 'sparkle|Container Apps|many services|2,1', aks: 'net|AKS|full Kubernetes API|0,2', auto: 'gear|AKS Automatic|Azure runs most of it|1,2', you: 'users|Your team|time and skills|2,2' },
+  steps: [
+    { title: 'Put the image somewhere safe', key: 'image', desc: 'Azure Container Registry stores it. A managed identity pulls it.', status: 'registry + AcrPull', say: "The team builds an image and pushes it to a private Azure Container Registry. Every host below pulls it with a managed identity, so no registry password is needed.", on: 'dev acr id', send: ['dev>acr push', 'id>acr may pull!ok'] },
+    { title: 'Rung one: a single job', key: 'single job', desc: 'Container Instances starts in seconds and has no scaling of its own.', status: 'Azure Container Instances', say: "Rung one. You need to run one container, do one job and stop. Azure Container Instances does exactly that, and it doesn't pretend to do more.", on: 'aci', ok: 'aci', send: ['acr>aci run once!ok'] },
+    { title: 'Rung two: one website', key: 'one website', desc: 'App Service for a single web container with deployment slots.', status: 'App Service · web container', say: "Rung two. It's one website in a container, and you'd like deployment slots and an easy custom domain. App Service is a comfortable home for it.", on: 'web', ok: 'web', send: ['acr>web website!ok'] },
+    { title: 'Rung three: many services', key: 'many services', desc: 'Container Apps scales on HTTP or events, down to zero.', status: 'Azure Container Apps', say: "Rung three. Now there are ten small services that call each other. Container Apps scales each one on its own, even down to zero, and there's no cluster to manage.", on: 'ca', ok: 'ca', send: ['acr>ca 10 services!ok'] },
+    { title: 'Rung four: Kubernetes', key: 'Kubernetes', desc: 'AKS is for teams that need the Kubernetes API.', status: 'AKS · more power, more work', say: "The top rung is AKS. You get the whole Kubernetes API, and with it upgrades, node pools and network choices. Climb here only if the team needs it.", on: 'aks you', warn: 'you', send: ['you>aks upgrades, nodes!warn'] },
+    { title: 'A gentler top rung', key: 'gentler', desc: 'AKS Automatic keeps the API and hands most operations to Azure.', status: 'AKS Automatic', say: "If you need the API but have a small team, look at AKS Automatic. Azure sets up and runs most of the cluster, and you keep the Kubernetes tools.", on: 'auto', ok: 'auto you', send: ['auto>you less work!ok'] },
+  ],
+  end: ['Stop at the first rung that fits', 'One job, one website, many services, or the Kubernetes API. More power always brings more work.'],
+});

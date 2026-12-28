@@ -1,0 +1,152 @@
+---
+title: "Design Data Analysis: Batch, Streaming and Warehousing"
+seoTitle: "Fabric, Databricks, Stream Analytics Design | AZ-305"
+description: "Recommend Azure analytics services for batch, streaming and warehousing: Fabric, Azure Databricks, Stream Analytics, Event Hubs and Data Explorer."
+answer: "Split by **timing and skills**. For the **hot path**, ingest with **Event Hubs** and process with **Stream Analytics** or **Fabric Real-Time Intelligence**. For the **cold path**, use **Microsoft Fabric** (lakehouse or warehouse) or **Azure Databricks** for Spark, and report with **Power BI**."
+updated: 2026-12-28
+readingMinutes: 10
+keyTerms:
+  - term: "Hot path"
+    definition: "Processing events as they arrive, in seconds."
+  - term: "Cold path"
+    definition: "Batch processing of stored data."
+  - term: "Lakehouse"
+    definition: "Files in a lake with table formats, queried by Spark and SQL."
+  - term: "Window"
+    definition: "A time slice over a stream, such as tumbling or sliding."
+  - term: "Eventhouse"
+    definition: "A KQL database in Fabric for high-volume event data."
+interview:
+  - level: beginner
+    q: "What is the difference between batch and stream processing?"
+    a: "Batch works on data that is already stored, on a schedule. Stream processing works on each event as it arrives."
+    followUps: []
+  - level: intermediate
+    q: "Why put Event Hubs before the processor?"
+    a: "It absorbs bursts and lets several consumers read the same events at their own pace."
+    followUps: []
+  - level: architecture
+    q: "Design analytics for factory sensors with alerts and monthly reports."
+    a: "Devices send to IoT Hub or Event Hubs. A stream job raises alerts within seconds and also lands events in a lake. Batch jobs build curated tables in a Fabric warehouse or lakehouse, and Power BI reads them."
+    followUps: []
+revision:
+  keyPoints:
+    - "Event Hubs ingests, a stream engine processes."
+    - "Stream Analytics uses a SQL-like language and streaming units."
+    - "Databricks suits Spark engineering and machine learning."
+    - "Fabric offers lakehouse, warehouse, eventhouse and Power BI on OneLake."
+    - "Azure Data Explorer and eventhouses use KQL for time-series exploration."
+  mistakes:
+    - "Using a nightly batch for alerts needed in seconds."
+    - "Running Spark clusters for a simple filter."
+    - "Querying the production database for heavy analytics."
+  examTips:
+    - "Seconds matter means a streaming service."
+    - "Spark, Python notebooks and machine learning suggest Databricks."
+    - "One SaaS platform with Power BI suggests Fabric."
+  quick:
+    - q: "Ingestion for millions of events?"
+      a: "Event Hubs handles ingestion for millions of events."
+    - q: "SQL-like windowed queries on a stream?"
+      a: "Stream Analytics runs SQL-like windowed queries on a stream."
+    - q: "Spark platform?"
+      a: "Azure Databricks is the Spark platform."
+    - q: "KQL database in Fabric?"
+      a: "An Eventhouse is the KQL database in Fabric."
+    - q: "Where do dashboards come from?"
+      a: "Dashboards come from Power BI."
+references:
+  - title: "Stream Analytics introduction"
+    url: https://learn.microsoft.com/en-us/azure/stream-analytics/stream-analytics-introduction
+  - title: "Analytical data stores"
+    url: https://learn.microsoft.com/en-us/azure/architecture/data-guide/technology-choices/analytical-data-stores
+  - title: "Stream processing technology choices"
+    url: https://learn.microsoft.com/en-us/azure/architecture/data-guide/technology-choices/stream-processing
+related:
+  - "design-data-integration"
+  - "design-event-driven-architecture"
+  - "design-monitoring-solution"
+---
+
+## Start with a question
+
+<Story question="A machine is overheating right now. Is a report tomorrow morning any use?">
+
+A smoke alarm and a monthly electricity bill both use data. The alarm must act **now**. The bill can wait and needs the **whole month**.
+
+Good designs often have both, fed by the same events.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Some questions need an answer **now**, like a fire bell.
+
+Others can wait for the **night shift** to count everything.
+
+</Eli10>
+
+## Visual: hot and cold paths in motion
+
+One sensor reading takes two journeys at the same time: one in seconds, one overnight.
+
+<Explainer id="arc-hot-cold-path" />
+
+## The technical explanation
+
+### Decision table
+
+| Requirement | Recommend |
+| --- | --- |
+| Ingest a high volume of events | Azure Event Hubs (IoT Hub for device management) |
+| Simple real-time filters, joins and windows, SQL skills | Azure Stream Analytics |
+| Real-time analytics inside a Fabric estate | Fabric Eventstream and eventhouse |
+| Large Spark jobs, notebooks, machine learning | Azure Databricks |
+| Lakehouse or warehouse plus Power BI in one SaaS | Microsoft Fabric |
+| Ad hoc exploration of logs and time series with KQL | Azure Data Explorer or Fabric eventhouse |
+| Keep an existing Synapse workload | Azure Synapse Analytics, and plan its future |
+
+### What rules an option out
+
+- **Batch tools** are out when the deadline is seconds.
+- **Stream Analytics** is out when you need complex Spark libraries or custom model training.
+- **Databricks** is heavier than needed for one windowed average.
+- **The operational database** is out for large scans, because analytics competes with customers.
+
+```bash
+az stream-analytics transformation create -g rg-arc-stream --job-name asa-arc01 -n avg-temp \
+  --saql "SELECT deviceId, AVG(temperature) INTO alerts FROM readings GROUP BY deviceId, TumblingWindow(second, 30)"
+```
+
+<TryIt labs="arc-data-analysis" text="Start a job with no query, get refused, then add a windowed query." />
+
+<Callout type="exam">
+Sort by **latency** first, then **skills** and **platform**. Words like Spark and notebooks point to Databricks, SQL-like real-time queries to Stream Analytics, and unified SaaS analytics to Fabric.
+</Callout>
+
+<DeepDive title="Windows and lateness">
+
+Events can arrive late or out of order. Stream queries group by event time with **tumbling**, **hopping**, **sliding** or **session** windows, and you set how much lateness to tolerate. Choose this with the business, because it trades freshness against completeness.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Alpine Ski House (fictional)"
+  industry="Leisure"
+  problem="Lift sensors send readings every second. Operators need a fault alert within 30 seconds, and managers want weekly usage reports. The team knows SQL well and has no Spark experience."
+  service="Event Hubs for ingestion, Stream Analytics for the alerts and a lake with a Fabric warehouse for weekly reporting in Power BI."
+  why="Both timings are met with SQL skills. Databricks was ruled out because no one needs Spark, and a nightly batch couldn't meet the 30-second alert."
+  outcome="Faults are flagged quickly and reports need no new programming language."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Streaming services for immediate action.", "Fabric for an integrated analytics estate.", "Databricks for Spark-based engineering and ML."]}
+  avoid={["Running analytics on the transaction database.", "A streaming design where daily data is enough.", "A Spark platform for tiny workloads."]}
+  alternatives={["<strong>Azure Functions</strong> for simple per-event logic.", "<strong>Azure Data Explorer</strong> for KQL-first workloads.", "<strong>Azure Machine Learning</strong> when the goal is model training."]}
+/>

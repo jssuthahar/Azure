@@ -30,7 +30,9 @@ For a new exam, create `src/data/<exam>/lesson-sims.ts`, `portal-tours.ts` and `
 4. `## Real-world business scenario` → `<Scenario>`
 5. `## When to use it and when not to` → `<UseWhen>`
 
-Optional: `## Visual: …` (including `## Visual: <topic> in motion` with an `<Explainer id>` video, see content.md), `## Simulate it: …`, and `<Activity id>` placed right after the idea it practises (see "Interactive activities" in content.md, roll out a few lessons at a time).
+New lessons also have `## Visual: <topic> in motion` with an `<Explainer id>` video, right after the Eli10 section (see content.md; use `film()`). A learner without an Azure licence should never feel something is missing: the walkthrough, 3D view, lab and video together replace the real portal.
+
+Optional: other `## Visual: …` sections, `## Simulate it: …`, and `<Activity id>` placed right after the idea it practises (see "Interactive activities" in content.md, roll out a few lessons at a time).
 
 ## Files a complete lesson touches
 
@@ -40,6 +42,7 @@ Optional: `## Visual: …` (including `## Visual: <topic> in motion` with an `<E
 - [ ] `portal-tours.ts`: tour exists (new one if needed)
 - [ ] `sims3d.ts`: mode/step exists (new step if needed)
 - [ ] `src/lib/sim/labs.ts`: slug in a lab's `topics` (or a new lab)
+- [ ] `src/explainers/<exam>/<id>.ts`: the explainer video (`npm run qa -- films` passes)
 - [ ] `src/content/questions/<exam>/<topic>.json`: original quiz questions, every option has a `why`
 - [ ] facts checked on Microsoft Learn (current names, such as Microsoft Entra ID)
 - [ ] No byline on lessons (owner's decision); the layout adds the `Updated <date>` chip from `updated:`, so keep that date honest

@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-tags-that-stick', lesson: 'design-resource-tagging-strategy',
+  main: 'Whose bill is this? <em>Ask the tag.</em>', sub: 'A short tag list, enforced and copied down by Azure Policy.',
+  summary: 'A cost report has a large untagged amount. A short tag list helps, but tags on a resource group are not inherited by its resources. A Modify policy copies them down, a Deny policy requires the important ones, and cost reports then show each owner.',
+  nodes: { fin: 'coin|Finance|who spent this?|0,0', pol: 'shield|Azure Policy|enforces tags|1,0', rep: 'layers|Cost report|by cost center|2,0', rg: 'file|Resource group|costCenter: 42|0,1', vm: 'server|VM|no tags|1,1', db: 'db|Database|no tags|2,1', dev: 'user|Developer|in a hurry|0,2', new: 'server|New VM|no tags|1,2', sec: 'lock|Access control|RBAC, not tags|2,2' },
+  steps: [
+    { title: 'A bill with no name', key: 'no name', desc: 'Untagged resources cannot be charged to anybody.', status: 'untagged spend', say: "Finance opens the cost report and finds a large amount with no owner. Two resources, no tags, and nobody remembers who built them.", on: 'fin rep vm db', warn: 'vm db rep', send: ['fin>rep whose is it?!warn'], tag: { vm: 'owner?!warn', db: 'owner?!warn' } },
+    { title: 'Agree a short list', key: 'short list', desc: 'Owner, cost center, environment, application and data classification.', status: '5 tags, fixed names', say: "Agree a short list with fixed names: owner, cost center, environment, application and data classification. Five tags that people use beat thirty that they don't.", on: 'rg', hot: 'rg', tag: { rg: '5 tags!ok' } },
+    { title: 'The surprise: no inheritance', key: 'no inheritance', desc: 'A tag on the resource group does not reach the resources inside.', status: 'group tagged · resources not', say: "Here's the part that surprises people. You tagged the resource group, but the VM and the database inside it still have nothing. Tags aren't inherited.", ok: 'rg', down: 'vm db', tag: { vm: 'still empty!bad', db: 'still empty!bad' } },
+    { title: 'Policy copies them down', key: 'copies', desc: 'A Modify policy adds the group\'s tag to each resource.', status: 'effect: Modify', say: "So let Azure Policy do it. A policy with the Modify effect copies the cost center from the group to each resource, and a remediation task fixes the ones you already have.", on: 'pol', ok: 'vm db', note: { vm: 'costCenter: 42', db: 'costCenter: 42' }, send: ['pol>vm add tag!ok', 'pol>db add tag!ok'] },
+    { title: 'Stop new ones at the door', key: 'at the door', desc: 'Deny refuses a resource that has no owner tag.', status: 'effect: Deny', say: "For a tag you really can't miss, such as owner, use Deny. A developer in a hurry forgets it, and Azure refuses to create the VM until it's there.", on: 'dev new', down: 'new', send: ['dev>new no owner!bad'], tag: { new: 'refused!bad' } },
+    { title: 'Reports, not security', key: 'not security', desc: 'Tags drive cost reports and automation. Access belongs to RBAC.', status: 'tags ≠ permissions', say: "Now the report adds up. Just don't use tags as a lock: people who can edit a resource can often edit its tags too. Access belongs to roles.", on: 'sec', off: 'dev new', ok: 'rep fin', note: { rep: 'every cost has an owner' }, send: ['vm>rep center 42!ok', 'db>rep center 42!ok'] },
+  ],
+  end: ['Few tags, enforced by policy', 'Not inherited: Modify copies them, Deny requires them. Never a security boundary.'],
+});

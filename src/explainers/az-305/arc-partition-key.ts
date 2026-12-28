@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-partition-key', lesson: 'choose-semi-structured-data-store',
+  main: 'One wrong key, <em>one very hot partition.</em>', sub: 'Cosmos DB or Table storage, partition keys and consistency.',
+  summary: 'A shop stores orders in Azure Cosmos DB. Using the date as the partition key sends every order of the day to one partition, which is throttled. Using the customer id spreads the load. Consistency levels and Table storage are compared at the end.',
+  nodes: { s1: 'users|Shoppers|big sale today|0,1', cos: 'globe|Cosmos DB|partition key: date|1,1', p1: 'db|Partition 1|quiet|2,0', p2: 'db|Partition 2|quiet|2,1', p3: 'db|Partition 3|quiet|2,2', tab: 'file|Table storage|cheap key-value|0,2', far: 'pin|Reader in Tokyo|another region|0,0', con: 'scale|Consistency|Session by default|1,0' },
+  steps: [
+    { title: 'Sale day', key: 'Sale', desc: 'Cosmos DB splits data into partitions using a key you choose.', status: 'orders → partitions', say: "It's sale day, and orders are flowing into Cosmos DB. It splits the data across partitions, and the partition key you choose decides which order goes where.", on: 's1 cos p1 p2 p3', send: ['s1>cos orders'] },
+    { title: 'Bad key: the date', key: 'the date', desc: 'Every order today has the same date, so one partition gets all the work.', status: 'hot partition · 429', say: "Somebody picked the date as the key. Every order today has the same date, so they all land on one partition. It's overloaded, and the others do nothing.", down: 'p2', dim: 'p1 p3', send: ['s1>cos orders', 'cos>p2 all of them!bad'], tag: { p2: 'throttled!bad' } },
+    { title: 'Good key: the customer', key: 'the customer', desc: 'Many different values spread reads and writes evenly.', status: 'partition key: customerId', say: "Now use the customer id. There are thousands of different values, so the orders spread out and every partition does a fair share.", note: { cos: 'partition key: customer', p1: 'busy', p2: 'busy', p3: 'busy' }, ok: 'p1 p2 p3', send: ['cos>p1 Asha!ok', 'cos>p2 Ben!ok', 'cos>p3 Chen!ok'] },
+    { title: 'You choose it once', key: 'once', desc: 'The API and the partition key are decided when you create things. Changing means moving data.', status: 'decide before you build', say: "Take your time with this choice. You can't just edit the partition key later. Changing it means copying everything into a new container.", hot: 'cos', tag: { cos: 'choose with care!warn' } },
+    { title: 'How fresh must reads be?', key: 'fresh', desc: 'Five levels, from Strong to Eventual. Session suits most apps.', status: 'Strong → Session → Eventual', say: "Next, how fresh must a read be? Strong is always up to date but slower across regions. Eventual is quick but may lag. Session sits between them, and you always see your own writes.", on: 'far con', hot: 'con', send: ['cos>far quick read!ok'] },
+    { title: 'Maybe you need less', key: 'less', desc: 'Table storage is enough for simple, cheap key lookups.', status: 'simple lookups → Table storage', say: "And if all you need is a cheap lookup by key, with no global reach, Azure Table storage does the job for much less. Don't buy a race car for the school run.", on: 'tab', ok: 'tab', send: ['s1>tab get by key!ok'] },
+  ],
+  end: ['Spread the load with the key', 'Many different values, chosen up front. Session consistency, unless the requirement says more.'],
+});

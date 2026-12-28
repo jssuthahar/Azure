@@ -1,0 +1,138 @@
+---
+title: "Optimize Network Performance"
+seoTitle: "Optimize Azure Network Performance | AZ-305"
+description: "Cut latency and raise throughput: regions, proximity placement groups, accelerated networking, peering, ExpressRoute FastPath and Front Door for AZ-305."
+answer: "Find where the delay is first. For **users far away**, deploy closer and cache at the edge with **Front Door**. Between **VMs**, turn on **accelerated networking**, keep them in one **zone** or **proximity placement group** and use **VNet peering**. For **hybrid** traffic, size the gateway and consider **ExpressRoute FastPath**."
+updated: 2026-12-28
+readingMinutes: 9
+keyTerms:
+  - term: "Latency"
+    definition: "The time a packet takes to travel; distance sets a floor no setting can beat."
+  - term: "Accelerated networking"
+    definition: "SR-IOV that sends traffic from the network card straight to the VM."
+  - term: "Proximity placement group"
+    definition: "A grouping that keeps Azure compute physically close to reduce latency."
+  - term: "Global VNet peering"
+    definition: "Private connectivity between virtual networks in different regions over Microsoft's backbone."
+  - term: "FastPath"
+    definition: "ExpressRoute option that bypasses the gateway on the data path."
+interview:
+  - level: beginner
+    q: "Why does distance matter for performance?"
+    a: "Data travels at a fraction of the speed of light in fibre, so far away means more delay whatever the server does."
+  - level: intermediate
+    q: "What does a proximity placement group trade away?"
+    a: "Resilience across zones. One group can't span availability zones."
+  - level: scenario
+    q: "Users in India load a London app slowly. What do you suggest?"
+    a: "Front Door with caching for static content, then a region closer to India if the dynamic calls are still slow."
+  - level: architecture
+    q: "How do you design for a chatty three-tier app?"
+    a: "Keep tiers in the same region and zone, use accelerated networking, avoid extra hops through appliances on the hot path and measure with Connection monitor before adding a placement group."
+revision:
+  keyPoints:
+    - "Measure first, then remove the longest hop."
+    - "Accelerated networking needs a supported size and a stopped VM to enable."
+    - "A PPG stays in one zone."
+    - "FastPath needs a supported ExpressRoute gateway SKU."
+  mistakes:
+    - "Scaling up the VM when the problem is distance."
+    - "Using a PPG and expecting zone redundancy."
+    - "Routing same-region traffic through a far appliance."
+  examTips:
+    - "\"Lowest latency between VMs\" points to PPG and accelerated networking."
+    - "\"Global users, static content\" points to Front Door caching."
+    - "\"Higher throughput from on-premises over ExpressRoute\" points to FastPath."
+  quick:
+    - q: "Can you enable accelerated networking on a running VM?"
+      a: "No, you can't enable accelerated networking on a running VM."
+    - q: "Can a PPG span zones?"
+      a: "No, a proximity placement group can't span zones."
+    - q: "Who caches close to users?"
+      a: "Azure Front Door caches content close to users."
+    - q: "What bypasses the ExpressRoute gateway?"
+      a: "FastPath bypasses the ExpressRoute gateway."
+    - q: "Peering uses which network?"
+      a: "Peering uses Microsoft's backbone network."
+references:
+  - title: "Accelerated networking overview"
+    url: https://learn.microsoft.com/azure/virtual-network/accelerated-networking-overview
+  - title: "Proximity placement groups"
+    url: https://learn.microsoft.com/azure/virtual-machines/co-location
+  - title: "ExpressRoute FastPath"
+    url: https://learn.microsoft.com/azure/expressroute/about-fastpath
+related:
+  - "design-load-balancing-and-routing"
+  - "design-on-premises-connectivity"
+  - "design-caching-solution"
+---
+
+## Start with a question
+
+<Story question="Why does a video call with a friend across the world lag, even on fast broadband?">
+
+Fast broadband is a wide road. It doesn't make the road shorter.
+
+Making Azure feel quick is mostly about **distance** and the number of **stops** along the way.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+To pass notes quickly, sit next to your friend (**same place**), pass them straight without a middle person (**accelerated networking**) and keep copies of popular notes near each class (**edge caching**).
+
+</Eli10>
+
+## Visual: finding the delay in motion
+
+Chase a slow page across the world and fix the part that is really slow.
+
+<Explainer id="arc-find-the-delay" />
+
+## The technical explanation
+
+### Decision table
+
+| Symptom or requirement | Recommend | Trade-off or what rules it out |
+| --- | --- | --- |
+| Users far from the region | Closer region or multi-region, **Front Door** caching | Data residency and cost of a second region |
+| Lowest VM to VM latency | **Proximity placement group** | Can't span zones; limits sizes |
+| High packet rate, jitter | **Accelerated networking** | Needs a supported size; enable while deallocated |
+| Private traffic between VNets | **VNet peering** (global for regions) | Overlapping address spaces |
+| Heavy on-premises transfers | Bigger **ExpressRoute** gateway, **FastPath** | Needs a large gateway SKU |
+| Internet-bound traffic path | **Routing preference** and Front Door | Cost differs by path |
+
+A proximity placement group with a zone also needs the **intended VM sizes**. Latency-first means one zone. Resilience-first means spread across zones and accept a little more delay.
+
+<Callout type="exam">
+Don't pick a bigger VM to fix a **latency** problem caused by distance. If the question says **"minimize latency between application tiers"**, think **proximity placement group** and **accelerated networking**; if it also says **"survive a zone failure"**, a PPG alone is wrong.
+</Callout>
+
+<TryIt labs="arc-pf-network-performance" text="Try to pin a placement group to a zone without sizes, then peer two regions." />
+
+<DeepDive title="Measure before you buy">
+
+Use **Connection monitor** and Network Watcher to see where time goes, and check the VM's network limit for its size. A tiny VM hits its bandwidth cap long before the network does, and a route through a firewall in another region adds two long hops.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Proseware Trading (fictional)"
+  industry="Capital markets"
+  problem="Order matching and its database add milliseconds, and clients in Singapore complain the portal is slow from a West Europe deployment."
+  service="Accelerated networking and a proximity placement group for the matching tier, plus Front Door caching for the portal."
+  why="The two problems have different causes: tier distance inside Azure and user distance from the region."
+  outcome="Matching latency drops, and the portal loads static assets from nearby edge locations."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Accelerated networking on any supported production VM.","A PPG for latency-critical tiers.","Front Door for global web users."]}
+  avoid={["A PPG for workloads that need zone redundancy.","Front Door for non-HTTP protocols.","Spending on ExpressRoute to fix an application problem."]}
+  alternatives={["<strong>Azure Managed Redis</strong> to avoid repeat database trips.","<strong>Availability zones</strong> when resilience matters more than microseconds."]}
+/>

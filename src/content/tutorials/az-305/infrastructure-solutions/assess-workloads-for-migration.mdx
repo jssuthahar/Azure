@@ -1,0 +1,148 @@
+---
+title: "Assess Servers, Data and Apps with Azure Migrate"
+seoTitle: "Assess Workloads with Azure Migrate | AZ-305"
+description: "Assess servers, SQL and web apps before migration: the Azure Migrate appliance, agentless dependency analysis, performance-based sizing and readiness."
+answer: "Use **Azure Migrate** (renamed **Azure Catalyst** in November 2026) to assess before you move. A lightweight **appliance** discovers servers, SQL instances and web apps **without agents**, maps **dependencies** and builds **assessments** that give **readiness, a right-sized target and monthly cost**. Choose **performance-based** sizing when you have usage history."
+updated: 2026-12-28
+readingMinutes: 10
+keyTerms:
+  - term: "Azure Migrate appliance"
+    definition: "A virtual appliance on your network that discovers servers and sends configuration and performance data to the project."
+  - term: "Agentless dependency analysis"
+    definition: "Collects TCP connection data through the appliance to show which servers talk to which, without installing agents."
+  - term: "Performance-based sizing"
+    definition: "Recommends Azure sizes from measured CPU, memory, disk and network use, with a percentile and a comfort factor."
+  - term: "Readiness"
+    definition: "Whether a workload can run on a given Azure target, and if not, what blocks it."
+  - term: "Business case"
+    definition: "A total cost of ownership comparison of on-premises against Azure."
+interview:
+  - level: beginner
+    q: "What does the Azure Migrate appliance do?"
+    a: "It sits on your network, discovers servers without agents and sends configuration and performance data to your Migrate project."
+  - level: intermediate
+    q: "When would you choose as-is sizing?"
+    a: "When there's no trustworthy performance history, or the owner insists on matching hardware. Otherwise performance-based sizing avoids paying for idle capacity."
+  - level: scenario
+    q: "The assessment says a server isn't ready. What now?"
+    a: "Read the reason. It could be an unsupported operating system or disk layout. Fix it, pick another target, or decide to retire the workload."
+  - level: architecture
+    q: "How would you assess an air-gapped site?"
+    a: "I'd use the Azure Migrate Collector or import an inventory file instead of a connected appliance, then treat the results as a snapshot and verify them with the owners."
+revision:
+  keyPoints:
+    - "Discovery: appliance (recommended), Collector for disconnected sites, or import."
+    - "Assessments are point-in-time and cover readiness, size and cost."
+    - "Agentless dependency analysis is the current option."
+    - "Targets: Azure VM, Azure VMware Solution, SQL targets, App Service, Container Apps, AKS."
+  mistakes:
+    - "Sizing from hardware specs when usage data is available."
+    - "Skipping dependency analysis and moving half an application."
+    - "Treating an old assessment as current."
+  examTips:
+    - "\"Without installing agents\" points to the appliance and agentless dependency analysis."
+    - "\"Estimate total cost of ownership\" points to the business case."
+    - "\"Right-size based on use\" points to performance-based assessment."
+  quick:
+    - q: "Which tool discovers on-premises servers?"
+      a: "Azure Migrate (Azure Catalyst)."
+    - q: "What are the three assessment results?"
+      a: "Readiness, right-sized target and cost."
+    - q: "Which sizing uses collected utilization?"
+      a: "Performance-based sizing uses the collected utilization."
+    - q: "What finds servers that must move together?"
+      a: "Dependency analysis finds servers that must move together."
+    - q: "Do assessments update themselves?"
+      a: "No, recalculate them: assessments don't update themselves."
+references:
+  - title: "Azure Migrate assessment overview"
+    url: https://learn.microsoft.com/azure/migrate/concepts-overview
+  - title: "Dependency analysis"
+    url: https://learn.microsoft.com/azure/migrate/concepts-dependency-visualization
+related:
+  - "evaluate-migration-with-cloud-adoption-framework"
+  - "migrate-workloads-to-iaas-and-paas"
+  - "migrate-databases-to-azure"
+---
+
+## Start with a question
+
+<Story question="How do you book a moving truck without knowing how much furniture you have?">
+
+You walk through the house with a list and a tape measure. Then you find out the wardrobe only fits if you take the doors off.
+
+**Assessment** is that walk-through. It tells you what exists, how big it needs to be and what won't fit.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+A helper robot sits in your house and watches. It lists your things and notices which ones always get used together.
+
+Then it says: this one fits, this one needs fixing, and you only need a small box for that one because you hardly use it.
+
+</Eli10>
+
+## Visual: an assessment in motion
+
+Let a small appliance look around a datacenter and find the server that was four times too big.
+
+<Explainer id="arc-assess-first" />
+
+## The technical explanation
+
+The hub was called **Azure Migrate** and Microsoft renamed it **Azure Catalyst** in November 2026. Exam objectives still talk about evaluating workloads, and you'll see the old name in many places.
+
+### What gets assessed
+
+| Workload | How it's assessed | Possible targets |
+| --- | --- | --- |
+| Servers (VMware, Hyper-V, physical, other clouds) | Appliance, Collector or import | Azure VM, Azure VMware Solution |
+| SQL Server instances and databases | SQL assessment | SQL Database, Managed Instance, SQL on VM |
+| Web apps (ASP.NET, Java and others) | Web app assessment | App Service, Container Apps, AKS |
+| Large data sets | Plan with data volume and bandwidth | Blob Storage, Azure Files, Data Box |
+
+### Decision table: which method
+
+| Requirement | Recommend | Ruled out because |
+| --- | --- | --- |
+| Continuous data from a connected site | **Appliance** | Sites with no outbound connectivity |
+| Disconnected or restricted network | **Collector** or inventory import | They give a snapshot, not ongoing data |
+| Know which servers move together | **Agentless dependency analysis** | The older agent-based method is being phased out |
+| Right-size to save money | **Performance-based** with percentile and comfort factor | No performance history yet |
+| Keep the same spec | **As on-premises** sizing | It usually buys idle capacity |
+
+Each assessment works in order: **readiness**, then **size**, then **cost**. A workload that fails readiness gets no size or cost. A **comfort factor** adds headroom: with 2.0, a two-core result becomes four.
+
+<Callout type="exam">
+If a question wants you to see **server dependencies** without agents, choose **agentless dependency analysis** in Azure Migrate. If it wants **costs before committing**, choose the **business case**. Don't pick Azure Monitor or Network Watcher for discovery.
+</Callout>
+
+<TryIt labs="arc-pf-migration-plan" text="Watch a policy refuse a like-for-like VM size, then create the right-sized one." />
+
+<DeepDive title="How much history is enough?">
+
+Performance history sets how far back the sizing looks, and the percentile (for example 95th) ignores short spikes. A month with a month-end run tells more than one quiet week. If the app has seasonal peaks, raise the comfort factor or collect through the peak.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Tailspin Retail (fictional)"
+  industry="Retail"
+  problem="The team guesses their 60 VMware servers need 60 identical Azure VMs, and nobody knows which ones talk to the till system."
+  service="An Azure Migrate appliance, agentless dependency analysis and a performance-based assessment with a 30-day history."
+  why="Measured use and real connections replace guesses, without agents on any server."
+  outcome="Sizes drop to what the servers need, the till system moves with its database in one wave and two servers turn out to be unused."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Before any migration of more than a few servers.","When you need cost estimates and readiness blockers.","When you don't know the application dependencies."]}
+  avoid={["Assessing workloads you've already decided to retire.","Relying on a one-off import when data changes weekly.","Sizing from an assessment that's months old."]}
+  alternatives={["<strong>Manual inventory</strong> for a handful of servers.","<strong>Partner tools</strong> if the source isn't well covered."]}
+/>

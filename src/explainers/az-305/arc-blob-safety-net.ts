@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-blob-safety-net', lesson: 'design-unstructured-data-backup',
+  main: 'Three mistakes, <em>three safety nets.</em>', sub: 'Soft delete, point-in-time restore and vaulted backup.',
+  summary: 'One deleted blob comes back with soft delete. A script that damages thousands is undone by point-in-time restore. A deleted storage account needs vaulted backup, because that copy is stored elsewhere. File shares use snapshots and a Recovery Services vault.',
+  nodes: { acc: 'disk|Storage account|1 million photos|1,1', one: 'user|Tired editor|deletes one photo|0,0', scr: 'code|Bad script|ruins 40,000|0,1', evil: 'x|Attacker|deletes the account|0,2', sd: 'clock|Soft delete|plus versions|1,0', pit: 'arrow|Point-in-time restore|rewind the container|2,0', vb: 'lock|Vaulted backup|kept in a Backup vault|2,1', fs: 'file|File shares|snapshots + vault|1,2', im: 'shield|Immutable storage|cannot change|2,2' },
+  steps: [
+    { title: 'One wrong click', key: 'One', desc: 'Soft delete and versioning bring single items back.', status: 'soft delete + versioning', say: "Mistake one. A tired editor deletes a photo. With soft delete and versioning switched on, it's still there for the days you chose, and you bring it back.", on: 'acc one sd', ok: 'sd', send: ['one>acc delete!bad', 'sd>acc back again!ok'] },
+    { title: 'Forty thousand wrong clicks', key: 'Forty thousand', desc: 'Restoring them one at a time would take days.', status: 'bulk damage at 09:15', say: "Mistake two is bigger. A script with a bug overwrites forty thousand photos. Soft delete could help, but fixing them one by one would take days.", on: 'scr', off: 'one', down: 'acc', send: ['scr>acc overwrite!bad'], tag: { acc: '40,000 ruined!bad' } },
+    { title: 'Rewind the container', key: 'Rewind', desc: 'Point-in-time restore rolls block blobs back to an earlier moment.', status: 'restore to 09:14', say: "Use point-in-time restore. It rewinds the block blobs to fourteen minutes past nine, all of them at once, right where they are.", on: 'pit', ok: 'acc pit', send: ['pit>acc 09:14!ok'] },
+    { title: 'The account itself is gone', key: 'gone', desc: 'Nets inside the account disappear with it.', status: 'account deleted', say: "Mistake three isn't a mistake. An attacker deletes the whole storage account, and every safety net inside it goes too.", on: 'evil', off: 'scr', down: 'acc sd pit', send: ['evil>acc delete all!bad'] },
+    { title: 'A copy that lives elsewhere', key: 'elsewhere', desc: 'Vaulted backup stores a separate copy in a Backup vault.', status: 'vaulted backup', say: "Vaulted backup saves you here. The copy sits in a Backup vault, outside the account, so you can restore the photos into a new one.", on: 'vb', ok: 'vb', down: 'acc', send: ['vb>acc into a new account!ok'], tag: { vb: 'survived!ok' } },
+    { title: 'Shares, and things set in stone', key: 'Shares', desc: 'Azure Files uses snapshots and a Recovery Services vault. Immutable storage blocks change.', status: 'Files · immutable', say: "For Azure file shares, use snapshots with a Recovery Services vault. And if data must never change at all, use immutable storage, so there's nothing to repair.", off: 'evil', on: 'fs im', hot: 'fs im', send: ['fs>vb same idea'] },
+  ],
+  end: ['Small, big and total loss', 'One item: soft delete. Bulk damage: point-in-time restore. Lost account: vaulted backup.'],
+});

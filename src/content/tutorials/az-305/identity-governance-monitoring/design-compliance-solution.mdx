@@ -1,0 +1,154 @@
+---
+title: "Design for Compliance with Azure Policy"
+seoTitle: "Azure Policy and Compliance Design | AZ-305"
+description: "Design compliance for AZ-305: Azure Policy effects, initiatives, management group scope, exemptions, Defender for Cloud standards and Purview."
+answer: "Enforce rules with **Azure Policy**, grouped into **initiatives** and assigned at **management group** scope. Choose the effect by goal: **Audit** to see, **Deny** to block, **Modify** or **deployIfNotExists** to fix. Track standards such as PCI DSS or ISO 27001 in **Defender for Cloud regulatory compliance**, and record accepted risk with **exemptions**."
+updated: 2026-12-28
+readingMinutes: 11
+keyTerms:
+  - term: "Initiative"
+    definition: "A set of policy definitions assigned together."
+  - term: "Policy effect"
+    definition: "What happens when a rule matches: audit, deny, modify, deployIfNotExists and others."
+  - term: "Exemption"
+    definition: "A recorded waiver or mitigation for a scope, with an optional expiry."
+  - term: "Regulatory compliance dashboard"
+    definition: "Defender for Cloud's view of standards and the controls that pass or fail."
+  - term: "Microsoft Purview Compliance Manager"
+    definition: "A tool that tracks compliance actions across Microsoft 365, Azure and other services."
+interview:
+  - level: beginner
+    q: "What's the difference between Policy and RBAC?"
+    a: "RBAC says who can do something. Policy says what's allowed to exist, whoever creates it."
+    followUps: []
+  - level: intermediate
+    q: "Audit or deny first?"
+    a: "Audit first to see how much is non-compliant and avoid breaking things, then deny once templates are fixed."
+    followUps: []
+  - level: scenario
+    q: "A legacy app needs public access that your policy blocks. What do you do?"
+    a: "I'd create an exemption on that scope with a reason and an expiry date, not weaken the assignment for everyone."
+    followUps: []
+  - level: architecture
+    q: "Design compliance for a payments company with EU data rules."
+    a: "An initiative at the landing zone management group for allowed regions and required security settings with deny, deployIfNotExists for logging, PCI DSS tracked in Defender for Cloud on the payments subscription, exemptions reviewed quarterly, and policy definitions kept in source control and deployed by pipeline."
+    followUps: []
+revision:
+  keyPoints:
+    - "Assign initiatives high in the hierarchy."
+    - "Audit shows, Deny blocks, Modify and deployIfNotExists fix."
+    - "Remediation applies changes to existing resources and needs a managed identity."
+    - "Exemptions record accepted risk without removing the rule."
+    - "Defender for Cloud maps assessments to regulatory standards."
+  mistakes:
+    - "Starting with Deny everywhere and breaking deployments."
+    - "Treating a compliant dashboard as proof that you meet the whole regulation."
+  examTips:
+    - "\"Prevent\" means deny. \"Report\" means audit. \"Configure automatically\" means deployIfNotExists or modify."
+    - "\"Show compliance with PCI DSS\" points to Defender for Cloud regulatory compliance."
+  quick:
+    - q: "Which effect blocks?"
+      a: "The deny effect blocks a request."
+    - q: "Which effect deploys a missing resource?"
+      a: "The deployIfNotExists effect deploys a missing resource."
+    - q: "How do you record a waiver?"
+      a: "A policy exemption records a waiver."
+    - q: "What groups policies?"
+      a: "An initiative groups policies."
+    - q: "Which view shows regulatory standards?"
+      a: "Defender for Cloud regulatory compliance."
+references:
+  - title: "Azure Policy overview"
+    url: https://learn.microsoft.com/azure/governance/policy/overview
+  - title: "Azure Policy effects"
+    url: https://learn.microsoft.com/azure/governance/policy/concepts/effect-basics
+  - title: "Regulatory compliance in Defender for Cloud"
+    url: https://learn.microsoft.com/azure/defender-for-cloud/regulatory-compliance-dashboard
+related:
+  - "design-management-groups-and-subscriptions"
+  - "design-resource-tagging-strategy"
+  - "design-log-routing"
+---
+
+## Start with a question
+
+<Story question="The auditor asks: how do you know no storage account is open to the internet?">
+
+A food inspector doesn't accept "we usually wash our hands". They want a rule, a check and a record.
+
+Compliance in Azure is the same three things: a **rule** (policy), a **check** (compliance state) and a **record** (exemptions and reports).
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Your classroom has rules. Some rules **stop** you (no running indoors). Some just **write your name down**. Some **fix it for you**, like a door that shuts itself.
+
+If someone has a good reason, the teacher writes a **permission note** with an end date.
+
+</Eli10>
+
+## Visual: policy effects in motion
+
+Send one badly set up storage account at four policy effects and compare what happens.
+
+<Explainer id="arc-policy-effects" />
+
+## The technical explanation
+
+### Choose the effect
+
+| Requirement | Effect | Trade-off |
+| --- | --- | --- |
+| Report only, no disruption | **audit** or **auditIfNotExists** | Problems continue until fixed |
+| Stop non-compliant resources | **deny** | Deployments can fail |
+| Add or change properties such as tags | **modify** | Needs a managed identity |
+| Deploy a missing setting or companion resource | **deployIfNotExists** | Needs a managed identity and remediation |
+| Block an action such as delete | **denyAction** | Narrow use |
+
+### Design the whole thing
+
+| Requirement | Recommend | Rules out |
+| --- | --- | --- |
+| Same rules for many subscriptions | Initiative at a **management group** | Per-subscription copies |
+| Track a regulatory standard | **Defender for Cloud** regulatory compliance | Policy list alone, which lacks control mapping |
+| Track actions across Microsoft 365 and Azure | **Purview Compliance Manager** | Azure-only tools |
+| One scope has an accepted risk | **Exemption** with expiry | Deleting the assignment |
+| Policies you can review and roll back | **Policy as code** in a repository | Portal-only edits |
+
+Adding non-default standards in Defender for Cloud requires a paid Defender plan. A passing dashboard shows Azure configuration checks, not the people and process parts of a regulation.
+
+**Cost and complexity:** Azure Policy has no extra charge for Azure resources, but every deny rule needs an owner and a way to ask for an exception.
+
+<TryIt labs="arc-landing-zone" text="Assign allowed locations at a management group, hit the deny and read the compliance report." />
+
+<Callout type="exam">
+Match the verb: **prevent** = deny, **report** = audit, **automatically configure** = deployIfNotExists or modify. "Except for one resource group, temporarily" = **exemption**, not exclusion by deleting.
+</Callout>
+
+<DeepDive title="Exclusions and exemptions">
+
+An exclusion removes a scope from an assignment's evaluation. An exemption keeps it in view, with a category (waiver or mitigated) and expiry, so auditors can see it was a decision.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Margie's Travel (fictional)"
+  industry="Travel"
+  problem="Customer payments bring PCI DSS into scope. Auditors want evidence, one legacy FTP server can't meet the rules until next year and developers can't be blocked on day one."
+  service="An audit initiative first, then deny for public storage access and disallowed regions, deployIfNotExists for diagnostic settings, PCI DSS in Defender for Cloud on the payments subscription and a dated exemption for the legacy server."
+  why="The design shows evidence, avoids breaking releases and records the exception rather than hiding it."
+  outcome="The auditor got a live dashboard and a list of exemptions with owners, and new resources can't be created non-compliant."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Guardrails that must hold whoever deploys.","Evidence for audits.","Automatic configuration at scale."]}
+  avoid={["Using policy to control who may act; that's RBAC.","Deny rules with no exception process.","Assuming a green dashboard means full certification."]}
+  alternatives={["<strong>Resource locks</strong> to stop accidental deletion.","<strong>Azure RBAC</strong> for permissions.","<strong>Pipeline checks</strong> to catch problems before deployment."]}
+/>

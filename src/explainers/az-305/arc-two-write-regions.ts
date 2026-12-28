@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-two-write-regions', lesson: 'design-nonrelational-data-high-availability',
+  main: 'A region goes dark. <em>Can you still write?</em>', sub: 'Cosmos DB regions and storage redundancy.',
+  summary: 'With one Cosmos DB write region, an outage stops writes until another region takes over. With multi-region writes, both accept data and conflicts must be resolved. For Azure Storage, ZRS covers a zone, GRS or GZRS a region, and RA versions allow reading during an outage.',
+  nodes: { u1: 'users|Users in Europe|add to cart|0,0', w: 'db|Cosmos, Europe|writes and reads|1,0', z: 'layers|Zone redundancy|inside the region|2,0', u2: 'users|Users in Asia|add to cart|0,1', r: 'db|Cosmos, Asia|reads only|1,1', cf: 'scale|Conflict rule|last write wins|2,1', st: 'disk|Storage account|photos|0,2', st2: 'disk|Second region|GRS or GZRS|1,2', ra: 'eye|RA-GRS|read it any time|2,2' },
+  steps: [
+    { title: 'One region writes', key: 'One region', desc: 'Other regions hold copies that people can read nearby.', status: 'single write region', say: "The shop writes to Cosmos DB in Europe. Asia has a copy for fast reading, but every write still travels to Europe.", on: 'u1 w u2 r', send: ['u1>w write!ok', 'w>r copy', 'u2>w long trip!warn'] },
+    { title: 'A zone fails: no drama', key: 'zone', desc: 'Zone redundancy spreads replicas over datacenters in one region.', status: 'zone redundant', say: "If one datacenter in Europe fails, zone redundancy covers it. The other zones carry on, and nobody notices. That's the first box to tick.", on: 'z', ok: 'w z', send: ['z>w other zones!ok'] },
+    { title: 'Europe goes dark', key: 'goes dark', desc: 'Reads continue in Asia. Writes wait until Asia becomes the write region.', status: 'failover · writes pause', say: "Now all of Europe is lost. Asia can still read, but writing stops until Asia is promoted. You can trigger that yourself, or let the service do it, which can take much longer.", down: 'w', warn: 'r', off: 'z', send: ['u2>r read!ok', 'u1>w write!bad'], tag: { r: 'needs promotion!warn' } },
+    { title: 'Let both regions write', key: 'both', desc: 'Multi-region writes keep going when a region is lost.', status: 'multi-region writes', say: "If you can't stop writing, turn on multi-region writes. Each user writes close to home, and when Europe goes dark, everybody simply writes to Asia.", note: { r: 'writes and reads' }, down: 'w', ok: 'r', send: ['u2>r write!ok', 'u1>r write!ok'] },
+    { title: 'The price: conflicts', key: 'conflicts', desc: 'Two people can change the same item at once.', status: 'last write wins, or your rule', say: "It isn't free. Two people may change the same item in two places at once, so you need a conflict rule. The default is that the last write wins. It costs more, too.", on: 'cf', warn: 'cf', send: ['w>r cart = 2!warn', 'r>w cart = 3!warn'] },
+    { title: 'Same thinking for Storage', key: 'Storage', desc: 'ZRS for a zone, GRS or GZRS for a region, RA to read during the outage.', status: 'ZRS · GRS · GZRS · RA-', say: "Use the same thinking for storage. ZRS survives a zone. GRS and GZRS survive a region. Add read access, and you can read the second copy even before a failover.", on: 'st st2 ra', ok: 'st2 ra', send: ['st>st2 later copy', 'st2>ra read now!ok'] },
+  ],
+  end: ['Which failure, and may writes stop?', 'Zone: zone redundancy. Region with a short pause: one write region. No pause: multi-region writes.'],
+});

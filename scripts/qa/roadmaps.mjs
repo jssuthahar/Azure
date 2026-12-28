@@ -9,7 +9,7 @@ import { join } from 'node:path';
 
 const failures = [];
 const b = await launch();
-const pages = ['/ai-certifications/', '/security-certifications/', '/github-certifications/'];
+const pages = ['/ai-certifications/', '/architect-certifications/', '/security-certifications/', '/github-certifications/'];
 const sizes = [
   { name: 'phone', width: 375, height: 800, isMobile: true, hasTouch: true },
   { name: 'desktop', width: 1366, height: 900 },

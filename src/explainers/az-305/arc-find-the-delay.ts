@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-find-the-delay', lesson: 'optimize-network-performance',
+  main: 'Where did the <em>three seconds go?</em>', sub: 'Edge, zones, accelerated networking and FastPath.',
+  summary: 'A page takes three seconds. Measuring shows the distance to users, the hop between VMs and the office connection. Front Door shortens the distance, accelerated networking and proximity help between VMs, VNet peering joins networks, and ExpressRoute FastPath skips the gateway.',
+  nodes: { u: 'user|Reader in Sydney|waiting|0,0', fd: 'globe|Front Door|edge in Sydney|1,0', web: 'app|Web VM|in Europe|2,0', db: 'db|Database VM|same region|2,1', ppg: 'pin|Proximity group|close together|1,1', nic: 'bolt|Accelerated network|skips the host|0,1', off: 'building|Office|big copies|0,2', gw: 'gear|Gateway|a busy middleman|1,2', vn: 'net|Peered network|no gateway needed|2,2' },
+  steps: [
+    { title: 'It\'s slow. Where?', key: 'Where', desc: 'Measure each part before you change anything.', status: '3.0 s = 2.1 + 0.6 + 0.3', say: "A page takes three seconds, and everybody blames the database. Measure first. Two seconds are pure distance, and only a small part is the server.", on: 'u web db', warn: 'u', send: ['u>web 2.1 s!bad', 'web>db 0.6 s!warn'] },
+    { title: 'Shorten the distance', key: 'distance', desc: 'Front Door answers near the user and caches what it can.', status: 'edge + cache', say: "Sydney is far from Europe, and light has a speed limit. Front Door meets the reader at an edge nearby, serves the images from there and uses Microsoft's own network for the rest.", on: 'fd', ok: 'fd u', send: ['u>fd nearby!ok', 'fd>web the rest'] },
+    { title: 'Bring machines together', key: 'together', desc: 'Same zone or a proximity placement group cuts the time between VMs.', status: 'proximity placement group', say: "Next, the web server and its database chat hundreds of times for each page. Put them in the same zone, or in a proximity placement group, and every chat gets shorter.", on: 'ppg', ok: 'web db', send: ['ppg>web closer', 'web>db 0.1 s!ok'] },
+    { title: 'Flip a free switch', key: 'free switch', desc: 'Accelerated networking lowers latency on supported VM sizes at no extra cost.', status: 'accelerated networking: on', say: "Then turn on accelerated networking. Traffic goes straight to the network card and skips the host's software. It costs nothing extra, and most sizes support it.", on: 'nic', ok: 'nic', send: ['nic>db less waiting!ok'] },
+    { title: 'Join networks directly', key: 'directly', desc: 'VNet peering uses the Microsoft backbone with no gateway in between.', status: 'VNet peering', say: "If two virtual networks have to talk, peer them. Traffic runs directly over Microsoft's backbone, with no gateway in the middle to slow it down.", on: 'vn', ok: 'vn', send: ['db>vn direct!ok'] },
+    { title: 'The office line is slow', key: 'office', desc: 'Pick a bigger gateway, or let FastPath skip it.', status: 'ExpressRoute FastPath', say: "Big copies from the office queue up at the gateway. Choose a larger gateway size, or use ExpressRoute FastPath, which sends the data around the gateway straight to the VMs.", on: 'off gw', warn: 'gw', send: ['off>gw queue!warn', 'off>vn FastPath!ok'] },
+  ],
+  end: ['Measure, then fix that part', 'Far users: the edge. Chatty VMs: closer together. Hybrid: a bigger gateway or FastPath.'],
+});

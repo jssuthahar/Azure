@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-one-workspace', lesson: 'design-logging-solution',
+  main: 'One workspace first, <em>more only with a reason.</em>', sub: 'Where logs live, who can read them and what each table costs.',
+  summary: 'Three systems send logs to separate places, so an incident needs three searches. One Log Analytics workspace fixes that. Table plans control cost, and a second workspace appears only for a data residency rule.',
+  nodes: { web: 'app|Web app|app logs|0,0', vm: 'server|VMs|machine logs|0,1', fw: 'shield|Firewall|traffic logs|0,2', law: 'db|Log workspace|East US|1,1', ops: 'user|Priya, on call|one KQL query|2,0', bill: 'coin|Log bill|per GB, per table|2,1', eu: 'pin|EU workspace|Germany only|2,2' },
+  steps: [
+    { title: 'Logs in three places', key: 'three places', desc: 'Each team kept its own logs, so nobody sees the whole incident.', status: '3 sources · 3 searches', say: "It's two in the morning and checkout is down. The app, the servers and the firewall all wrote logs, but in three different places. Priya has to search each one.", on: 'web vm fw ops', warn: 'ops', tag: { ops: '3 searches!warn' } },
+    { title: 'Send them to one workspace', key: 'one workspace', desc: 'A single Log Analytics workspace holds logs from every source.', status: 'web + vm + firewall → workspace', say: "So the first design choice is simple. Send everything to one Log Analytics workspace. Now the app, the servers and the firewall sit side by side.", on: 'law', hot: 'law', send: ['web>law app logs', 'vm>law events', 'fw>law traffic'] },
+    { title: 'One question, one answer', key: 'one answer', desc: 'A single KQL query can join all three sources.', status: 'KQL across every table', say: "Priya asks one question in KQL and gets one answer: the firewall blocked the app at one fifty eight. That's why one workspace is the starting point.", ok: 'ops', send: ['ops>law KQL query', 'law>ops answer!ok'] },
+    { title: 'Now look at the bill', key: 'bill', desc: 'You pay for data coming in and for how long you keep it.', status: 'cost = GB in + retention', say: "The catch is cost. You pay for every gigabyte that comes in and for how long it stays. Firewall traffic is noisy, so that table quietly becomes most of the bill.", on: 'bill', warn: 'fw bill', send: ['fw>law lots of GB!warn'], tag: { bill: 'rising!warn' } },
+    { title: 'Pick a plan per table', key: 'per table', desc: 'Analytics for data you alert on, Basic or Auxiliary for bulky data you rarely open.', status: 'Analytics · Basic · Auxiliary', say: "You fix that table by table. Keep app logs on the Analytics plan, because alerts need them. Move the noisy traffic table to Basic or Auxiliary, and keep it for less time.", ok: 'bill', note: { fw: 'Basic plan', web: 'Analytics plan', bill: 'cheaper bulk data' }, send: ['fw>law same data!ok'] },
+    { title: 'Split only for a real rule', key: 'real rule', desc: 'Data residency, a separate security team or another tenant can justify a second workspace.', status: 'residency → second workspace', say: "Then a rule arrives: German customer logs must stay in Germany. That's a real reason for a second workspace. A new project or a new team name is not.", on: 'eu', hot: 'eu', tag: { eu: 'residency!ok' } },
+  ],
+  end: ['Start with one workspace', 'Split for residency, security or tenants. Control cost with table plans and retention.'],
+});

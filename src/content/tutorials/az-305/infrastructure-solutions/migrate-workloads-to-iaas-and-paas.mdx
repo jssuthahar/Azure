@@ -1,0 +1,147 @@
+---
+title: "Migrate Workloads to IaaS and PaaS"
+seoTitle: "Migrate Workloads to IaaS and PaaS | AZ-305"
+description: "Recommend rehost or replatform paths: agentless or agent-based server migration, App Service, containers, Azure VMware Solution and test migrations."
+answer: "Use **IaaS** (Azure VMs or Azure VMware Solution) when a workload depends on the operating system or must move unchanged. Use **PaaS** (App Service, Container Apps, AKS) when you want less patching and can make small changes. For servers, **agentless** replication suits VMware and Hyper-V and **agent-based** suits physical servers and other clouds. Always **test migrate** before cutover."
+updated: 2026-12-28
+readingMinutes: 11
+keyTerms:
+  - term: "Agentless migration"
+    definition: "Replication without software inside each VM. For VMware the appliance does it, for Hyper-V providers on the hosts do."
+  - term: "Agent-based migration"
+    definition: "A replication appliance plus the Mobility service agent on each machine, used for physical servers and other clouds."
+  - term: "Test migration"
+    definition: "Booting a copy of the server in an isolated virtual network without stopping replication."
+  - term: "Azure VMware Solution"
+    definition: "Dedicated VMware vSphere private clouds in Azure, so VMs can move without conversion."
+  - term: "Cutover"
+    definition: "The point where users switch to the migrated workload."
+interview:
+  - level: beginner
+    q: "Name an IaaS and a PaaS target for a web app."
+    a: "IaaS is an Azure virtual machine you manage. PaaS is Azure App Service, where Microsoft runs the servers."
+  - level: intermediate
+    q: "When is agent-based migration needed?"
+    a: "For physical servers, other hypervisors and other clouds, or when agentless prerequisites on VMware or Hyper-V can't be met."
+  - level: scenario
+    q: "A company has 500 VMware VMs and no time to change anything. What would you look at?"
+    a: "Azure VMware Solution if they want to keep the VMware tooling and move fast, otherwise agentless migration to Azure VMs with waves."
+  - level: architecture
+    q: "Design a low-risk cutover for a three-tier app."
+    a: "Replicate all tiers together, test migrate into an isolated VNet with a copy of identity and DNS, rehearse the runbook, cut over in a change window and keep the source powered off until sign-off."
+revision:
+  keyPoints:
+    - "Agentless is recommended for VMware and Hyper-V."
+    - "Physical and other cloud servers use agent-based replication."
+    - "Test migration uses an isolated network and doesn't affect replication."
+    - "PaaS cuts patching but needs compatibility testing."
+  mistakes:
+    - "Cutting over without a test migration."
+    - "Putting the test VM in the production network."
+    - "Forgetting DNS, identity and firewall rules in the plan."
+  examTips:
+    - "\"No agents on VMs\" with VMware points to agentless replication."
+    - "\"Keep VMware tools and skills\" points to Azure VMware Solution."
+    - "\"Reduce OS management for a web app\" points to App Service or Container Apps."
+  quick:
+    - q: "Method for physical servers?"
+      a: "Physical servers use the agent-based method."
+    - q: "Where does a test migration run?"
+      a: "In an isolated virtual network."
+    - q: "PaaS target for a simple web app?"
+      a: "Azure App Service is the PaaS target for a simple web app."
+    - q: "Move VMware VMs without converting them?"
+      a: "Azure VMware Solution takes VMware VMs without converting them."
+    - q: "What should the source be after cutover?"
+      a: "Powered off, kept as a rollback."
+references:
+  - title: "Agentless and agent-based migration"
+    url: https://learn.microsoft.com/azure/migrate/server-migrate-overview
+  - title: "Azure VMware Solution introduction"
+    url: https://learn.microsoft.com/azure/azure-vmware/introduction
+related:
+  - "assess-workloads-for-migration"
+  - "evaluate-migration-with-cloud-adoption-framework"
+  - "choose-compute-components"
+---
+
+## Start with a question
+
+<Story question="Would you move a fish tank by carrying it full?">
+
+You could, but it's heavy and risky. Or you move the fish into a new tank that's already set up and looks after the water for you.
+
+Some workloads must be carried as they are (**IaaS**). Others are happier in a managed home (**PaaS**).
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+**IaaS** is renting an empty flat: you bring furniture and fix the leaks.
+
+**PaaS** is a hotel: someone else cleans and repairs, you just live there.
+
+Before moving, you sleep one night in the new place to check the taps work. That's a **test migration**.
+
+</Eli10>
+
+## Visual: a server migration in motion
+
+Copy a running server to Azure, test it in private and switch over in a quiet hour.
+
+<Explainer id="arc-move-the-servers" />
+
+## The technical explanation
+
+### Choose the target
+
+| Requirement | Recommend | What rules it out |
+| --- | --- | --- |
+| Needs the operating system, drivers or custom software | **Azure VM** (rehost) | A goal of no OS patching |
+| Keep VMware and its tools, move fast | **Azure VMware Solution** | A small estate: it starts as a multi-node cluster, so cost is high |
+| Web app, reduce admin work | **App Service** (replatform) | Needs OS-level changes or unusual dependencies |
+| Already containerised or microservices | **Container Apps** (simpler) or **AKS** (full control) | AKS when the team can't run Kubernetes |
+| Desktop apps for remote staff | **Azure Virtual Desktop** | Modern web apps |
+
+### Choose the server migration method
+
+| Source | Recommended | Alternative |
+| --- | --- | --- |
+| VMware vSphere | **Agentless** with the appliance | Agent-based if snapshots or changed block tracking aren't available |
+| Hyper-V | **Agentless** (providers on hosts) | Agent-based when host access isn't possible |
+| Physical servers, AWS, GCP and others | **Agent-based** replication | No agentless path |
+
+The flow is the same each time: **replicate, test migrate, clean up, migrate**. The test uses an isolated VNet, so production and replication carry on. Run dependent servers in the same wave.
+
+<Callout type="exam">
+A question that says **"minimize changes to the application"** wants **rehost**. One that says **"minimize administrative effort"** and allows small changes wants **App Service** or another PaaS. **"Validate without affecting production"** means **test migration in an isolated network**.
+</Callout>
+
+<TryIt labs="arc-pf-rehost-replatform" text="Prove a VM in an isolated network, rehost it, then replatform the intranet and hit a plan limit." />
+
+<DeepDive title="What a cutover needs beyond the server">
+
+The VM is the easy part. Plan DNS changes and lower their TTL first, domain controllers or identity access in Azure, firewall rules, certificates, backup and monitoring. Keep the source switched off rather than deleted until the business signs off. Data written after cutover makes rollback harder, so agree the decision point in advance.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Adventure Works (fictional)"
+  industry="Manufacturing"
+  problem="A 12-year-old ordering app needs a specific Windows service, and the intranet is a small ASP.NET site nobody enjoys patching."
+  service="Agentless replication rehosts the ordering server to a VM, and the intranet is replatformed to App Service, with a test migration for both."
+  why="The app's OS dependency rules out PaaS, while the intranet gains nothing from a VM."
+  outcome="The deadline is met, the team patches one server instead of two and the cutover takes under an hour."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Rehost to Azure VMs for compatibility and speed.","Replatform web apps to App Service or containers to cut operations work.","Azure VMware Solution for large VMware estates on a deadline."]}
+  avoid={["PaaS for software that needs OS access.","Azure VMware Solution for a few VMs.","Cutover without a tested rollback."]}
+  alternatives={["<strong>Rebuild</strong> as cloud-native if the old design is beyond saving.","<strong>Replace</strong> with SaaS when a product already does the job."]}
+/>

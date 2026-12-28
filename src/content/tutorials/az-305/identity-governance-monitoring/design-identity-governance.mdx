@@ -1,0 +1,151 @@
+---
+title: "Design Identity Governance: PIM, Access Reviews and Entitlement Management"
+seoTitle: "Identity Governance: PIM and Access Reviews | AZ-305"
+description: "Design identity governance with Privileged Identity Management, access reviews, entitlement management and lifecycle workflows, plus licensing."
+answer: "Govern access with **Microsoft Entra ID Governance**. Use **PIM** so privileged roles are **eligible**, time-bound and approved; **access reviews** to recertify access and guests; **entitlement management** for self-service **access packages** that expire; and **lifecycle workflows** for joiners and leavers. PIM, reviews and packages need **Entra ID P2 or ID Governance**."
+updated: 2026-12-28
+readingMinutes: 11
+keyTerms:
+  - term: "Privileged Identity Management"
+    definition: "Just-in-time, time-bound and approved activation of privileged roles and group membership."
+  - term: "Eligible assignment"
+    definition: "A role the user must activate before using it."
+  - term: "Access review"
+    definition: "A scheduled check where reviewers confirm or remove access."
+  - term: "Access package"
+    definition: "A bundle of groups, apps and sites with a request policy and expiry."
+  - term: "Lifecycle workflows"
+    definition: "Automated tasks for joiners, movers and leavers."
+interview:
+  - level: beginner
+    q: "What does PIM do?"
+    a: "It makes admin rights something you turn on for a while, with MFA and often approval, instead of holding them all the time."
+    followUps: []
+  - level: intermediate
+    q: "When do you use an access package?"
+    a: "When many people need the same bundle of access on request, for example a project or a partner team, with approval and an end date."
+    followUps: []
+  - level: scenario
+    q: "Guests from a finished project still have access. What do you set up?"
+    a: "Quarterly access reviews on the guests with remove-on-no-response, and for future projects an access package that expires so it cleans up by itself."
+    followUps: []
+  - level: architecture
+    q: "Design governance for admins, partners and leavers."
+    a: "PIM for directory and Azure roles with approval for the most powerful ones, two monitored emergency accounts, entitlement management with connected organisations for partners, recurring reviews for sensitive groups and guests, and lifecycle workflows triggered from HR dates."
+    followUps: []
+revision:
+  keyPoints:
+    - "PIM removes standing privilege: eligible, time-bound, approved and audited."
+    - "Access reviews recertify access on a schedule and can remove it."
+    - "Entitlement management handles request, approval and expiry."
+    - "Lifecycle workflows automate onboarding and offboarding; they need ID Governance."
+    - "Keep emergency access accounts and monitor them."
+  mistakes:
+    - "Leaving permanent Owner or Global Administrator assignments."
+    - "Running reviews where no response keeps access."
+  examTips:
+    - "\"Just-in-time\" and \"approval\" point to PIM."
+    - "\"Partners request access that expires\" points to entitlement management."
+  quick:
+    - q: "What makes a role temporary?"
+      a: "PIM eligible assignment with activation."
+    - q: "What recertifies access?"
+      a: "Access reviews recertify access."
+    - q: "What bundles access with expiry?"
+      a: "Access packages bundle access with an expiry date."
+    - q: "What automates leaver tasks?"
+      a: "Lifecycle workflows automate leaver tasks."
+    - q: "Licence for PIM?"
+      a: "Entra ID P2 or ID Governance."
+references:
+  - title: "What is Microsoft Entra ID Governance?"
+    url: https://learn.microsoft.com/entra/id-governance/identity-governance-overview
+  - title: "What is Privileged Identity Management?"
+    url: https://learn.microsoft.com/entra/id-governance/privileged-identity-management/pim-configure
+  - title: "Entitlement management overview"
+    url: https://learn.microsoft.com/entra/id-governance/entitlement-management-overview
+  - title: "ID Governance licensing"
+    url: https://learn.microsoft.com/entra/id-governance/licensing-fundamentals
+related:
+  - "design-azure-resource-authorization"
+  - "design-identity-management"
+  - "design-authentication-solution"
+---
+
+## Start with a question
+
+<Story question="Someone moved teams a year ago. Why can they still delete your production database?">
+
+A library lends books with a due date. Without one, books would pile up in people's homes and nobody would know who has what.
+
+**Identity governance** puts due dates on access.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+The teacher doesn't give you the art cupboard key forever. You **ask**, get it for **one lesson**, and it goes back.
+
+Every term someone checks the list of who still has keys. New pupils get theirs on day one, and leavers hand them in.
+
+</Eli10>
+
+## Visual: access that ends in motion
+
+Follow one person from joining to leaving and see which tool gives, checks and removes access.
+
+<Explainer id="arc-access-that-ends" />
+
+## The technical explanation
+
+### Pick the control
+
+| Requirement | Recommend | Rules out |
+| --- | --- | --- |
+| No standing admin rights, approval to elevate | **PIM** eligible assignments | Permanent role assignments |
+| Confirm access is still needed, on a schedule | **Access reviews** | One-off spreadsheets |
+| Self-service bundles with approval and expiry | **Entitlement management** | Email requests to IT |
+| Tasks on hire or leave dates | **Lifecycle workflows** | Manual checklists |
+| Stop toxic combinations of access | Access package **separation of duties** | Hoping managers notice |
+| Require acceptance of rules before access | **Terms of use** with Conditional Access | A signed PDF |
+
+PIM covers **Microsoft Entra roles**, **Azure resource roles** and **group membership**. A review can end access automatically when nobody answers.
+
+### Licensing and trade-offs
+
+PIM, basic access reviews and entitlement management are in **Microsoft Entra ID P2**. **Lifecycle workflows** and advanced features need **Microsoft Entra ID Governance** (or the Entra Suite). Check the licensing page for who needs a licence.
+
+Approval adds safety and delay, so use it for powerful roles and let low-risk ones activate with MFA and a reason. Too many reviews get rubber-stamped, so review what matters.
+
+<TryIt labs="arc-access-governance" text="Find standing Owner, remove it, give Reader through a group and prove it can't come back." />
+
+<Callout type="exam">
+"Activate for a limited time" = **PIM**. "Review guests quarterly and remove automatically" = **access review**. "Partners request access with approval and expiry" = **entitlement management**.
+</Callout>
+
+<DeepDive title="Break-glass accounts">
+
+Keep two cloud-only emergency accounts with permanent Global Administrator, excluded from Conditional Access, protected with strong methods such as FIDO2 keys and watched by an alert on every sign-in.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fourth Coffee (fictional)"
+  industry="Food and beverage"
+  problem="Nine permanent Global Administrators, partner agency staff who never leave and leavers disabled days late. Constraint: a small identity team and existing Entra ID P2."
+  service="PIM with approval for Global Administrator and Owner, two break-glass accounts, access packages for agency staff that expire after 90 days, and quarterly access reviews of guests and admin groups. Lifecycle workflows are costed separately because they need ID Governance."
+  why="Most risk is solved with the licences already owned, and automation is added only where it pays."
+  outcome="Standing admins dropped to the two emergency accounts and agency access ends on its own."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["PIM for every privileged role.","Access reviews for guests and sensitive groups.","Access packages for repeatable, expiring access."]}
+  avoid={["Reviews with no owner who can judge.","Approval on low-risk roles that slows everyone.","Designs that rely on licences nobody has bought."]}
+  alternatives={["<strong>Dynamic groups</strong> when attributes alone decide access.","<strong>Conditional Access</strong> for conditions at sign-in.","<strong>Manual periodic checks</strong> only for very small tenants."]}
+/>

@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-safe-for-secrets', lesson: 'design-secrets-keys-certificates',
+  main: 'One safe per app, <em>and a way back.</em>', sub: 'Secrets, keys, certificates, purge protection and HSM choices.',
+  summary: 'A shared vault lets one app read another app\'s secrets. Separate vaults per app, region and environment limit the damage. Managed identities open them, soft delete and purge protection undo a deletion, and Premium or Managed HSM is chosen for hardware keys.',
+  nodes: { shop: 'app|Shop app|production|0,0', pay: 'app|Payments app|production|0,1', v1: 'lock|Shop vault|secrets|1,0', v2: 'lock|Payments vault|keys and certs|1,1', bad: 'x|Attacker|got into the shop|0,2', adm: 'user|Tired admin|Friday, 6 pm|1,2', hsm: 'cpu|HSM-backed keys|Premium tier|2,1', mh: 'shield|Managed HSM|only yours, keys only|2,2' },
+  steps: [
+    { title: 'One vault for everything', key: 'One vault', desc: 'If the shop is broken into, payment secrets go with it.', status: 'shared vault · large blast radius', say: "Two apps share one vault because it was easy. Then the shop app is broken into, and the attacker reads the payment secrets too.", on: 'shop pay v1 bad', down: 'shop', warn: 'pay', note: { v1: 'shared by both' }, send: ['bad>shop gets in!bad', 'shop>v1 all secrets!bad'] },
+    { title: 'Split them up', key: 'Split', desc: 'One vault per application, per region, per environment.', status: 'per app · region · environment', say: "So give every app its own vault, for each region and each environment. Now a break-in at the shop stops at the shop.", on: 'v2', note: { v1: 'shop only' }, down: 'shop', ok: 'v2 pay', send: ['bad>shop gets in!bad', 'pay>v2 safe!ok'] },
+    { title: 'Open it without a password', key: 'without a password', desc: 'A managed identity plus an RBAC role, scoped to that vault.', status: 'managed identity + Azure RBAC', say: "How does the app open its safe? With a managed identity and an Azure RBAC role on that one vault. A password for the password store would make no sense.", off: 'bad', ok: 'shop pay', send: ['shop>v1 identity!ok', 'pay>v2 identity!ok'] },
+    { title: 'Friday: vault deleted', key: 'deleted', desc: 'Soft delete keeps it. Purge protection stops anyone removing it for good.', status: 'soft delete + purge protection', say: "Friday evening, a tired admin deletes the wrong vault. Soft delete keeps a copy you can recover, and purge protection means nobody can empty that bin early.", on: 'adm', down: 'v1', send: ['adm>v1 delete!bad'], tag: { v1: 'recoverable!ok' } },
+    { title: 'Keys in hardware', key: 'hardware', desc: 'Premium vaults protect keys with hardware security modules.', status: 'Key Vault Premium', say: "A rule says that payment keys must be protected by hardware. Choose the Premium tier, and those keys live in a hardware security module.", off: 'adm', on: 'hsm', ok: 'v1 hsm', send: ['v2>hsm protect key!ok'] },
+    { title: 'A HSM that is only yours', key: 'only yours', desc: 'Managed HSM is single-tenant and stores keys, not secrets or certificates.', status: 'Managed HSM · keys only', say: "If the rule says single-tenant, recommend Managed HSM. It's yours alone, it costs more, and it holds only keys. Secrets and certificates still go in a vault.", on: 'mh', hot: 'mh', send: ['v2>mh keys move'], tag: { mh: 'single-tenant!ok' } },
+  ],
+  end: ['One vault per app, region, environment', 'Managed identity to open it, purge protection to save it, Managed HSM only for single-tenant keys.'],
+});

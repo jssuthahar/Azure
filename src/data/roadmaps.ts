@@ -1,6 +1,6 @@
 /**
  * Role-based certification roadmaps, rendered by src/components/roadmap/RoadmapPage.astro.
- * One page per roadmap: /ai-certifications/, /security-certifications/, /github-certifications/.
+ * One page per roadmap: /ai-certifications/, /security-certifications/, /github-certifications/, /architect-certifications/.
  *
  * Exam names, levels, links and live status come from certifications.ts; this file only adds
  * the role framing. Every exam slug used here must exist there. Prerequisites and outlines were
@@ -9,6 +9,8 @@
  * Adding a roadmap: add an object to ROADMAPS, create src/pages/<path>.astro (3 lines, see the
  * existing ones) and list it in og-pages.ts, sitemap.astro and llms.txt.ts.
  */
+import { THIS_YEAR } from '../lib/meta';
+
 export interface RoleTrack {
   /** Exam slug in certifications.ts. */
   slug: string;
@@ -83,7 +85,7 @@ const AI: Roadmap = {
   path: '/ai-certifications/',
   name: 'AI',
   icon: '🤖',
-  metaTitle: 'Azure AI Certification Roadmap 2026, by Role | MSDEVBUILD',
+  metaTitle: `Azure AI Certification Roadmap ${THIS_YEAR}, by Role | MSDEVBUILD`,
   metaDescription: 'Which Azure AI certification fits your role? AI-103, AI-200, AI-300, AB-620 and SC-500 mapped to real work, plus the AB-100 and AI-500 expert paths.',
   h1: 'Which Azure AI certification fits your role?',
   rotateLead: 'Every AI project needs someone who',
@@ -133,7 +135,7 @@ const SECURITY: Roadmap = {
   path: '/security-certifications/',
   name: 'Security',
   icon: '🛡️',
-  metaTitle: 'Microsoft Security & AI Security Certification Roadmap 2026',
+  metaTitle: `Microsoft Security & AI Security Certification Roadmap ${THIS_YEAR}`,
   metaDescription: 'Which Microsoft security certification fits your role? SC-200, SC-300, SC-401 and SC-500 mapped to real work, including AI security, plus the SC-100 expert path.',
   h1: 'Which Microsoft security certification fits your role?',
   rotateLead: 'Every company rolling out AI needs someone who',
@@ -179,7 +181,7 @@ const GITHUB: Roadmap = {
   path: '/github-certifications/',
   name: 'GitHub',
   icon: '🐙',
-  metaTitle: 'GitHub Copilot & GitHub Certification Roadmap 2026, by Role',
+  metaTitle: `GitHub Copilot & GitHub Certification Roadmap ${THIS_YEAR}, by Role`,
   metaDescription: 'Which GitHub certification fits your role? GH-300 Copilot, GH-200 Actions, GH-500 Advanced Security and GH-100 admin mapped to real work, then GH-600 agents.',
   h1: 'Which GitHub certification fits your role?',
   rotateLead: 'Every software team needs someone who',
@@ -221,7 +223,56 @@ const GITHUB: Roadmap = {
   checked: CHECKED,
 };
 
-export const ROADMAPS: Roadmap[] = [AI, SECURITY, GITHUB];
+const ARCHITECT: Roadmap = {
+  path: '/architect-certifications/',
+  name: 'Azure Architect',
+  icon: '🏛️',
+  metaTitle: `Azure Architect Prep: AZ-305 Certification Roadmap ${THIS_YEAR}`,
+  metaDescription: 'Azure Architect Prep: how to get from AZ-900 to AZ-104 to AZ-305, and where AI-200, SC-500, AI-103, AI-500 and SC-100 fit if you design apps, AI or security.',
+  h1: 'Azure Architect Prep: which exams, and in what order?',
+  rotateLead: 'Every Azure project needs someone who',
+  rotate: ['draws the first design', 'plans for the day a region fails', 'keeps the bill sensible', 'explains the trade-offs'],
+  sub: 'Architects are paid for decisions. Learn to run Azure first, then learn to choose between the options.',
+  answer: 'For Azure Solutions Architect Expert, pass AZ-104 and AZ-305. AZ-900 is an optional warm-up. Then add depth where you design most: AI-200 for apps, SC-500 for security or AI-103 for AI. AI-500 and SC-100 are the Expert exams for multi-agent AI and security architects.',
+  entry: ['az-900', 'ai-901'],
+  entryTitle: 'Learn the vocabulary first (not required)',
+  entryNote: 'AZ-900 covers regions, service types, pricing and governance. AI-901 explains how AI works on Azure. Neither is a prerequisite, so skip both if you already work with Azure.',
+  tracksTitle: 'What do you want to design?',
+  tracksNote: 'Each of these is an Associate certification with one exam. AZ-104 is the one AZ-305 depends on, so most architects start there.',
+  tracks: [
+    { slug: 'az-104', role: 'Infrastructure and platform', short: 'Infrastructure', work: 'Run the Azure platform: identity, networks, storage, virtual machines, backup and monitoring.', pickIf: 'you want the Azure Solutions Architect Expert certification, or you come from servers and networks.', tools: ['Entra ID', 'Virtual networks', 'Storage', 'Azure Monitor'], entry: 'az-900', rather: 'design networks, servers and recovery plans', next: [{ slug: 'az-305', required: true }], cheer: 'You can only choose well between options you have run yourself. This is where that starts.' },
+    { slug: 'ai-200', role: 'Application architecture', short: 'Apps & integration', work: 'Build the containers, functions, data stores and messaging that modern apps are made of.', pickIf: 'you come from development and want to design the app as well as write it.', tools: ['Container Apps', 'Functions', 'Cosmos DB', 'Service Bus'], entry: 'az-900', rather: 'design how apps, data and messages fit together', next: [{ slug: 'az-305', required: false }], cheer: 'Architects who have shipped code give advice that developers trust.' },
+    { slug: 'sc-500', role: 'Security architecture', short: 'Security', work: 'Protect identities, networks, data, compute and AI workloads on Azure.', pickIf: 'you ask “who can reach this?” before anyone else in the room does.', tools: ['Entra ID', 'Key Vault', 'Defender for Cloud', 'Private Link'], entry: 'az-900', rather: 'design systems that are hard to break into', next: [{ slug: 'sc-100', required: false }, { slug: 'az-305', required: false }], cheer: 'Security added at the end costs more. You will be the one who adds it at the start.' },
+    { slug: 'ai-103', role: 'AI architecture', short: 'AI apps & agents', work: 'Build AI apps and agents with Microsoft Foundry, grounded in your own data.', pickIf: 'your next design has a model, a search index or an agent in the middle of it.', tools: ['Microsoft Foundry', 'RAG', 'Agent Service', 'Azure AI Search'], entry: 'ai-901', rather: 'design systems with AI and agents inside', next: [{ slug: 'ai-500', required: true }, { slug: 'az-305', required: false }], cheer: 'Many teams have an AI demo. Fewer have someone who can design the real thing.' },
+  ],
+  stepThreeEyebrow: 'Step 3 · become the architect',
+  stepThreeTitle: 'The Expert certifications for architects',
+  stepThreeNote: 'AZ-305 is the main one. AI-500 and SC-100 are for architects who specialise.',
+  stepThree: [
+    { slug: 'az-305', short: 'Solutions Architect', tag: 'EXPERT', phoneNote: '+ AZ-104 required', forWho: 'Architects who turn business needs into Azure designs: identity, governance, data, continuity, compute, networking and migration.', needs: 'Pass AZ-305 and hold Azure Administrator Associate (AZ-104).' },
+    { slug: 'ai-500', short: 'Multi-agent AI Expert', tag: 'EXPERT', phoneNote: '+ AI-103 required', forWho: 'Architects who design and run production systems made of several AI agents.', needs: 'Pass AI-500 and AI-103, in any order.' },
+    { slug: 'sc-100', short: 'Cybersecurity Architect', tag: 'EXPERT', phoneNote: '+ qualifying associate', forWho: 'Architects who own the security strategy: Zero Trust across identity, data, apps, AI and infrastructure.', needs: 'Pass SC-100 and hold one of Microsoft’s prerequisite certifications, such as SC-200 or SC-300. Check the current list on Microsoft Learn before you book.' },
+  ],
+  legend: { req: 'required for that Expert certification', sug: 'suggested next step' },
+  stats: [
+    { n: 2, label: 'exams for Azure Solutions Architect Expert' },
+    { n: 4, label: 'design areas to choose from' },
+    { n: 8, label: 'free full courses for this roadmap' },
+    { n: 3, label: 'Expert paths for architects' },
+  ],
+  faq: [
+    { q: 'What do I need to become an Azure Solutions Architect Expert?', a: 'Two things: the Azure Administrator Associate certification, which means passing AZ-104, and a pass in AZ-305. Microsoft awards the Expert certification once you hold both.' },
+    { q: 'In which order should I take the Azure architect exams?', a: 'AZ-900 if Azure is new to you, then AZ-104, then AZ-305. AZ-305 asks you to choose between designs, and that is much easier after AZ-104 has taught you how each part works.' },
+    { q: 'Can I take AZ-305 before AZ-104?', a: 'You can sit the exams in either order, but you only get the Expert certification when you hold AZ-104 as well. We suggest AZ-104 first because AZ-305 assumes you know it.' },
+    { q: 'Do AI-200, SC-500 or AI-103 count towards AZ-305?', a: 'No. Only Azure Administrator Associate (AZ-104) meets the AZ-305 prerequisite. The other three add depth in apps, security or AI, which helps with design work but does not replace AZ-104.' },
+    { q: 'Should an architect take AZ-400?', a: 'Probably not now. Microsoft retires AZ-400 and the DevOps Engineer Expert certification on 1 February 2027. The new DevOps certification is Agentic DevOps Engineer Expert, with exam AZ-401, which was still in beta when we checked on 29 December 2026.' },
+    { q: 'Is the AZ-305 course on this site free?', a: 'Yes. All 50 AZ-305 lessons are free, with a portal walkthrough, a 3D view, a practice lab and a short video in each one. You don’t need an account or an Azure subscription.' },
+  ],
+  glow: '255 185 80',
+  checked: '2026-12-29',
+};
+
+export const ROADMAPS: Roadmap[] = [AI, ARCHITECT, SECURITY, GITHUB];
 export const roadmapByPath = (path: string) => {
   const r = ROADMAPS.find((x) => x.path === path);
   if (!r) throw new Error(`roadmaps.ts: no roadmap at ${path}`);

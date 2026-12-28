@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-backup-timeline', lesson: 'design-compute-backup-and-recovery',
+  main: 'It broke on Tuesday. <em>Can you go back to Monday?</em>', sub: 'Backup policy, vault redundancy and backups nobody can delete.',
+  summary: 'A VM is backed up to a Recovery Services vault. The policy decides how much is lost, ransomware tries to delete the backups, soft delete and an immutable vault stop it, and the VM is restored. Restoring takes time, so backup is not failover.',
+  nodes: { vm: 'server|Payroll VM|healthy|0,1', pol: 'clock|Backup policy|once a day|1,0', va: 'lock|Recovery vault|same region|1,1', mon: 'check|Monday copy|clean|2,0', tue: 'check|Tuesday copy|just before|2,1', bad: 'x|Ransomware|Tuesday, 3 pm|0,2', imm: 'shield|Soft delete + immutable|cannot be removed|1,2', geo: 'globe|Other region|GRS vault|2,2' },
+  steps: [
+    { title: 'A copy every night', key: 'every night', desc: 'Azure Backup sends recovery points to a vault in the same region.', status: 'Azure Backup → vault', say: "The payroll server is backed up every night to a Recovery Services vault. The policy decides how often, and how long each copy is kept.", on: 'vm pol va mon', send: ['pol>va nightly', 'vm>va recovery point', 'va>mon Monday!ok'] },
+    { title: 'How much can you lose?', key: 'lose', desc: 'The Enhanced policy can back up every 4 hours.', status: 'RPO: 24 h → 4 h', say: "With one copy a day, you could lose a whole day of work. If that's too much, the Enhanced policy can take a backup every four hours.", on: 'tue', note: { pol: 'every 4 hours' }, hot: 'pol', send: ['pol>va 4 hours', 'va>tue Tuesday!ok'], tag: { pol: 'Enhanced!ok' } },
+    { title: 'Tuesday, three o\'clock', key: 'Tuesday', desc: 'Modern ransomware goes after the backups first.', status: 'attack on server and vault', say: "On Tuesday afternoon, ransomware locks the server. Then it does something clever: it goes looking for your backups, to delete them as well.", on: 'bad', down: 'vm', note: { vm: 'files locked' }, send: ['bad>vm encrypt!bad', 'bad>va delete backups!bad'] },
+    { title: 'The vault says no', key: 'says no', desc: 'Soft delete keeps removed backups. An immutable vault blocks early deletion.', status: 'soft delete + immutability', say: "Because the vault is immutable and locked, with soft delete on, the answer is no. Nobody can remove a recovery point early, not even with an admin's password.", on: 'imm', ok: 'va mon tue', down: 'vm', send: ['imm>va protected!ok'], tag: { va: 'refused!ok' } },
+    { title: 'Go back in time', key: 'back in time', desc: 'Restore the VM, its disks or single files.', status: 'restore: minutes to hours', say: "Pick the copy from just before the attack and restore. It works, but it takes time. Backup gives you history. It isn't an instant switch to a second server.", off: 'bad', ok: 'vm tue', note: { vm: 'restored' }, send: ['tue>va clean copy', 'va>vm restore!ok'] },
+    { title: 'Decide this first', key: 'first', desc: 'Set vault redundancy before you protect anything.', status: 'LRS · ZRS · GRS', say: "One choice can't wait. Pick the vault's redundancy before you protect the first item, because it's locked in after that. Geo-redundant lets you restore in the paired region.", on: 'geo', hot: 'va', send: ['va>geo copy!ok'], tag: { va: 'set first!warn' } },
+  ],
+  end: ['Often enough, long enough, undeletable', 'Policy for the RPO, redundancy chosen first, soft delete and immutability against attackers.'],
+});

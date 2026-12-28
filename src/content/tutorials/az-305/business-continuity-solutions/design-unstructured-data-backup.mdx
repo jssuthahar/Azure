@@ -1,0 +1,159 @@
+---
+title: "Design Backup and Recovery for Unstructured Data"
+seoTitle: "Backup Design for Blobs, Files and Disks | AZ-305"
+description: "Protect blobs, Azure Files and disks: soft delete, versioning, point-in-time restore, immutability, vaulted backup and which vault to recommend."
+answer: "Layer the protection. **Soft delete** and **versioning** undo single mistakes, **point-in-time restore** rewinds block blobs after a bulk change, and **vaulted backup** in a **Backup vault** keeps a separate copy that survives the account. Azure **file shares** use snapshots and a **Recovery Services vault**. For data that must not change, use **immutable storage**."
+updated: 2026-12-28
+readingMinutes: 11
+keyTerms:
+  - term: "Soft delete"
+    definition: "Keeps deleted blobs, containers or shares recoverable for a retention period."
+  - term: "Point-in-time restore for blobs"
+    definition: "Rewinds block blobs to an earlier state using versioning, change feed and soft delete."
+  - term: "Vaulted backup"
+    definition: "A copy of the data held in a backup vault, apart from the source account."
+  - term: "Immutable storage"
+    definition: "A write once, read many setting that stops blobs being changed or deleted for a set time."
+interview:
+  - level: beginner
+    q: "Is geo-redundant storage a backup?"
+    a: "No. It copies changes, including deletes and corruption, to the other region. I need soft delete, versioning or a backup for that."
+    followUps: []
+  - level: intermediate
+    q: "What has to be on before blob point-in-time restore?"
+    a: "Blob versioning, change feed and soft delete for blobs, and the restore window has to be shorter than the soft delete retention."
+    followUps: []
+  - level: scenario
+    q: "A script overwrote 50,000 blobs an hour ago. What do you use?"
+    a: "Point-in-time restore on the affected containers, back to just before the script ran. If it wasn't on, I'd fall back to previous versions if versioning was enabled."
+    followUps: []
+  - level: architecture
+    q: "Design protection for legal documents that must be kept and never altered."
+    a: "Immutable storage with a locked time-based retention policy for the originals, soft delete and versioning for working data, vaulted backup for account loss and RA-GZRS for read access during an outage."
+    followUps: []
+revision:
+  keyPoints:
+    - "Soft delete and versioning live inside the account."
+    - "Point-in-time restore is for block blobs in standard general-purpose v2 accounts without a hierarchical namespace."
+    - "Vaulted blob backup uses a Backup vault and can keep copies up to 10 years."
+    - "Azure Files backup uses a Recovery Services vault."
+    - "Immutability stops change and delete; redundancy does not."
+  mistakes:
+    - "Treating GRS as a backup."
+    - "Forgetting that in-account protection goes if the account goes."
+  examTips:
+    - "\"Survive storage account deletion\" = **vaulted backup**."
+    - "\"Cannot be modified or deleted for 5 years\" = **immutable storage**."
+    - "\"Restore a container to an earlier time\" = **point-in-time restore**."
+  quick:
+    - q: "Which vault protects blobs?"
+      a: "A Backup vault protects blobs."
+    - q: "Which vault protects Azure file shares?"
+      a: "A Recovery Services vault."
+    - q: "Which protection rewinds block blobs?"
+      a: "Point-in-time restore rewinds block blobs."
+    - q: "Which setting prevents changes and deletion?"
+      a: "Immutable storage prevents changes and deletion."
+    - q: "Is redundancy a backup?"
+      a: "No, redundancy isn't a backup: it copies your mistakes too."
+references:
+  - title: "Overview of Azure Blob backup"
+    url: https://learn.microsoft.com/azure/backup/blob-backup-overview
+  - title: "Point-in-time restore for block blobs"
+    url: https://learn.microsoft.com/azure/storage/blobs/point-in-time-restore-overview
+  - title: "About Azure Files backup"
+    url: https://learn.microsoft.com/azure/backup/azure-file-share-backup-overview
+related:
+  - "design-compute-backup-and-recovery"
+  - "design-nonrelational-data-high-availability"
+  - "design-database-backup-and-recovery"
+---
+
+## Start with a question
+
+<Story question="Azure keeps three copies of your files. So why can one wrong script still lose them all?">
+
+Because the three copies are **the same files**. Delete one, and all three say deleted. Copies protect you from broken hardware, not from a bad command.
+
+For that you need ways to **go back**, and at least one copy the script can't reach.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+You've got a box of drawings. **Soft delete** is a bin you can dig through for a while. **Versioning** keeps your old drawing when you paint over it. **Point-in-time restore** puts the whole box back to how it looked at breakfast.
+
+A **vaulted backup** is a copy at grandma's house. If your whole room is gone, hers is still safe.
+
+</Eli10>
+
+## Visual: blob and file recovery in motion
+
+Make three mistakes, each worse than the last, and see which safety net catches it.
+
+<Explainer id="arc-blob-safety-net" />
+
+## The technical explanation
+
+### Decision table
+
+| Requirement | Recommend |
+| --- | --- |
+| Get back a blob or container deleted by mistake | Blob and container soft delete |
+| Get back an overwritten blob | Versioning |
+| Roll back many blobs after a bad job | Point-in-time restore |
+| Keep a copy if the account is deleted or compromised | Vaulted backup (Backup vault) |
+| Data must not be altered or removed for years | Immutable storage with a locked policy |
+| File share: recover files quickly | Share snapshots and Azure Files backup |
+| File share: long retention, offsite | Azure Files vaulted backup (Recovery Services vault) |
+| Managed disk, frequent cheap points | Azure Disk Backup |
+
+### Vault choice
+
+| Workload | Vault |
+| --- | --- |
+| Blobs, managed disks, PostgreSQL flexible server, AKS | Backup vault |
+| Azure VMs, SQL or SAP HANA in VMs, Azure file shares | Recovery Services vault |
+
+### What rules an option out
+
+- **Geo-redundancy** is out for deletion and corruption.
+- **Point-in-time restore** is out for accounts with a hierarchical namespace (Data Lake Storage) and for premium accounts.
+- **Operational backup and soft delete** are out when the account itself can be lost, since they live inside it.
+- **Vaulted blob backup** restores to a different storage account, so it's out if the requirement is an in-place rewind.
+- **Versioning** isn't supported with a hierarchical namespace.
+
+<TryIt labs="arc-bc-blob-backup" text="Turn point-in-time restore on too early and read why, then add a Backup vault that needs a role before it can protect anything." />
+
+### Cost and effort
+
+Versions and deleted data take storage until they expire, so set a lifecycle rule to clear old versions. Vaulted backup adds a separate storage charge. The backup policy manages retention and saves you from writing scripts, which keeps administrative effort down.
+
+<Callout type="exam">
+Watch the difference between **recover** (soft delete, versions, restore) and **prevent** (immutability, resource lock). A delete lock protects the account from deletion, not the blobs inside from a script.
+</Callout>
+
+<DeepDive title="Operational and vaulted together">
+Azure Backup can configure both for blobs with one policy. Operational backup keeps a continuous point-in-time restore in the source account for up to 360 days. Vaulted backup copies on a daily or weekly schedule and keeps data for up to 10 years. Older vaulted points can take longer to restore.
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Proseware Legal (fictional)"
+  industry="Professional services"
+  problem="Case files sit in blob storage. A clerk's sync tool once deleted a folder, and contracts must be unchangeable for 8 years."
+  service="Soft delete, versioning and point-in-time restore on working containers, an immutable locked policy on the signed contracts container, and vaulted backup into a geo-redundant Backup vault."
+  why="Each layer answers a different failure: clerk error, alteration, and loss of the account."
+  outcome="A deleted folder comes back in minutes, and auditors can see that signed contracts can't be edited."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Documents, images and logs that people or jobs can delete.","Records with retention or immutability rules.","Ransomware protection with a separate copy."]}
+  avoid={["Immutability on data you need to change or delete for privacy requests.","Point-in-time restore on Data Lake accounts.","Calling replication a backup."]}
+  alternatives={["<strong>Lifecycle management</strong> for moving or expiring data.","<strong>Object replication</strong> to keep a second working copy."]}
+/>

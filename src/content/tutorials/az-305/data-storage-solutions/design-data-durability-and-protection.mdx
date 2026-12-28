@@ -1,0 +1,155 @@
+---
+title: "Design Data Durability: Redundancy, Immutability and Soft Delete"
+seoTitle: "Storage Redundancy and Immutability Design | AZ-305"
+description: "Design durable, tamper-resistant Azure Storage with LRS, ZRS, GRS or GZRS, read access, versioning, soft delete, immutability and resource locks."
+answer: "Use **redundancy** (**LRS, ZRS, GRS, GZRS**, plus read access) against hardware and site failures, **versioning and soft delete** against mistakes, **immutability** (time-based retention or legal hold) against deliberate change, and **resource locks** against deleting the account. Copies never replace the undo features."
+updated: 2026-12-28
+readingMinutes: 10
+keyTerms:
+  - term: "LRS and ZRS"
+    definition: "Three copies in one datacenter, or across three availability zones."
+  - term: "GRS and GZRS"
+    definition: "A copy in a paired region, added asynchronously. RA- variants allow reads there."
+  - term: "Soft delete"
+    definition: "Keeps deleted blobs, containers or shares for a set period."
+  - term: "Versioning"
+    definition: "Keeps previous versions of a blob automatically."
+  - term: "Immutable storage"
+    definition: "WORM: time-based retention policies and legal holds."
+interview:
+  - level: beginner
+    q: "What is the cheapest redundancy?"
+    a: "LRS, three copies in one datacenter."
+    followUps: []
+  - level: intermediate
+    q: "Does GRS protect against accidental deletion?"
+    a: "No. The deletion is replicated too. You need soft delete, versioning or backup."
+    followUps: []
+  - level: architecture
+    q: "Design storage for records that must survive a region loss and can't be altered for seven years."
+    a: "RA-GZRS or GZRS for region and zone failures, versioning and soft delete for mistakes, a locked time-based retention policy for the records, a resource lock on the account and tight RBAC. Then I test the recovery."
+    followUps: []
+revision:
+  keyPoints:
+    - "Designed durability: LRS 11 nines, ZRS 12 nines, GRS and GZRS 16 nines."
+    - "Geo replication is asynchronous, so a regional loss can lose the newest writes."
+    - "RA-GRS and RA-GZRS allow reads from the secondary at any time."
+    - "A locked retention policy can be extended, not shortened or removed."
+    - "A resource lock protects the account, not individual blobs."
+  mistakes:
+    - "Treating redundancy as a backup."
+    - "Locking a retention policy before testing it."
+    - "Expecting the secondary to be fully up to date."
+  examTips:
+    - "Zone failure means ZRS. Region failure means GRS or GZRS."
+    - "Read during a regional outage means RA- access."
+    - "Cannot be modified or deleted means immutability policy."
+  quick:
+    - q: "Survives a zone failure?"
+      a: "ZRS and GZRS both survive a zone failure."
+    - q: "Survives a region failure?"
+      a: "GRS, GZRS and their RA- forms."
+    - q: "Undo an overwrite?"
+      a: "Versioning lets you undo an overwrite."
+    - q: "Stop any change for a set period?"
+      a: "Time-based retention policy."
+    - q: "Open-ended hold for a court case?"
+      a: "A legal hold keeps data for an open-ended time, such as a court case."
+references:
+  - title: "Azure Storage redundancy"
+    url: https://learn.microsoft.com/en-us/azure/storage/common/storage-redundancy
+  - title: "Immutable storage for blobs"
+    url: https://learn.microsoft.com/en-us/azure/storage/blobs/immutable-storage-overview
+related:
+  - "balance-storage-features-performance-cost"
+  - "design-unstructured-data-backup"
+  - "design-nonrelational-data-high-availability"
+---
+
+## Start with a question
+
+<Story question="If you photocopy a torn page five times, how many good pages do you have?">
+
+Keeping copies helps when one is lost. It doesn't help when you change the page by mistake and every copy gets updated.
+
+So you need two ideas: **copies in different places** and a way to **go back or forbid changes**.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+**Redundancy**: spare copies far apart.
+
+**Soft delete and versions**: the bin and the history.
+
+**Immutability**: written in ink that nobody can rub out until the date.
+
+</Eli10>
+
+## Visual: copies and undo in motion
+
+Delete a file on purpose and watch every copy disappear with it, then see what brings it back.
+
+<Explainer id="arc-copies-vs-undo" />
+
+## The technical explanation
+
+### Decision table
+
+| Requirement | Recommend |
+| --- | --- |
+| Lowest cost, data can be recreated | LRS |
+| Keep running if a zone fails | ZRS |
+| Survive a region loss | GRS or GZRS |
+| Read data while the primary region is down | RA-GRS or RA-GZRS |
+| Undo a delete or overwrite | Soft delete and versioning |
+| Records can't change for a period | Time-based retention policy |
+| Keep until an investigation ends | Legal hold |
+| Stop the account being deleted | Delete lock |
+
+### What rules an option out
+
+- **LRS** is out when a datacenter loss is unacceptable.
+- **ZRS alone** is out for a region-level requirement.
+- **Geo options** are out when data must not leave the region.
+- **Locked immutability** is out if anyone might need to delete early, because nobody can.
+
+```bash
+az storage account blob-service-properties update -g rg-arc-durable -n starcbank01 --enable-versioning true --enable-delete-retention true --delete-retention-days 30
+az storage container immutability-policy create --account-name starcbank01 -c statements --period 2555
+```
+
+Recovery through backup vaults and region failover plans belong to business continuity. Here you're choosing how durable and tamper resistant the store is.
+
+<TryIt labs="arc-data-durability" text="Set GZRS and versioning, lock a retention policy, then try to delete it." />
+
+<Callout type="exam">
+Read which **failure** is named: disk, datacenter, zone, region, human mistake or deliberate tampering. Each has a different control, and the exam likes to offer redundancy as the wrong fix for a human mistake.
+</Callout>
+
+<DeepDive title="Version-level and container-level immutability">
+
+Container-level policies apply to everything in the container. **Version-level** immutability lets you set rules on the account, container or individual blob version. Versioning is required for the latter.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Bank (fictional)"
+  industry="Banking"
+  problem="Statements must survive a regional disaster, be readable during it, be unchangeable for seven years and be recoverable if a script deletes the wrong folder."
+  service="RA-GZRS, versioning and soft delete, a locked seven-year retention policy and a delete lock on the account."
+  why="Redundancy covers disasters, versioning and soft delete cover mistakes, immutability covers tampering. GRS alone was rejected because it copies deletions."
+  outcome="Auditors accept the retention evidence and a bad script can be undone."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Geo redundancy for region-level requirements.", "Immutability for regulated records.", "Soft delete and versioning almost everywhere."]}
+  avoid={["Calling replication a backup.", "Locking policies without a test run.", "Geo redundancy where residency rules forbid it."]}
+  alternatives={["<strong>Azure Backup</strong> for vaulted copies.", "<strong>Object replication</strong> to copy blobs between accounts you choose.", "<strong>Azure confidential ledger</strong> for tamper-evident records."]}
+/>

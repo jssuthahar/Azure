@@ -1,0 +1,155 @@
+---
+title: "Choose an Unstructured Store: Blob, Files, NetApp Files and Disks"
+seoTitle: "Blob vs Files vs NetApp Files vs Disks | AZ-305"
+description: "Recommend Blob Storage, Data Lake Storage, Azure Files, Azure NetApp Files or managed disks for unstructured data from protocol and access needs."
+answer: "Choose by **how the data is reached**. **Blob Storage** for objects over HTTPS, **Data Lake Storage** (hierarchical namespace) for analytics, **Azure Files** for SMB or NFS shares, **Azure NetApp Files** for demanding enterprise file workloads and **managed disks** for block storage attached to a VM."
+updated: 2026-12-28
+readingMinutes: 9
+keyTerms:
+  - term: "Blob Storage"
+    definition: "Object storage for files of any type, reached over HTTPS or SDKs."
+  - term: "Data Lake Storage"
+    definition: "Blob Storage with a hierarchical namespace: real folders and access control lists."
+  - term: "Azure Files"
+    definition: "Managed file shares over SMB, or NFS on SSD shares (NFS on HDD is in preview)."
+  - term: "Azure NetApp Files"
+    definition: "A file service with NFS and SMB volumes and selectable service levels."
+  - term: "Managed disk"
+    definition: "Block storage for a virtual machine."
+interview:
+  - level: beginner
+    q: "When would you choose Azure Files over Blob Storage?"
+    a: "When an application or user needs a normal file share with a drive letter or mount point."
+    followUps: []
+  - level: intermediate
+    q: "What changes when you enable a hierarchical namespace?"
+    a: "Folders become real objects, renames are fast and you can use ACLs, which helps analytics engines."
+    followUps: []
+  - level: architecture
+    q: "How would you replace an on-premises file server estate?"
+    a: "Azure Files for ordinary shares, with Azure File Sync where offices need a local cache. NetApp Files for the heavy workloads that need high throughput. I'd check identity, protocol and latency before picking."
+    followUps: []
+revision:
+  keyPoints:
+    - "Objects over HTTPS: Blob. Analytics on folders: Data Lake Storage."
+    - "Mapped drive or lift-and-shift share: Azure Files."
+    - "Azure File Sync caches Azure Files on Windows Servers."
+    - "NetApp Files service levels: Standard, Premium, Ultra and Flexible."
+    - "Premium SSD v2 and Ultra disks are for high-performance VM data disks and can't be OS disks."
+  mistakes:
+    - "Using Blob Storage where an app expects a file share."
+    - "Turning on the hierarchical namespace without checking feature support."
+    - "Picking NetApp Files for a small office share."
+  examTips:
+    - "SMB share with minimal change means Azure Files."
+    - "Big data analytics with ACLs means Data Lake Storage."
+    - "SAP or HPC shared files with high throughput suggests NetApp Files."
+  quick:
+    - q: "Object storage for images?"
+      a: "Blob Storage is the object store for images."
+    - q: "Mountable SMB share?"
+      a: "Azure Files gives you a mountable SMB share."
+    - q: "What turns Blob into a data lake?"
+      a: "A hierarchical namespace."
+    - q: "Cache Azure Files on-premises?"
+      a: "Azure File Sync caches Azure Files on-premises."
+    - q: "Block storage for a VM?"
+      a: "Managed disks are the block storage for a VM."
+references:
+  - title: "Introduction to Azure Storage"
+    url: https://learn.microsoft.com/en-us/azure/storage/common/storage-introduction
+  - title: "Azure NetApp Files service levels"
+    url: https://learn.microsoft.com/en-us/azure/azure-netapp-files/azure-netapp-files-service-levels
+  - title: "Azure managed disk types"
+    url: https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types
+related:
+  - "balance-storage-features-performance-cost"
+  - "migrate-unstructured-data"
+  - "design-unstructured-data-backup"
+---
+
+## Start with a question
+
+<Story question="You have photos, a shared drive and a database disk. Would you keep all three in the same cupboard?">
+
+Home storage differs too. A **warehouse** holds labelled parcels (blobs). A **shared cupboard** everyone opens is a file share. The **drawer built into your desk** is a disk, used by one desk at a time.
+
+Ask how the data gets opened, and the store picks itself.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+**Blob**: a giant box of files you fetch by name.
+
+**Files**: a shared folder many computers can open.
+
+**Disk**: the hard drive inside one computer.
+
+</Eli10>
+
+## Visual: the storage choices in motion
+
+Five kinds of data arrive at the door. Watch how each one is opened, and where it should live.
+
+<Explainer id="arc-where-files-go" />
+
+## The technical explanation
+
+### Decision table
+
+| Requirement | Recommend |
+| --- | --- |
+| Images, video, backups, served over HTTPS | Blob Storage |
+| Spark or SQL engines over folders with ACLs | Data Lake Storage (hierarchical namespace) |
+| SMB shares for users or lifted apps | Azure Files |
+| NFS share for Linux apps | Azure Files on SSD with NFS (HDD is preview only), or NetApp Files |
+| SAP, HPC or databases on shared files, very high throughput | Azure NetApp Files |
+| Disk for one VM | Managed disks (Premium SSD v2 or Ultra for the highest performance) |
+
+For new Azure Files shares, Microsoft recommends the **provisioned v2** billing model: you set storage, IOPS and throughput separately.
+
+### What rules an option out
+
+- **Blob** is out when the app needs a file system with SMB or NFS semantics (NFS 3.0 on blob has its own limits).
+- **Azure Files** is out when throughput and latency needs exceed what shares offer.
+- **NetApp Files** is out for small, simple or cost-sensitive shares.
+- **Disks** are out for sharing data between many machines in the general case.
+
+```bash
+az storage account create -g rg-arc-files -n starclake01 --kind StorageV2 --enable-hierarchical-namespace true
+az netappfiles pool create -g rg-arc-files -a anf-arc01 -p pool1 -l eastus --service-level Premium --size 4
+```
+
+<TryIt labs="arc-data-storage-choice" text="Build a data lake, watch an NFS share get refused and create a NetApp capacity pool." />
+
+<Callout type="exam">
+Watch the **protocol** words: SMB, NFS, HTTPS, block. Then the **performance** words. Backup design for these stores is a separate objective.
+</Callout>
+
+<DeepDive title="Identity for file shares">
+
+Azure Files supports identity-based access over SMB with on-premises AD DS, Microsoft Entra Domain Services or Microsoft Entra Kerberos. That decision often matters more than the capacity numbers when you replace a file server.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Lamna Media (fictional)"
+  industry="Media"
+  problem="Editors mount shared drives from two offices, a render farm needs fast NFS, finished videos are streamed to customers and analysts query viewing logs."
+  service="Azure Files with File Sync for office shares, NetApp Files for rendering, Blob Storage behind a CDN for video and Data Lake Storage for logs."
+  why="Each protocol and speed need gets the fitting store. A single Blob account for everything was rejected because editors need SMB shares."
+  outcome="Editors keep their drive letters and the render queue gets faster storage."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Blob for internet-facing and archival objects.", "Azure Files for managed shares.", "NetApp Files for heavy enterprise file workloads."]}
+  avoid={["One store for every need.", "Hierarchical namespace without checking compatibility.", "Premium services for cold, rarely used data."]}
+  alternatives={["<strong>Azure Elastic SAN</strong> for pooled block storage.", "<strong>OneLake</strong> when the estate is built on Microsoft Fabric.", "<strong>A database</strong> when the data is structured and queried."]}
+/>

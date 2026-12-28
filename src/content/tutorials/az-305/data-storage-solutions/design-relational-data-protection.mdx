@@ -1,0 +1,158 @@
+---
+title: "Design Relational Data Protection: Encryption, Masking and Access"
+seoTitle: "Azure SQL Data Protection: TDE, Masking, RLS | AZ-305"
+description: "Protect Azure SQL data by choosing TDE, Always Encrypted, dynamic data masking, row-level security, ledger, classification and private access."
+answer: "Layer the controls by **who must not see the data**. **TDE** protects files and backups, **Always Encrypted** hides columns even from database administrators, **dynamic data masking** hides values in query results, **row-level security** limits which rows return, and **Microsoft Entra authentication** with **private endpoints** controls who connects."
+updated: 2026-12-28
+readingMinutes: 10
+keyTerms:
+  - term: "Transparent data encryption (TDE)"
+    definition: "Encrypts database files and backups at rest. On by default for new Azure SQL databases."
+  - term: "Always Encrypted"
+    definition: "Client-side column encryption: the database never holds the keys. Secure enclaves allow richer queries."
+  - term: "Dynamic data masking"
+    definition: "Hides parts of values in query results for users without unmask permission."
+  - term: "Row-level security"
+    definition: "A predicate that decides which rows each user can read or change."
+  - term: "Ledger"
+    definition: "Tamper-evidence for tables, so you can prove data wasn't altered."
+interview:
+  - level: beginner
+    q: "What does TDE protect against?"
+    a: "Someone getting the data files or backups. It doesn't stop a user who can already query the database."
+    followUps: []
+  - level: intermediate
+    q: "Masking or Always Encrypted for card numbers that DBAs must not see?"
+    a: "Always Encrypted. Masking only changes what's shown, and administrators see the real value."
+    followUps: []
+  - level: architecture
+    q: "Design data protection for a multi-clinic patient database."
+    a: "Entra-only sign-in, a private endpoint and no public access, TDE with a customer-managed key if policy asks, classification and auditing, row-level security per clinic, masking for support staff and Always Encrypted for the few columns admins must never read."
+    followUps: []
+revision:
+  keyPoints:
+    - "TDE can use a Microsoft-managed key or your own key in Key Vault."
+    - "Always Encrypted keys stay with the client, so it limits some query features."
+    - "Masking isn't a security boundary against administrators."
+    - "Row-level security filters rows inside the database for every client."
+    - "Ledger proves tampering, it doesn't prevent reading."
+  mistakes:
+    - "Using masking to keep data from database administrators."
+    - "Assuming TDE protects query results."
+    - "Filtering rows only in application code."
+  examTips:
+    - "Hide from DBAs means Always Encrypted."
+    - "Limit rows per user means row-level security."
+    - "Show partial values means dynamic data masking."
+  quick:
+    - q: "Which feature is on by default?"
+      a: "Transparent data encryption."
+    - q: "Can admins see masked data?"
+      a: "Yes, admins can see masked data."
+    - q: "Where are Always Encrypted keys held?"
+      a: "On the client side, for example in Key Vault reached by the app."
+    - q: "Which feature gives tamper evidence?"
+      a: "The ledger feature gives tamper evidence."
+    - q: "How do you remove the public endpoint risk?"
+      a: "Use a private endpoint and disable public network access."
+references:
+  - title: "Always Encrypted"
+    url: https://learn.microsoft.com/en-us/sql/relational-databases/security/encryption/always-encrypted-database-engine
+  - title: "Dynamic data masking"
+    url: https://learn.microsoft.com/en-us/azure/azure-sql/database/dynamic-data-masking-overview
+  - title: "Azure SQL security overview"
+    url: https://learn.microsoft.com/en-us/azure/azure-sql/database/security-overview
+related:
+  - "design-secrets-keys-certificates"
+  - "optimize-network-security"
+  - "design-compliance-solution"
+---
+
+## Start with a question
+
+<Story question="If the support agent, the database administrator and a thief with a backup all want the card number, is one lock enough?">
+
+Picture a hotel. The **safe** protects things if someone carries it off. A **curtain** hides the view from visitors walking past. A **room key** opens only your door. A **sealed envelope** that staff can carry but can't open protects a letter from the staff too.
+
+TDE, masking, row-level security and Always Encrypted are those four.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+**TDE**: locks the drawer the files live in.
+
+**Masking**: covers part of a number with your thumb.
+
+**Row-level security**: you only see your own page.
+
+**Always Encrypted**: even the librarian can't read it.
+
+</Eli10>
+
+## Visual: database protection in motion
+
+One card number, four people who shouldn't see it. Watch which control stops each of them.
+
+<Explainer id="arc-who-cannot-see" />
+
+## The technical explanation
+
+### Decision table
+
+| Requirement | Recommend |
+| --- | --- |
+| Data and backups unreadable if stolen | TDE (default) |
+| You must control and revoke the encryption key | TDE with a customer-managed key in Key Vault |
+| Database administrators must not read a column | Always Encrypted |
+| Same, plus pattern matching or range queries | Always Encrypted with secure enclaves |
+| Support staff see only part of a value | Dynamic data masking |
+| Users see only their own rows | Row-level security |
+| Prove records weren't altered | Ledger |
+| Find and label sensitive columns | Data discovery and classification |
+| No passwords, no public access | Entra-only authentication and private endpoint |
+
+### What rules an option out
+
+- **Masking** is out when the reader is an administrator.
+- **Always Encrypted** is out when the database must compute freely over the column, unless enclaves cover the operation. It also needs driver and application changes.
+- **Customer-managed TDE** adds risk: lose the key and you lose the data. The vault needs soft delete and purge protection.
+
+```sql
+ALTER TABLE dbo.Patients ALTER COLUMN Email ADD MASKED WITH (FUNCTION = 'email()');
+CREATE SECURITY POLICY dbo.ClinicFilter
+  ADD FILTER PREDICATE dbo.fn_clinic(ClinicId) ON dbo.Patients WITH (STATE = ON);
+```
+
+<TryIt labs="arc-data-sql-protect" text="Label a column, mask it and filter rows. The shell simulates the SQL, nothing real runs." />
+
+<Callout type="exam">
+Match the control to the **reader** being blocked. Thief with a backup: TDE. Privileged administrator: Always Encrypted. Support staff: masking. Other tenants: row-level security. Backup and failover protection belongs to business continuity.
+</Callout>
+
+<DeepDive title="In transit and audit">
+
+Azure SQL connections use TLS, and you can set the minimum TLS version on the server. Turn on **auditing** to Log Analytics or storage so you can see who read sensitive data, and use Microsoft Defender for SQL to flag suspicious activity.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Woodgrove Health (fictional)"
+  industry="Healthcare"
+  problem="Patient data for 30 clinics sits in one database. Support staff need to confirm an email without seeing it all, each clinic must see only its patients, and the hosting team must never read national ID numbers. The regulator wants the company to control the encryption key."
+  service="Row-level security per clinic, masking on email, Always Encrypted on the national ID, TDE with a customer-managed key in Key Vault and Entra-only sign-in through a private endpoint."
+  why="Each requirement gets the control that fits its reader. Masking alone was rejected for the ID because administrators can see through it."
+  outcome="The design passes review with no shared passwords and no public endpoint."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Layered protection for personal or payment data.", "Customer-managed keys when policy demands key control.", "Row-level security for shared multi-tenant tables."]}
+  avoid={["Masking as your only protection.", "Always Encrypted on every column.", "Customer-managed keys without purge protection."]}
+  alternatives={["<strong>Separate databases per tenant</strong> for stronger isolation.", "<strong>Azure confidential computing</strong> options for data in use.", "<strong>Microsoft Purview</strong> for classification across many stores."]}
+/>

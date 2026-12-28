@@ -1,0 +1,152 @@
+---
+title: "Design a Caching Solution: Azure Managed Redis and CDN"
+seoTitle: "Caching Design: Managed Redis and Front Door | AZ-305"
+description: "Recommend caching for AZ-305: Azure Managed Redis tiers, cache-aside and expiry, private access and when edge caching with Azure Front Door fits better."
+answer: "Cache what's read often and changes rarely. Use **Azure Managed Redis** for data your app shares between instances (query results, sessions, leaderboards), with a **TTL** and **cache-aside**. Use **Azure Front Door** caching (CDN) for static files and public content close to users. Azure Cache for Redis is being retired, so design new workloads on Managed Redis."
+updated: 2026-12-28
+readingMinutes: 9
+keyTerms:
+  - term: "Cache-aside"
+    definition: "Read the cache first; on a miss load from the database and store the result."
+  - term: "TTL"
+    definition: "Time to live: how long a cached item is kept before it expires."
+  - term: "Invalidation"
+    definition: "Removing or updating a cached item when the source data changes."
+  - term: "Azure Managed Redis"
+    definition: "Microsoft's managed Redis Enterprise service with Memory Optimized, Balanced, Compute Optimized and Flash Optimized tiers."
+  - term: "Edge caching"
+    definition: "Serving content from points of presence near users, using a CDN such as Azure Front Door."
+interview:
+  - level: beginner
+    q: "Why add a cache?"
+    a: "To answer repeated reads quickly and take load off the database."
+    followUps: []
+  - level: intermediate
+    q: "How do you keep a cache from serving stale data?"
+    a: "Set a sensible TTL and delete or refresh the key when the source changes. Decide how stale each kind of data is allowed to be."
+    followUps: []
+  - level: architecture
+    q: "Design caching for a global product catalogue."
+    a: "I'd serve images and public pages from Front Door edge caching, cache query results in Managed Redis with cache-aside and TTLs, invalidate on price changes, use a private endpoint and Entra authentication, and make sure the app still works when the cache is cold or down."
+    followUps: []
+revision:
+  keyPoints:
+    - "Managed Redis: shared application data, sessions and search."
+    - "Front Door: static and public content at the edge."
+    - "Memory Optimized, Balanced, Compute Optimized, Flash Optimized tiers."
+    - "Azure Cache for Redis Basic, Standard and Premium retire on 30 September 2028."
+    - "Pick clustering policy and modules at creation."
+  mistakes:
+    - "Caching data that must always be current, such as an account balance used for payment."
+    - "No TTL and no invalidation."
+    - "Treating a cache as the only copy of data."
+  examTips:
+    - "\"Reduce database reads\" points to a Redis cache."
+    - "\"Static content for users worldwide\" points to Front Door (CDN)."
+    - "\"Session state across instances\" points to Redis."
+    - "\"Azure Cache for Redis\" answers are being replaced by Azure Managed Redis."
+  quick:
+    - q: "What pattern loads on a cache miss?"
+      a: "The cache-aside pattern loads data on a cache miss."
+    - q: "Which service caches at the edge?"
+      a: "Azure Front Door caches at the edge."
+    - q: "Which Redis tier keeps cold data on NVMe?"
+      a: "The Flash Optimized tier keeps cold data on NVMe."
+    - q: "What removes stale entries after time?"
+      a: "A TTL removes stale entries after a set time."
+    - q: "When do Azure Cache for Redis Enterprise tiers retire?"
+      a: "The Enterprise tiers of Azure Cache for Redis retire on 31 March 2027."
+references:
+  - title: "What is Azure Managed Redis"
+    url: https://learn.microsoft.com/azure/redis/overview
+  - title: "Azure Cache for Redis retirement FAQ"
+    url: https://learn.microsoft.com/azure/azure-cache-for-redis/retirement-faq
+  - title: "Cache-aside pattern"
+    url: https://learn.microsoft.com/azure/architecture/patterns/cache-aside
+  - title: "Caching with Azure Front Door"
+    url: https://learn.microsoft.com/azure/frontdoor/front-door-caching
+related:
+  - "design-api-integration"
+  - "optimize-network-performance"
+  - "design-load-balancing-and-routing"
+---
+
+## Start with a question
+
+<Story question="Why does your fridge hold milk when the shop sells it fresh?">
+
+Because walking to the shop every time you want tea would be silly. You keep a little nearby, check the date and replace it when it's off. A **cache** does the same for data: close, quick and with an expiry date.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Your desk drawer holds the pencils you use every day.
+
+The big cupboard down the hall holds everything. You check the drawer first. If it's empty, you go to the cupboard and put one in the drawer for next time.
+
+</Eli10>
+
+## Visual: caching in motion
+
+Load the same page a thousand times and watch the database stop working so hard.
+
+<Explainer id="arc-cache-it" />
+
+## The technical explanation
+
+### From requirement to choice
+
+| Requirement | Recommend | Rules out |
+| --- | --- | --- |
+| Shared cache of query results across app instances | Azure Managed Redis | In-memory cache inside one instance |
+| Static files and public pages for global users | Front Door caching | Redis |
+| Large data set, cost matters, some latency is fine | Flash Optimized tier | Compute Optimized |
+| Very high throughput | Compute Optimized tier | Memory Optimized |
+| Modest traffic, lots of memory, dev and test | Memory Optimized tier | Compute Optimized |
+| Survive node failure | High availability enabled | A single-node setup |
+| Active geo-replication | Balanced B3 or larger, or other in-memory tiers | Balanced B0, B1 and Flash Optimized |
+
+### Design the behaviour
+
+- Use **cache-aside** with a **TTL** and invalidate on change.
+- Plan for a **miss storm**: if the cache restarts, the database must cope.
+- Connect over a **private endpoint** and authenticate with Microsoft Entra ID instead of access keys.
+- Store only what you can rebuild, or turn on persistence if you can't.
+
+### Trade-offs
+
+A cache adds cost and a new way to be wrong (stale data). It pays off when reads heavily outnumber writes. If your database is under load because of a bad query, fix the query first.
+
+<TryIt labs="arc-ap-cache" text="Try a search module with the wrong clustering policy, then create the cache that works." />
+
+<Callout type="exam">
+Separate **application data** (Redis) from **content delivery** (Front Door). A question about images for users worldwide isn't solved by a Redis cache.
+</Callout>
+
+<DeepDive title="Caching isn't a database">
+
+Redis can hold data with persistence, but a cache-first design that can't rebuild from the source is a fragile database. Decide which system owns the truth. Everything else should be disposable.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fabrikam Outlet (fictional)"
+  industry="Retail"
+  problem="On sale days the product database hits its limit, shoppers in other countries load images slowly, and prices can't be more than a minute old."
+  service="Azure Managed Redis with cache-aside and a 60-second TTL for prices, and Front Door caching for images."
+  why="Redis removes most repeated reads and the edge serves images near shoppers, while the TTL meets the freshness rule."
+  outcome="Database load drops and pages stay quick during sales."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Read-heavy data that tolerates a short delay.","Session state shared across instances.","Static content delivered to many places."]}
+  avoid={["Data that must be exact at every read.","Write-heavy workloads with little repeat reading.","Hiding a slow query you should fix."]}
+  alternatives={["<strong>Database read replicas</strong> for read scale with SQL.","<strong>Azure Cosmos DB integrated cache</strong> with a dedicated gateway.","<strong>App Service local cache</strong> for site content only."]}
+/>

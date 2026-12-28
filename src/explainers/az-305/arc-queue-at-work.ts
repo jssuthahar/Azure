@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-queue-at-work', lesson: 'design-messaging-architecture',
+  main: 'The kitchen crashed. <em>No order was lost.</em>', sub: 'Storage queues, Service Bus queues, topics and dead letters.',
+  summary: 'An order site calls a kitchen service directly and loses orders when it crashes. A queue holds the orders until a worker is ready. Service Bus adds topics, ordered sessions, duplicate detection and a dead-letter queue. Storage queues suit simple, large backlogs.',
+  nodes: { web: 'app|Order site|lunch rush|0,1', q: 'layers|Service Bus queue|orders wait here|1,1', kit: 'gear|Kitchen service|one at a time|2,1', dl: 'warn|Dead-letter queue|orders that fail|1,2', top: 'chat|Topic|a copy for each|1,0', bill: 'coin|Billing|wants a copy|2,0', sq: 'disk|Storage queue|simple and cheap|0,2', eg: 'bolt|Event Grid|just the news|0,0', rec: 'users|Support team|look into it|2,2' },
+  steps: [
+    { title: 'Calling directly', key: 'directly', desc: 'If the kitchen is down, the order fails.', status: 'site → kitchen', say: "It's the lunch rush. The order site calls the kitchen service directly. Then the kitchen crashes, and every order in that minute is lost.", on: 'web kit', down: 'kit', send: ['web>kit order!bad'], tag: { kit: 'crashed!bad' } },
+    { title: 'Put a queue between them', key: 'a queue', desc: 'The site drops off the order and moves on.', status: 'site → queue → kitchen', say: "Put a queue in the middle. The site drops off the order and is done. The kitchen is still down, but the orders are safe in line, waiting.", on: 'q', down: 'kit', ok: 'q', send: ['web>q order 1!ok', 'web>q order 2!ok'], tag: { q: '2 waiting!warn' } },
+    { title: 'Back up, catch up', key: 'catch up', desc: 'The worker takes messages when it can and confirms each one.', status: 'receive → do the work → complete', say: "The kitchen comes back and works through the line at its own speed. Each message leaves the queue only when the work is really finished.", ok: 'kit', send: ['q>kit order 1!ok', 'q>kit order 2!ok'] },
+    { title: 'One order that always fails', key: 'always fails', desc: 'After too many tries, it moves to the dead-letter queue.', status: 'dead-letter after 10 tries', say: "One order is broken and fails every time. Service Bus gives up after several tries and moves it aside to the dead-letter queue, so it doesn't block the rest.", on: 'dl rec', warn: 'dl', send: ['q>dl bad order!bad', 'dl>rec please check!warn'] },
+    { title: 'Two teams want it: a topic', key: 'a topic', desc: 'Each subscription gets its own copy. Sessions keep related messages in order.', status: 'topic + subscriptions', say: "Now billing wants every order too. A topic gives each subscriber its own copy. Need one customer's messages in strict order? Service Bus sessions do that.", on: 'top bill', ok: 'kit bill', send: ['web>top order', 'top>bill copy!ok', 'top>kit copy!ok'] },
+    { title: 'When simple is enough', key: 'simple', desc: 'Storage queues for basic, large backlogs. Event Grid for announcements.', status: 'Storage queue · Event Grid', say: "If all you need is a cheap line of small messages, an Azure Storage queue is enough. And if you only announce that something happened, that's Event Grid's job.", on: 'sq eg', hot: 'sq eg' },
+  ],
+  end: ['Let the work wait safely', 'Storage queue for simple lines, Service Bus for topics, order, duplicates and dead letters.'],
+});

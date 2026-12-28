@@ -1,0 +1,153 @@
+---
+title: "Design Management Groups, Subscriptions and Resource Groups"
+seoTitle: "Management Groups and Subscription Design | AZ-305"
+description: "Design management groups, subscriptions and resource groups for AZ-305: landing zone layout, scale and billing boundaries, and policy inheritance."
+answer: "Use **management groups** to apply **policy and access** across many subscriptions, **subscriptions** as **scale, billing and policy boundaries**, and **resource groups** for resources that share a **life cycle**. Keep the tree **flat**, with an **intermediate root**, **platform**, **landing zones**, **sandbox** and **decommissioned** groups, and don't mirror your org chart."
+updated: 2026-12-28
+readingMinutes: 11
+keyTerms:
+  - term: "Management group"
+    definition: "A container above subscriptions; policy and role assignments inherit to everything under it."
+  - term: "Subscription"
+    definition: "A unit of billing, management, quota and scale."
+  - term: "Resource group"
+    definition: "A container for resources that are deployed and deleted together."
+  - term: "Azure landing zone"
+    definition: "A pre-designed structure of management groups, subscriptions and policy for running workloads."
+  - term: "Subscription vending"
+    definition: "An automated process that creates a subscription with its guardrails when a team asks."
+interview:
+  - level: beginner
+    q: "What's the difference between a subscription and a resource group?"
+    a: "A subscription is billed and has its own limits. A resource group is a folder inside it for things that live and die together."
+    followUps: []
+  - level: intermediate
+    q: "Why use management groups instead of assigning policy per subscription?"
+    a: "Assign once and every subscription under the group inherits it, including ones you add next year."
+    followUps: []
+  - level: scenario
+    q: "Production and development of one app share a subscription. Is that a problem?"
+    a: "Often, yes. One team's test can use up quota or change access that affects production. I'd split them into two subscriptions under the same management group, because environments aren't a reason for separate management groups."
+    followUps: []
+  - level: architecture
+    q: "Design the hierarchy for a company with central IT, 30 app teams and EU data rules."
+    a: "An intermediate root under the tenant root, platform groups for management, identity, connectivity and security, landing zones split into corp and online, sandbox and decommissioned. EU residency is enforced by policy where needed, subscriptions are vended per workload, and platform rights at management group level go through PIM."
+    followUps: []
+revision:
+  keyPoints:
+    - "Management groups carry governance; up to six levels below the root, three or four in practice."
+    - "Subscriptions are scale, billing and policy boundaries."
+    - "Resource groups share a life cycle and aren't nested."
+    - "Group by how you govern, not by org chart or by dev, test and prod."
+    - "Set a default management group so new subscriptions don't land at the root."
+  mistakes:
+    - "Creating management groups that copy the company org chart."
+    - "Assigning workload teams roles at management group scope."
+  examTips:
+    - "\"Apply to all current and future subscriptions\" means assign at a management group."
+    - "\"Exceeds subscription limits\" means add subscriptions."
+  quick:
+    - q: "How deep can management groups go?"
+      a: "Six levels, not counting the root or subscriptions."
+    - q: "How many parents can a subscription have?"
+      a: "A subscription can have only one parent."
+    - q: "Where do new subscriptions go by default?"
+      a: "The tenant root management group, unless you set a default."
+    - q: "Are resource groups nested?"
+      a: "No, resource groups can't be nested."
+    - q: "Which group is for experiments?"
+      a: "The sandbox management group is for experiments."
+references:
+  - title: "Management groups in the Azure landing zone"
+    url: https://learn.microsoft.com/azure/cloud-adoption-framework/ready/landing-zone/design-area/resource-org-management-groups
+  - title: "Subscription design"
+    url: https://learn.microsoft.com/azure/cloud-adoption-framework/ready/landing-zone/design-area/resource-org-subscriptions
+  - title: "Management groups overview"
+    url: https://learn.microsoft.com/azure/governance/management-groups/overview
+related:
+  - "design-resource-tagging-strategy"
+  - "design-compliance-solution"
+  - "design-azure-resource-authorization"
+---
+
+## Start with a question
+
+<Story question="If you had 40 subscriptions, would you set the same rule 40 times?">
+
+A school district sets one uniform rule for every school. Each school has its own budget, and each classroom keeps its own supplies.
+
+Azure works the same way: **management groups** carry the rules, **subscriptions** hold the budgets, **resource groups** hold the things used together.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Big folders hold smaller folders. A rule stuck on a **big folder** works on everything inside.
+
+A **subscription** is a wallet with its own limit. A **resource group** is a box of toys you tidy away all at once.
+
+</Eli10>
+
+## Visual: the management group tree in motion
+
+Build the tree one branch at a time and watch a single rule reach every subscription.
+
+<Explainer id="arc-policy-tree" />
+
+## The technical explanation
+
+### What goes at each level
+
+| Requirement | Recommend | Rules out |
+| --- | --- | --- |
+| Same policy or access for many subscriptions | **Management group** assignment | Copying per subscription |
+| Separate billing, quota or a compliance boundary | **Separate subscription** | A resource group |
+| Resources deployed and deleted together | **Resource group** | A tag |
+| Report across groups by owner or cost center | **Tags** | New management groups |
+| Dev, test and prod of one workload | **Separate subscriptions** under one management group | Management groups per environment |
+
+### A shape that works
+
+The Azure landing zone layout is: **Tenant root** then an **intermediate root** named for the company, with four branches.
+
+- **Platform**: management, connectivity, identity and security subscriptions.
+- **Landing zones**: workloads, split by need, such as **Corp** (connected to the corporate network) and **Online** (internet facing).
+- **Sandboxes**: experiments, isolated, with looser rules.
+- **Decommissioned**: subscriptions on the way out.
+
+Keep it to **three or four levels** (six is the limit). Keep assignments at the tenant root few. Set a **default management group** and require authorization to create new ones.
+
+**Cost and complexity:** more subscriptions cost nothing in themselves but need networking, access and monitoring for each, so automate with **subscription vending**. A very deep tree makes inherited policy hard to debug.
+
+<TryIt labs="arc-landing-zone" text="Build the tree, assign one rule to the landing zones and watch a subscription inherit it." />
+
+<Callout type="exam">
+"Minimize administrative effort" across subscriptions = **management group**. "Separate limits or billing" = **subscription**. "Delete together" = **resource group**. Don't pick a management group per environment or per department just because they exist.
+</Callout>
+
+<DeepDive title="Resource group location">
+
+A resource group has a region, which holds its metadata. Resources inside can be in other regions. Pick one near your operations, because management actions on the group depend on that region.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Alpine Ski House (fictional)"
+  industry="Retail and hospitality"
+  problem="One subscription holds everything, the core quota runs out every ski season, and each new project reinvents its own rules. Payment workloads need stricter controls."
+  service="An intermediate root, platform and landing zone management groups, separate production and test subscriptions per major workload, a payments subscription with extra policy, a sandbox group and automated subscription creation."
+  why="Quota and billing split naturally by subscription, and policy assigned once at the landing zones covers new ones."
+  outcome="Peak season no longer hits one limit, and a new team gets a compliant subscription in an hour."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Management groups as soon as you have more than a few subscriptions.","A subscription per workload or environment that needs its own limits.","Resource groups per application life cycle."]}
+  avoid={["Deep trees that mirror departments.","One subscription for everything at scale.","Using resource groups as a security boundary for hostile workloads."]}
+  alternatives={["<strong>Tags</strong> for reporting across the structure.","<strong>Separate tenants</strong> only for true isolation, such as a separate legal identity.","<strong>Azure Lighthouse</strong> to manage other organisations' subscriptions."]}
+/>

@@ -1,0 +1,160 @@
+---
+title: "Choose a Semi-Structured Store: Cosmos DB and Table Storage"
+seoTitle: "Cosmos DB vs Table Storage: Choose a Store | AZ-305"
+description: "Recommend Azure Cosmos DB or Table storage for semi-structured data, then choose the API, consistency level, partition key and throughput mode."
+answer: "Recommend **Azure Cosmos DB** for global, low-latency, scalable document or key-value data, and **Azure Table storage** when a cheap key-value store is enough. In Cosmos DB choose the **API** and **partition key** carefully (they are fixed), then the **consistency level** (**Session** is the usual default) and throughput mode."
+updated: 2026-12-28
+readingMinutes: 10
+keyTerms:
+  - term: "API"
+    definition: "The protocol a Cosmos DB account speaks: NoSQL, MongoDB, Cassandra, Gremlin or Table. Chosen at creation."
+  - term: "Partition key"
+    definition: "The property that spreads items across partitions. A logical partition holds up to 20 GB."
+  - term: "Request unit (RU)"
+    definition: "The currency for Cosmos DB throughput."
+  - term: "Consistency level"
+    definition: "How fresh reads are: Strong, Bounded staleness, Session, Consistent prefix or Eventual."
+  - term: "Azure DocumentDB"
+    definition: "A separate vCore-based, MongoDB-compatible service for scale-up MongoDB workloads."
+interview:
+  - level: beginner
+    q: "What is semi-structured data?"
+    a: "Data with a shape, such as JSON, where records don't all need the same fields."
+    followUps: []
+  - level: intermediate
+    q: "Why is Session consistency popular?"
+    a: "A user reads their own writes, and it costs less than Strong or Bounded staleness."
+    followUps: []
+  - level: architecture
+    q: "Design the data layer for a global product catalogue."
+    a: "Cosmos DB for NoSQL, partitioned on a property with many values that queries filter on, Session consistency, autoscale throughput, and read regions near users. If writes happen in many regions I accept that Strong consistency is off the table."
+    followUps: []
+revision:
+  keyPoints:
+    - "Choose Table storage for low cost and simple keys."
+    - "Choose Cosmos DB for global distribution, low latency and elastic throughput."
+    - "Partition key and API can't be changed after creation."
+    - "Strong consistency is not available with multiple write regions."
+    - "Autoscale fits spiky traffic, serverless fits light or intermittent use in one region."
+  mistakes:
+    - "Choosing a partition key with few values."
+    - "Picking Strong consistency by habit."
+    - "Using Cosmos DB for data that is small, simple and cost sensitive."
+  examTips:
+    - "Global and single-digit millisecond latency means Cosmos DB."
+    - "Cheapest key-value store means Table storage."
+    - "Existing MongoDB or Cassandra apps suggest the matching API."
+  quick:
+    - q: "Default choice of consistency?"
+      a: "Session is the default choice of consistency."
+    - q: "Can you change a partition key?"
+      a: "No, you move data to a new container."
+    - q: "Which level needs one write region?"
+      a: "Strong consistency needs a single write region."
+    - q: "Cheap key-value store in a storage account?"
+      a: "Table storage is the cheap key-value store in a storage account."
+    - q: "Maximum size of a logical partition?"
+      a: "A logical partition can hold at most 20 GB."
+references:
+  - title: "Azure Cosmos DB overview"
+    url: https://learn.microsoft.com/en-us/azure/cosmos-db/overview
+  - title: "Consistency levels"
+    url: https://learn.microsoft.com/en-us/azure/cosmos-db/consistency-levels
+  - title: "Azure Cosmos DB limits"
+    url: https://learn.microsoft.com/en-us/azure/cosmos-db/concepts-limits
+related:
+  - "design-nonrelational-data-high-availability"
+  - "choose-relational-data-store"
+  - "design-caching-solution"
+---
+
+## Start with a question
+
+<Story question="Your products don't share the same fields. Should they still live in one table with 200 empty columns?">
+
+A school trunk is different for every child. You don't force each one into the same boxes, you label the trunk with a name and put in what you have.
+
+**Semi-structured** stores work like that. The label is the **partition key**, and picking a good label matters more than anything else.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+**Cosmos DB** is a fast, worldwide toy shelf that grows as you add toys.
+
+**Table storage** is a cheap notebook: look up a line by its name.
+
+</Eli10>
+
+## Visual: Cosmos DB partitions in motion
+
+See one bad partition key bring a sale to its knees, then watch a good one spread the load.
+
+<Explainer id="arc-partition-key" />
+
+## The technical explanation
+
+### Decision table
+
+| Requirement | Recommend |
+| --- | --- |
+| Global users, low latency, elastic scale | Azure Cosmos DB for NoSQL |
+| Existing MongoDB app, needs Cosmos scale-out | Cosmos DB for MongoDB, or **Azure DocumentDB** for scale-up vCore style |
+| Cassandra or graph workloads | Cosmos DB for Apache Cassandra or Gremlin |
+| Cheap key-value data, simple lookups | Azure Table storage |
+| Table code that now needs global scale | Cosmos DB for Table |
+
+### Consistency
+
+| Need | Level |
+| --- | --- |
+| Always the latest value everywhere | Strong (one write region, higher latency) |
+| Lag limited to a set number of versions or time | Bounded staleness |
+| A user sees their own changes | Session |
+| Order preserved, some lag fine | Consistent prefix |
+| Highest availability, any order | Eventual |
+
+### Throughput
+
+- **Provisioned manual**: steady and predictable.
+- **Autoscale**: spiky, you set the maximum RU/s.
+- **Serverless**: light or intermittent traffic, single region only.
+
+### What rules an option out
+
+- **Table storage** is out when you need multiple write regions or rich queries.
+- **Cosmos DB** is out when cost is the top requirement and the access pattern is tiny and simple.
+- **Strong** is out with multiple write regions, and it costs about twice the read RUs of weaker levels.
+
+<TryIt labs="arc-data-cosmos" text="Pick consistency and a partition key, then try to add a Table to the wrong API." />
+
+<Callout type="exam">
+Look for **global**, **latency**, **throughput** and **cost** words. Choose the API by what the existing code speaks. Remember the two fixed decisions: **API** and **partition key**.
+</Callout>
+
+<DeepDive title="Hierarchical partition keys and the change feed">
+
+When one value, such as a large tenant, would pass 20 GB, **hierarchical partition keys** (up to three levels) spread it further. The **change feed** lets other systems react to inserts and updates, which often replaces polling.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Adventure Works (fictional)"
+  industry="Retail"
+  problem="A catalogue with varying attributes is read by shoppers on four continents. A shopper who edits a wish list must see the change at once. Separately, 5 billion device pings a year are only ever read by device ID, on a tight budget."
+  service="Cosmos DB for NoSQL with Session consistency and read regions for the catalogue, and Table storage for the pings."
+  why="The catalogue needs global low latency and read-your-writes. The pings need neither, so paying for Cosmos DB was ruled out."
+  outcome="Fast pages worldwide and a small storage bill for telemetry."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Cosmos DB for global, high-scale operational data.", "Table storage for low-cost key-value data.", "Cosmos DB for Table to scale existing Table apps."]}
+  avoid={["A low-cardinality partition key.", "Strong consistency with multi-region writes.", "Cosmos DB for reports that scan everything."]}
+  alternatives={["<strong>Azure SQL Database</strong> with JSON columns when data is mostly relational.", "<strong>Azure Managed Redis</strong> for short-lived data.", "<strong>Data Lake Storage</strong> for analytics on raw JSON files."]}
+/>

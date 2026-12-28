@@ -1,0 +1,170 @@
+---
+title: "Design High Availability for Cosmos DB and Storage"
+seoTitle: "Cosmos DB and Storage Availability Design | AZ-305"
+description: "Recommend availability for semi-structured and unstructured data: Cosmos DB zones and multi-region writes, consistency, and storage redundancy."
+answer: "For **Cosmos DB**, use **zone redundancy** for a zone failure and **multiple regions** for a region failure: a single write region with failover, or **multi-region writes** when every region must accept writes. For **Azure Storage**, choose by requirement: **ZRS** for a zone, **GRS or GZRS** for a region, and **RA-** versions to read during an outage."
+updated: 2026-12-28
+readingMinutes: 12
+keyTerms:
+  - term: "Multi-region writes"
+    definition: "A Cosmos DB setting that lets every region accept writes and resolve conflicts."
+  - term: "Consistency level"
+    definition: "How up to date reads must be: strong, bounded staleness, session, consistent prefix or eventual."
+  - term: "RA-GZRS"
+    definition: "Zone-redundant copies in the primary region plus a readable copy in the paired region."
+  - term: "Last Sync Time"
+    definition: "The latest moment up to which all writes are known to be in the secondary storage region."
+interview:
+  - level: beginner
+    q: "Does Cosmos DB need you to copy data to another region?"
+    a: "No. I add regions to the account and it replicates for me. I still choose how writes and consistency behave."
+    followUps: []
+  - level: intermediate
+    q: "Which storage option keeps data readable if a region is down?"
+    a: "RA-GRS or RA-GZRS, using the secondary endpoint. Without the RA prefix the secondary isn't readable until a failover."
+    followUps: []
+  - level: experienced
+    q: "What do you give up to get multi-region writes?"
+    a: "Strong consistency, and I have to decide how conflicting writes are resolved. Last writer wins is the default."
+    followUps: []
+  - level: architecture
+    q: "Design a global shopping cart that must accept writes from three continents."
+    a: "Cosmos DB with multi-region writes and zone redundancy, a partition key on user ID, session consistency, and a conflict rule that merges cart items instead of dropping them."
+    followUps: []
+revision:
+  keyPoints:
+    - "Cosmos DB zone redundancy: no expected data loss from a zone failure."
+    - "Single write region: service-managed, forced or per-partition automatic failover."
+    - "Multi-region writes don't support strong consistency."
+    - "Storage: LRS, ZRS, GRS, GZRS; RA- adds read access to the secondary."
+    - "Geo-replication in storage is asynchronous."
+  mistakes:
+    - "Waiting for service-managed failover when a short RTO was promised."
+    - "Choosing GRS and expecting to read the secondary."
+  examTips:
+    - "\"Writes in every region\" = **multi-region writes**."
+    - "\"Zero data loss across regions\" in Cosmos DB = **strong** consistency, which needs a single write region."
+    - "\"Read data during a regional outage\" = **RA-GRS or RA-GZRS**."
+  quick:
+    - q: "Which consistency can't be used with multi-region writes?"
+      a: "Strong consistency can't be used with multi-region writes."
+    - q: "Which redundancy survives a zone and keeps a second region copy?"
+      a: "GZRS survives a zone failure and keeps a copy in a second region."
+    - q: "What does RA add?"
+      a: "Read access to the secondary region."
+    - q: "What is left after an unplanned storage failover?"
+      a: "An LRS account in the new primary region."
+    - q: "What tells you how much data may be missing?"
+      a: "Last Sync Time tells you how much data may be missing."
+references:
+  - title: "Reliability in Azure Cosmos DB for NoSQL"
+    url: https://learn.microsoft.com/azure/reliability/reliability-cosmos-db-nosql
+  - title: "Azure Storage disaster recovery and account failover"
+    url: https://learn.microsoft.com/azure/storage/common/storage-disaster-recovery-guidance
+  - title: "Azure Storage redundancy"
+    url: https://learn.microsoft.com/azure/storage/common/storage-redundancy
+related:
+  - "design-relational-data-high-availability"
+  - "design-unstructured-data-backup"
+  - "design-compute-high-availability"
+---
+
+## Start with a question
+
+<Story question="A customer in Paris and another in Pune add to the same shared cart at the same moment, while a region is down. What should happen?">
+
+Someone has to decide: keep writing everywhere and sort out clashes later, or keep one place for writes and move it when it fails.
+
+**Cosmos DB** and **Azure Storage** let you choose how many places hold your data and who may change it. The choice follows the requirement.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+One shared class diary stays at school. If school closes, you move it to the library. That's a **single write region** with failover.
+
+Or two diaries, one in each building, and pupils write in both. You then need a rule for when they disagree. That's **multi-region writes**.
+
+</Eli10>
+
+## Visual: Cosmos DB and Storage failover in motion
+
+Switch off a region while people are writing and compare one write region with two.
+
+<Explainer id="arc-two-write-regions" />
+
+## The technical explanation
+
+### Cosmos DB decision table
+
+| Requirement | Recommend |
+| --- | --- |
+| Survive a zone failure in one region | Zone redundancy |
+| Survive a region, one region writes | Multiple regions with per-partition automatic failover or service-managed failover |
+| Faster recovery than waiting | Forced failover (region offline) by you |
+| Write and survive in every region | Multi-region writes |
+| No data loss on region failure | Strong consistency, single write region |
+| Low latency, user sees own writes | Session consistency |
+
+### Recovery point by consistency (multi-region account)
+
+| Consistency | Data you might lose in a region outage |
+| --- | --- |
+| Session, consistent prefix, eventual | Less than 15 minutes |
+| Bounded staleness | The configured number of versions or time |
+| Strong | None |
+
+Service-managed failover can take an hour or more to start. The highest SLA, 99.999%, goes with multiple write regions.
+
+### Storage decision table
+
+| Requirement | Recommend |
+| --- | --- |
+| Cheapest, can be recreated | LRS |
+| Zone failure, data stays in the region | ZRS |
+| Region failure | GRS |
+| Zone and region failure | GZRS |
+| Read during a region outage | RA-GRS or RA-GZRS |
+
+### What rules an option out
+
+- **Strong consistency** is out with multi-region writes.
+- **A single-region Cosmos DB account** is out when the requirement names a region failure.
+- **LRS and ZRS** are out for region loss, and have nowhere to fail over to.
+- **GRS without RA** is out when the app must read during the outage.
+- **Object replication and point-in-time restore** don't replace redundancy, and object replication doesn't work with a hierarchical namespace.
+
+<TryIt labs="arc-bc-data-ha" text="Try to fail over a ZRS account and a one-region Cosmos DB account, then fix both with a second region." />
+
+### Cost and complexity
+
+Each extra Cosmos DB region bills throughput and storage again, and zone redundancy can change the price, so check it for your setup. Multi-region writes also add conflict design. For storage, each step from LRS toward RA-GZRS costs more. An **unplanned** account failover can lose recent writes and leaves the account on LRS in the new region, so turn geo-redundancy back on afterwards. A **planned** failover keeps geo-redundancy.
+
+<Callout type="exam">
+Read the verbs. **Write** in multiple regions points to Cosmos DB multi-region writes. **Read** during an outage points to **RA-** storage or Cosmos read regions. Don't rely on Microsoft-managed storage failover as your plan.
+</Callout>
+
+<DeepDive title="Conflicts are a design choice">
+With several write regions, two regions can change one item at once. The default is last writer wins on the timestamp. A custom merge procedure or an app that only appends new items avoids silent loss.
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Lucerne Publishing (fictional)"
+  industry="Media"
+  problem="Readers on two continents must save bookmarks even if a region fails, and article images must still load."
+  service="Cosmos DB with multi-region writes, zone redundancy and session consistency, plus RA-GZRS storage for images behind a global front end."
+  why="Writes continue in either region, reads fall back to the storage secondary, and session consistency keeps each reader's own saves visible."
+  outcome="Taking one region offline in a drill leaves saving and reading working."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Global apps that need local reads and writes.","Data that must survive zone or region loss.","Static content that must stay readable."]}
+  avoid={["Multi-region writes when the app can't handle conflicts.","Geo-redundancy for data that must stay in one region without a suitable pair.","Treating replication as protection from deletes."]}
+  alternatives={["<strong>Single write region with failover</strong> for simpler consistency.","<strong>SQL failover groups</strong> for relational data."]}
+/>

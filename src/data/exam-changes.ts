@@ -35,6 +35,7 @@ export const EXAM_CHANGES: ExamChange[] = [
 
 /** Exams that did NOT retire but changed in 2026. */
 export const EXAM_UPDATES = [
+  { code: 'AZ-400', slug: 'az-400', text: 'Retiring soon. Microsoft retires AZ-400 and the DevOps Engineer Expert certification on February 1, 2027. The new certification is Agentic DevOps Engineer Expert (exam AZ-401, in beta when checked on December 29, 2026).' },
   { code: 'AZ-104', slug: 'az-104', text: 'Still current. Microsoft refreshed the skills outline on April 17, 2026: the same five domains with Microsoft Entra naming, Container Apps and both Recovery Services and Backup vaults.' },
 ];
 

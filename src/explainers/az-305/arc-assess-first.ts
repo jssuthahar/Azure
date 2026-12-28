@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-assess-first', lesson: 'assess-workloads-for-migration',
+  main: 'Measure <em>before you move.</em>', sub: 'Discovery, dependencies, sizing and readiness.',
+  summary: 'An Azure Migrate appliance discovers servers without agents, collects how busy they are and maps which ones talk to each other. The assessment reports readiness, a right-sized target and a monthly cost. Performance-based sizing avoids copying an oversized server.',
+  nodes: { dc: 'building|Office datacenter|120 servers|0,1', ap: 'search|Appliance|no agents needed|1,1', mig: 'cloud|Azure Migrate|renamed Azure Catalyst|2,1', erp: 'server|ERP server|16 cores|0,0', use: 'meter|Real use|12% busy|1,0', siz: 'scale|Right size|4 cores|2,0', dep: 'net|Hidden link|to an old database|0,2', rdy: 'check|Readiness|ready, or fix first|1,2', cost: 'coin|Monthly cost|an estimate|2,2' },
+  steps: [
+    { title: 'Guessing is expensive', key: 'Guessing', desc: 'Lists in spreadsheets are old, and nobody trusts them.', status: '120 servers · one old spreadsheet', say: "There are a hundred and twenty servers and one spreadsheet from three years ago. If you move on guesses, you'll pay for guesses.", on: 'dc', warn: 'dc' },
+    { title: 'Let it look around', key: 'look around', desc: 'The appliance finds servers, SQL instances and web apps with no agents.', status: 'agentless discovery', say: "Set up the Azure Migrate appliance inside the datacenter. It finds the servers, the databases and the web apps by itself, and you don't install anything on them.", on: 'ap mig', ok: 'ap', send: ['dc>ap what\'s here?', 'ap>mig 131 found!ok'], tag: { dc: '11 surprises!warn' } },
+    { title: 'Sixteen cores, twelve percent', key: 'twelve percent', desc: 'Performance data shows how busy a server really is.', status: 'collected over a month', say: "Look at the ERP server. It has sixteen cores, but over a month it used only about twelve percent of them. Somebody bought it for a busy day that never came.", on: 'erp use', warn: 'erp', send: ['erp>use usage history'] },
+    { title: 'Size it by use', key: 'by use', desc: 'Performance-based sizing beats copying the old specification.', status: 'performance-based sizing', say: "So choose performance-based sizing. It recommends four cores, not sixteen. Copying the old size is called as on-premises, and it's for when you have no history.", on: 'siz', ok: 'siz', send: ['use>siz only 4!ok'] },
+    { title: 'What does it talk to?', key: 'talk to', desc: 'Dependency analysis shows which servers must move together.', status: 'dependency map', say: "The dependency map shows a surprise: the ERP server talks to an old database that nobody mentioned. Leave that behind, and the ERP breaks on Monday.", on: 'dep', warn: 'dep', send: ['erp>dep every minute!warn'] },
+    { title: 'Now you can decide', key: 'decide', desc: 'Readiness, target size and monthly cost for every workload.', status: 'readiness + size + cost', say: "The assessment now gives you three answers for each workload: is it ready, what size should it be, and what will it cost each month. That's a plan you can defend.", on: 'rdy cost', ok: 'rdy cost', send: ['mig>rdy yes!ok', 'mig>cost per month!ok'] },
+  ],
+  end: ['Discover, measure, map, then size', 'Azure Migrate (Azure Catalyst) gives readiness, the right size and the cost before anything moves.'],
+});

@@ -70,6 +70,17 @@ import { EXAM_ITEMS as sc500Items } from './sc-500/exam-items';
 import { PROBLEM_SOLUTION as sc500Problems } from './sc-500/problem-solution';
 import { SERVICES as sc500Services } from './sc-500/services';
 import { SORT_SETS as sc500Sort, RIDDLES as sc500Riddles } from './sc-500/games';
+import * as az305 from './az-305/syllabus';
+import { COURSE as az305Course } from './az-305/course';
+import { SIMS3D_ARCH as az305Sims3d } from './az-305/sims3d';
+import { TOURS_ARCH as az305Tours } from './az-305/portal-tours';
+import { EMBED_LESSON_3D as az305Embed3d } from './az-305/embeds';
+import { LESSON_SIMS as az305Sims } from './az-305/lesson-sims';
+import { COMPARISONS as az305Compare } from './az-305/compare';
+import { EXAM_ITEMS as az305Items } from './az-305/exam-items';
+import { PROBLEM_SOLUTION as az305Problems } from './az-305/problem-solution';
+import { SERVICES as az305Services } from './az-305/services';
+import { SORT_SETS as az305Sort, RIDDLES as az305Riddles } from './az-305/games';
 import * as az104 from './az-104/syllabus';
 import { COURSE as az104Course } from './az-104/course';
 import { SIMS3D_ADMIN as az104Sims3d } from './az-104/sims3d';
@@ -314,6 +325,32 @@ const EXAMS: Record<string, Exam> = {
     lesson3d: az104Embed3d,
     tours: az104Tours,
     services: az104Services,
+  },
+  'az-305': {
+    slug: 'az-305',
+    code: 'AZ-305',
+    name: info('az-305').name,
+    info: info('az-305'),
+    accent: '#b35c00',
+    modules: az305.MODULES,
+    skillsMeasuredAsOf: az305.SKILLS_MEASURED_AS_OF,
+    syllabusVerifiedOn: az305.SYLLABUS_VERIFIED_ON,
+    studyGuideUrl: az305.STUDY_GUIDE_URL,
+    courseUrl: 'https://learn.microsoft.com/en-us/training/courses/az-305t00',
+    facts: az305.EXAM_FACTS,
+    lessonSims: az305Sims,
+    comparisons: az305Compare,
+    whatIfs: [],
+    examItems: az305Items,
+    visuals: {},
+    problems: az305Problems,
+    games: { sortSets: az305Sort, riddles: az305Riddles },
+    activities: {},
+    course: az305Course,
+    sims3d: az305Sims3d,
+    lesson3d: az305Embed3d,
+    tours: az305Tours,
+    services: az305Services,
   },
   'ai-103': {
     slug: 'ai-103',

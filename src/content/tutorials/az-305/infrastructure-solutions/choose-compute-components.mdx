@@ -1,0 +1,152 @@
+---
+title: "Specify Compute Components from Workload Requirements"
+seoTitle: "Choose Azure Compute from Requirements | AZ-305"
+description: "Turn workload requirements into a compute design: pick between VMs, App Service, containers, Functions and Batch, and size plans, images and scaling."
+answer: "Start from the requirements, not the service. Ask whether you need **operating system control**, a **container image**, the **Kubernetes API**, **event-driven** bursts or **large parallel jobs**. Those answers point to **Virtual Machines**, **App Service**, **Container Apps** or **AKS**, **Functions** or **Azure Batch**. Then size the parts around it: plan or node size, image source, scaling rule, zones and identity."
+updated: 2026-12-28
+readingMinutes: 9
+keyTerms:
+  - term: "Compute hosting model"
+    definition: "Who runs what: with VMs you manage the OS, with platform services Azure does, with serverless you only supply code."
+  - term: "Workload requirement"
+    definition: "A constraint such as latency, control, scale pattern, compliance or cost that rules compute options in or out."
+  - term: "Scale pattern"
+    definition: "How demand moves: steady, predictable peaks, sudden bursts or a one-off queue of jobs."
+  - term: "Non-functional requirement"
+    definition: "Availability, performance, security and operations needs that shape the design as much as the features do."
+interview:
+  - level: beginner
+    q: "Name the main compute options in Azure."
+    a: "Virtual machines, App Service, Azure Functions, container services (Container Instances, Container Apps and AKS) and Azure Batch. They differ mainly in how much of the stack you manage and how they scale."
+    followUps: []
+  - level: intermediate
+    q: "A team wants to run a containerised API with no cluster to manage. What do you suggest?"
+    a: "I'd suggest Azure Container Apps. It runs containers with HTTP or event scaling, revisions and scale to zero. I'd only move to AKS if they needed the Kubernetes API itself."
+    followUps: []
+  - level: architecture
+    q: "How do you choose compute for a system with a web front end, background jobs and a legacy service?"
+    a: "I'd treat each part separately. The front end goes on App Service or Container Apps, background work on Functions or Container Apps jobs, and the legacy service on VMs if it needs the OS. I'd check scale, availability, network and cost for each, then agree one shared identity, logging and deployment approach so the estate stays manageable."
+    followUps: []
+revision:
+  keyPoints:
+    - "Requirements rule options out first: OS access, container, Kubernetes API, burst pattern, run length."
+    - "More control means more operations work; platform and serverless services trade control for less management."
+    - "VMs for full OS control, App Service for web apps, Container Apps for containers without a cluster, AKS for the Kubernetes API."
+    - "Functions for event-driven code, Batch for large parallel jobs."
+    - "Size the whole design: tier or size, image, scaling rule, zones, identity and networking."
+  mistakes:
+    - "Picking the most powerful or most familiar service instead of the one the requirements need."
+    - "Choosing AKS when nobody needs the Kubernetes API."
+    - "Ignoring the run length or the need for deployment slots until late in the project."
+  examTips:
+    - "\"Minimize administrative effort\" pushes you away from VMs and AKS towards platform or serverless services."
+    - "\"Full control of the operating system\" or \"third-party agent in the OS\" points to virtual machines."
+    - "\"Scale to zero\" rules out App Service plans and always-on VMs."
+    - "Read every constraint; one sentence often eliminates an option."
+  quick:
+    - q: "Which compute gives the most OS control?"
+      a: "Virtual machines give the most OS control."
+    - q: "Which service runs containers without a cluster to manage?"
+      a: "Azure Container Apps runs containers without a cluster to manage."
+    - q: "Which service suits thousands of parallel tasks?"
+      a: "Azure Batch suits thousands of parallel tasks."
+    - q: "Which hosting is event driven and can scale to zero?"
+      a: "Azure Functions on a serverless plan."
+    - q: "What makes you pick AKS over Container Apps?"
+      a: "A need for the Kubernetes API."
+references:
+  - title: "Choose an Azure compute service"
+    url: https://learn.microsoft.com/azure/architecture/guide/technology-choices/compute-decision-tree
+  - title: "Compare Azure Container Apps with other container options"
+    url: https://learn.microsoft.com/azure/container-apps/compare-options
+related:
+  - "design-virtual-machine-solution"
+  - "design-container-solution"
+  - "design-serverless-solution"
+  - "design-batch-processing-solution"
+---
+
+## Start with a question
+
+<Story question="Would you buy a truck to deliver one letter?">
+
+You wouldn't. You'd look at what has to move, how often and how fast, then pick a bike, a van or a truck. Compute works the same way. The **workload** tells you the vehicle, and picking the truck first is how teams end up paying for empty space.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+You can cook at home, order a ready meal or go to a canteen.
+
+Cooking gives you full control and all the washing up. A ready meal is quick but you can't change the recipe. Azure compute is the same: **more control means more chores**.
+
+</Eli10>
+
+## Visual: choosing compute in motion
+
+Answer five short questions and watch the right compute service light up each time.
+
+<Explainer id="arc-pick-compute" />
+
+## The technical explanation
+
+The AZ-305 question is rarely "what is App Service?". It's "what would you recommend, and why, given these requirements?" Work through constraints first, then services.
+
+### From requirement to choice
+
+| Requirement | Choose | Rules out |
+| --- | --- | --- |
+| Custom OS settings, drivers or agents | Virtual machines or scale sets | App Service, Functions, Container Apps |
+| Web app or REST API, code or container, staging releases | App Service (Standard or higher) | Container Instances |
+| Containers, spiky traffic, no cluster to run | Container Apps | VMs you patch yourself |
+| Kubernetes API, custom operators, node control | AKS (Automatic or Standard) | Container Apps |
+| Short event-driven code, pay only when it runs | Azure Functions | Always-on VMs |
+| One container that runs a job and stops | Container Instances | A full cluster |
+| Thousands of parallel tasks, then nothing | Azure Batch | Hand-built schedulers on VMs |
+
+### Specify the components, not just the service
+
+A recommendation is incomplete until you've covered these:
+
+- **Size or tier:** VM family and size, App Service tier, or container CPU and memory.
+- **Image or package:** marketplace image, your own gallery image, a container from Azure Container Registry, or a zip package.
+- **Scaling:** manual, autoscale on a metric, event-based (KEDA) or a fixed schedule.
+- **Availability:** zones, instance count and any region failover.
+- **Identity and network:** managed identity, private endpoints or VNet integration.
+
+### Cost and effort trade-offs
+
+VMs can be cheapest for steady, heavy load with reservations, but you pay in patching time. Serverless costs little when idle and can cost more than a reserved VM under constant load. Containers sit in between: portable, denser than VMs, but someone still designs scaling and networking.
+
+<TryIt labs="arc-ap-compute-choice" text="Host three workloads on three services, then hit the limit of the cheapest App Service tier." />
+
+<Callout type="exam">
+Questions often carry **one deciding phrase**. "Minimize administrative effort" prefers platform services. "Must install a kernel driver" forces VMs. "Pay only while code runs" points to serverless. Eliminate with constraints before comparing what's left.
+</Callout>
+
+<DeepDive title="Design for the whole lifecycle">
+
+Compute choice also decides how you deploy, monitor and recover. Container Apps and AKS give you image-based releases, VMs need an image and patch plan, and App Service gives you slots. Ask who will operate it at 2 am, because the best design on paper fails if the team can't run it.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Contoso Health (fictional)"
+  industry="Healthcare"
+  problem="A patient portal, a nightly claims import and a licensed imaging tool that needs its own Windows services must move to Azure. The team is three people and audits require staged releases."
+  service="App Service Premium with a staging slot for the portal, a Container Apps job for the claims import, and a virtual machine for the imaging tool."
+  why="The portal needs releases with no downtime, the import only runs at night, and the imaging tool needs the operating system."
+  outcome="Each part is sized and billed for how it behaves, and only one server is left to patch."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Writing the compute section of a design.","Reviewing a proposal where every workload landed on the same service.","Comparing cost and effort before you commit."]}
+  avoid={["Choosing from habit or the newest service.","Forcing a legacy app into serverless without testing its run time and dependencies.","Picking AKS to look modern when the team has no Kubernetes skills."]}
+  alternatives={["<strong>Azure Spring Apps</strong> is retiring, so plan Java apps on Container Apps or AKS.","<strong>SaaS</strong> may remove the compute question entirely."]}
+/>

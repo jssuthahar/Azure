@@ -1,0 +1,154 @@
+---
+title: "Choose a Database Service Tier and Compute Tier"
+seoTitle: "Azure SQL Service and Compute Tiers Explained | AZ-305"
+description: "Choose General Purpose, Business Critical or Hyperscale, then provisioned or serverless compute, from latency, size, usage pattern and budget."
+answer: "Pick the **service tier** for resilience and speed: **General Purpose** for most workloads, **Business Critical** for very low IO latency and a readable replica, **Hyperscale** for large or fast-growing databases (up to 128 TB). Then pick the **compute tier**: **provisioned** for steady use, **serverless** for intermittent use."
+updated: 2026-12-28
+readingMinutes: 9
+keyTerms:
+  - term: "vCore model"
+    definition: "A purchasing model where you choose cores, hardware, memory and storage separately, as opposed to bundled DTUs."
+  - term: "General Purpose"
+    definition: "Balanced tier with remote storage and a default SLA."
+  - term: "Business Critical"
+    definition: "Tier with local SSD and several replicas for low latency and fast failover."
+  - term: "Hyperscale"
+    definition: "Tier with separate storage and compute that scales to 128 TB."
+  - term: "Serverless"
+    definition: "Compute that autoscales between a minimum and maximum, billed per second, with optional auto-pause."
+interview:
+  - level: beginner
+    q: "What is the difference between provisioned and serverless compute?"
+    a: "Provisioned gives a fixed amount of compute billed per hour. Serverless scales with demand, bills per second of use and can pause when idle."
+    followUps: []
+  - level: scenario
+    q: "A test database is used a few hours a week. What tier would you pick?"
+    a: "General Purpose serverless with auto-pause. Storage is still billed while paused, but compute isn't."
+    followUps: []
+  - level: architecture
+    q: "How do you choose between Business Critical and Hyperscale for a high-volume OLTP system?"
+    a: "I ask about size and latency. Very low IO latency and in-memory OLTP favour Business Critical, which tops out at 4 TB. Growth beyond that, or flexible read replicas, favour Hyperscale, which Microsoft positions as the default for new OLTP work."
+    followUps: []
+revision:
+  keyPoints:
+    - "General Purpose and Business Critical go up to 4 TB. Hyperscale goes up to 128 TB."
+    - "Serverless is offered in General Purpose and Hyperscale, not Business Critical."
+    - "General Purpose auto-pause can be set from 15 minutes, default 60."
+    - "Business Critical includes a readable secondary replica."
+    - "DTU tiers (Basic, Standard, Premium) still exist as a bundled model."
+  mistakes:
+    - "Choosing serverless for a database that is busy around the clock."
+    - "Choosing Business Critical for size when the real need is Hyperscale."
+    - "Ignoring the wake-up delay of a paused database."
+  examTips:
+    - "Intermittent, unpredictable use points to serverless."
+    - "Very low latency and fast failover point to Business Critical."
+    - "Larger than 4 TB points to Hyperscale."
+  quick:
+    - q: "Maximum size of Hyperscale?"
+      a: "A Hyperscale database can grow to 128 TB."
+    - q: "Which tiers offer serverless?"
+      a: "General Purpose and Hyperscale."
+    - q: "Which tier has local SSD storage?"
+      a: "The Business Critical tier has local SSD storage."
+    - q: "How is serverless compute billed?"
+      a: "Per second of compute used."
+    - q: "Cheapest option for a steady 24/7 load?"
+      a: "Provisioned compute, often with a reservation."
+references:
+  - title: "vCore purchasing model"
+    url: https://learn.microsoft.com/en-us/azure/azure-sql/database/service-tiers-sql-database-vcore
+  - title: "Serverless compute tier"
+    url: https://learn.microsoft.com/en-us/azure/azure-sql/database/serverless-tier-overview
+related:
+  - "choose-relational-data-store"
+  - "design-database-scalability"
+  - "design-relational-data-high-availability"
+---
+
+## Start with a question
+
+<Story question="Why pay for a full kitchen staff at 3 a.m. when nobody is eating?">
+
+A restaurant makes two choices. What kind of kitchen do you build, and how many cooks are on shift? The kitchen is the **service tier**. The cooks are the **compute tier**.
+
+You can build a fast kitchen and still send cooks home when it's quiet, but not every kitchen allows that.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+The **service tier** is how strong and fast the machine is built.
+
+The **compute tier** is whether it stays switched on (provisioned) or wakes up only when needed (serverless).
+
+</Eli10>
+
+## Visual: database tiers in motion
+
+Three databases with three different problems. Watch each one find its tier.
+
+<Explainer id="arc-pick-sql-tier" />
+
+## The technical explanation
+
+### Service tier
+
+| Requirement | Recommend |
+| --- | --- |
+| Typical business app, budget matters | General Purpose |
+| Lowest IO latency, in-memory OLTP, a readable replica included | Business Critical |
+| Over 4 TB, fast growth, fast restores, many read replicas | Hyperscale |
+
+### Compute tier
+
+| Usage pattern | Recommend |
+| --- | --- |
+| Steady load all day | Provisioned (consider a reservation) |
+| Idle for long periods, spikes you can't predict | Serverless with auto-pause |
+| Many databases that peak at different times | Provisioned elastic pool |
+
+### What rules an option out
+
+- **Serverless** is out for Business Critical, and for apps that can't accept a short delay when a paused database resumes.
+- **General Purpose** is out when storage latency of a few milliseconds is too slow, or you need a readable replica.
+- **Business Critical** is out on a tight budget (the extra replicas cost considerably more) or above 4 TB.
+
+```bash
+az sql db update -g rg-arc-sql -s sql-arc-shop01 -n shop --edition GeneralPurpose --compute-model Serverless --auto-pause-delay 60
+```
+
+The **DTU model** bundles compute, storage and IO into Basic, Standard and Premium. It's simple, but the vCore model lets you size each part and use Azure Hybrid Benefit where it applies.
+
+<TryIt labs="arc-data-sql-platform" text="Ask for serverless on the wrong tier, read the refusal, then size it properly." />
+
+<Callout type="exam">
+Separate the two decisions. Latency, size and resilience pick the **service tier**. The usage pattern picks the **compute tier**. An answer that mixes serverless with Business Critical is wrong.
+</Callout>
+
+<DeepDive title="Zone redundancy and tiers">
+
+General Purpose, Business Critical and Hyperscale can all be made zone redundant in supported regions. That's a high availability decision, so treat it as a separate requirement from performance.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Fabrikam Clinics (fictional)"
+  industry="Healthcare"
+  problem="A booking database is busy from 8 a.m. to 6 p.m. on weekdays and nearly silent otherwise. It is 200 GB, staff can wait a few seconds for the first query on Monday, and the budget is small."
+  service="General Purpose serverless with a low minimum vCore value and auto-pause after one hour."
+  why="The pattern is intermittent and tolerant of resume delay. Business Critical was ruled out by cost and by the need for serverless."
+  outcome="Compute charges stop overnight and at weekends while storage stays billed."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Serverless for dev, test and spiky workloads.", "Business Critical for latency-sensitive transaction systems.", "Hyperscale for large or fast-growing databases."]}
+  avoid={["Serverless for a constant heavy load.", "Business Critical just because the app feels important.", "Paying for provisioned peak capacity on an idle database."]}
+  alternatives={["<strong>Elastic pools</strong> for many small databases.", "<strong>Reservations</strong> for predictable provisioned compute.", "<strong>Managed Instance</strong> tiers when you need instance features."]}
+/>

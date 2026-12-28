@@ -1,0 +1,153 @@
+---
+title: "Design a Monitoring Solution with Azure Monitor"
+seoTitle: "Design an Azure Monitor Solution: Alerts | AZ-305"
+description: "Recommend Azure monitoring for AZ-305: Application Insights, VM insights, metric and log alerts, action groups, dashboards and workbooks."
+answer: "Build monitoring on **Azure Monitor**. Use **Application Insights** for application code, **Insights** for VMs and containers, **metric alerts** for fast numeric thresholds, **log search alerts** for KQL conditions and **activity log or health alerts** for platform events. Send every alert to shared **action groups**, and show results in **workbooks** or **Grafana**."
+updated: 2026-12-28
+readingMinutes: 10
+keyTerms:
+  - term: "Application Insights"
+    definition: "Application performance monitoring for requests, dependencies, failures and user behaviour."
+  - term: "Metric alert"
+    definition: "An alert on a numeric time series, with static or dynamic thresholds."
+  - term: "Log search alert"
+    definition: "An alert that runs a KQL query on a schedule."
+  - term: "Action group"
+    definition: "A reusable list of notifications and actions used by alert rules."
+  - term: "Alert processing rule"
+    definition: "A rule that suppresses or adds actions to alerts after they fire."
+interview:
+  - level: beginner
+    q: "Metrics or logs: what's the difference?"
+    a: "Metrics are numbers sampled over time, fast to chart and alert on. Logs are detailed records you query with KQL when you need to know why."
+    followUps: []
+  - level: intermediate
+    q: "When do you pick a log search alert over a metric alert?"
+    a: "When the condition needs a query: joining tables, counting a specific error text or grouping by a property. A metric alert is cheaper and faster when one number is enough."
+    followUps: []
+  - level: scenario
+    q: "On-call engineers get hundreds of alerts during patching. What do you change?"
+    a: "An alert processing rule that suppresses notifications for the maintenance window. The alerts are still recorded, only the noise stops."
+    followUps: []
+  - level: architecture
+    q: "Design monitoring for a web app with a database, VMs and a queue."
+    a: "Application Insights for the app with availability tests, VM insights and a data collection rule for the machines, platform metrics for database and queue, resource and service health alerts for Azure itself, one action group per team, dynamic thresholds where load varies, and a workbook for the shared view."
+    followUps: []
+revision:
+  keyPoints:
+    - "Application Insights is for code, Insights experiences are for infrastructure, Azure Monitor underneath."
+    - "Metric alerts are near real time and cheap. Log search alerts are flexible and scheduled."
+    - "Service Health and Resource Health tell you about Azure and your resources' state."
+    - "Action groups hold notifications and automation so rules don't repeat them."
+    - "Alert processing rules mute or add actions without editing rules."
+  mistakes:
+    - "Alerting on everything until nobody reads the messages."
+    - "Watching only CPU while users see failed requests."
+  examTips:
+    - "\"Trace a request across services\" means Application Insights."
+    - "\"Notify when a Microsoft outage affects my region\" means a Service Health alert."
+  quick:
+    - q: "Which tool traces dependencies?"
+      a: "Application Insights traces dependencies."
+    - q: "What do alert rules call?"
+      a: "Alert rules call action groups."
+    - q: "Which alert needs KQL?"
+      a: "A log search alert needs KQL."
+    - q: "How do you mute alerts during maintenance?"
+      a: "An alert processing rule mutes alerts during maintenance."
+    - q: "What tells you about Azure incidents?"
+      a: "Service Health tells you about Azure incidents."
+references:
+  - title: "Azure Monitor overview"
+    url: https://learn.microsoft.com/azure/azure-monitor/fundamentals/overview
+  - title: "Azure Monitor Logs overview"
+    url: https://learn.microsoft.com/azure/azure-monitor/logs/data-platform-logs
+related:
+  - "design-logging-solution"
+  - "design-log-routing"
+  - "design-compliance-solution"
+---
+
+## Start with a question
+
+<Story question="Would you rather hear about a broken checkout from your monitoring or from a customer?">
+
+A car dashboard doesn't show every sensor reading. It shows speed and fuel, and lights a warning when something needs you.
+
+A good monitoring design does the same: **collect** a lot, **show** a little, **alert** only on things someone must act on.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+Your app is a kitchen. A **thermometer** tells you a number (metrics).
+
+A **notebook** says what happened and when (logs). A **smoke alarm** rings only when it matters (alerts).
+
+The **phone list** next to the alarm says who to call (action group).
+
+</Eli10>
+
+## Visual: monitoring and alerts in motion
+
+Watch one slow checkout turn into the right alert for the right person.
+
+<Explainer id="arc-alert-paths" />
+
+## The technical explanation
+
+### Match the signal to the question
+
+| You need to know | Recommend | Why |
+| --- | --- | --- |
+| Why one user's request was slow | **Application Insights** distributed tracing | Follows the request across dependencies |
+| Whether the site is up from outside | Application Insights **availability test** | Tests from several locations |
+| VM performance and processes | **VM insights** with Azure Monitor Agent | Curated views and data |
+| CPU, queue length or errors over a number | **Metric alert** | Fast and low cost |
+| A condition that needs a query | **Log search alert** | Full KQL |
+| Azure itself has a problem in your region | **Service Health alert** | Platform incidents and maintenance |
+| One of your resources is unavailable | **Resource Health alert** | Per-resource state |
+| Someone changed or deleted something | **Activity log alert** | Control-plane events |
+
+### Actions and noise
+
+Alert rules point to **action groups** (email, SMS, push, voice, webhook, Logic App, Function, ITSM). Reuse a group across many rules. Use **dynamic thresholds** where load has a daily pattern, and **alert processing rules** to suppress during maintenance.
+
+### Showing it
+
+Use **workbooks** for interactive reports, **Azure dashboards** for a pinned view and **Azure Managed Grafana** if the team already works in Grafana. For many subscriptions, one workbook can query across workspaces.
+
+**Cost trade-off:** metric alerts are cheap. Log search alerts cost more the more often they run. High-cardinality telemetry raises ingestion, so sample application traces.
+
+<TryIt labs="arc-monitoring" text="Point Application Insights at a missing workspace, then build an action group, a metric alert and a log alert." />
+
+<Callout type="exam">
+Decide by the **signal**: code behaviour = **Application Insights**, numbers = **metric alert**, text or joins = **log search alert**, Azure outage = **Service Health**. "Same notification for many rules" = **action group**.
+</Callout>
+
+<DeepDive title="Monitoring is also a design for people">
+
+Give each alert an owner, a severity and a written response. An alert nobody can act on should be a dashboard tile instead. Review fired alerts monthly and remove the ones that never led to work.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Tailwind Travel (fictional)"
+  industry="Travel booking"
+  problem="The booking site slows down on holiday mornings. The team learns about it from social media and restarts servers at random."
+  service="Application Insights with distributed tracing and availability tests, dynamic-threshold metric alerts on response time and failures, a Service Health alert, one action group that pages on-call and opens a ticket, and a workbook for the morning review."
+  why="The requirement is to find the slow part and be told first, without a large operations team. Curated Azure Monitor features need little to build or run."
+  outcome="The team is paged within minutes and can see whether the database, a partner API or their own code is slow."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Application Insights for applications you build or host.","Metric alerts wherever a number answers the question.","Shared action groups and processing rules at scale."]}
+  avoid={["Log search alerts running every minute when a metric would do.","One giant alert list sent to everyone.","Treating Azure Monitor as your only security tool."]}
+  alternatives={["<strong>Microsoft Sentinel</strong> for security detection and response.","<strong>Azure Advisor</strong> for recommendations rather than incidents.","<strong>Third-party APM</strong> if the company standardises on one."]}
+/>

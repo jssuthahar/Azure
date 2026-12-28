@@ -1,0 +1,17 @@
+import { film } from '../../lib/explainer/film';
+
+export default film({
+  id: 'arc-log-routes', lesson: 'design-log-routing',
+  main: 'Three roads <em>for one log.</em>', sub: 'Diagnostic settings, data collection rules and who enforces them.',
+  summary: 'A Key Vault sends resource logs through a diagnostic setting to a workspace for queries, a storage account for archive and Event Hubs for a SIEM. The Azure Monitor Agent uses a data collection rule for logs inside a VM, and Azure Policy adds the settings everywhere.',
+  nodes: { kv: 'key|Key Vault|resource logs|0,0', ds: 'gear|Diagnostic setting|you choose the road|1,0', law: 'search|Log workspace|query and alert|2,0', st: 'disk|Storage account|cheap archive|2,1', eh: 'bolt|Event Hubs|stream to SIEM|2,2', vm: 'server|Virtual machine|logs inside Windows|0,1', dcr: 'file|Collection rule|agent + DCR|1,1', pol: 'shield|Azure Policy|adds it everywhere|0,2' },
+  steps: [
+    { title: 'Logs that go nowhere', key: 'nowhere', desc: 'Resource logs are not kept until you add a diagnostic setting.', status: 'no diagnostic setting yet', say: "Someone read a secret from this Key Vault last night. Who was it? Nobody knows, because resource logs aren't kept anywhere until you add a diagnostic setting.", on: 'kv', warn: 'kv', tag: { kv: 'not kept!warn' } },
+    { title: 'Road one: query it', key: 'query', desc: 'A workspace is for searching, dashboards and log alerts.', status: 'diagnostic setting → workspace', say: "Add a diagnostic setting and point it at a Log Analytics workspace. Now you can query who read the secret, and raise an alert the next time.", on: 'ds law', ok: 'law', send: ['kv>ds audit log', 'ds>law search!ok'] },
+    { title: 'Road two: keep it for years', key: 'years', desc: 'A storage account keeps logs cheaply for auditors.', status: 'diagnostic setting → storage', say: "The auditors want seven years of the same log, and they'll rarely open it. The same setting can send a copy to a storage account, which is the cheap archive.", on: 'st', hot: 'st', send: ['kv>ds audit log', 'ds>st archive'] },
+    { title: 'Road three: stream it out', key: 'stream', desc: 'Event Hubs passes logs to a SIEM or partner tool in near real time.', status: 'diagnostic setting → Event Hubs', say: "And the security team runs its own SIEM outside Azure. For them, send the log to Event Hubs, and their tool reads it as it arrives. Query, archive, stream: three roads.", on: 'eh', hot: 'eh', send: ['kv>ds audit log', 'ds>eh stream'] },
+    { title: 'Inside a machine is different', key: 'Inside a machine', desc: 'The Azure Monitor Agent collects guest logs, and a data collection rule says what and where.', status: 'Azure Monitor Agent + DCR', say: "Logs inside a virtual machine take another way in. The Azure Monitor Agent reads them, and a data collection rule says which events to take and where to send them.", on: 'vm dcr', hot: 'dcr', send: ['vm>dcr events', 'dcr>law filtered!ok'] },
+    { title: 'Let policy do the clicking', key: 'policy', desc: 'Azure Policy adds the setting to every new resource.', status: 'deployIfNotExists', say: "With hundreds of resources, nobody should add these by hand. Azure Policy deploys the setting to every new resource, so the next vault is covered on day one.", on: 'pol', ok: 'pol kv vm', send: ['pol>vm agent!ok'], tag: { kv: 'covered!ok', vm: 'covered!ok' } },
+  ],
+  end: ['Query, archive or stream', 'Diagnostic settings for platform logs, a DCR for logs inside machines, Policy for both.'],
+});

@@ -1,0 +1,148 @@
+---
+title: "Design an Event-Driven Architecture: Event Grid and Event Hubs"
+seoTitle: "Event Grid vs Event Hubs vs Service Bus | AZ-305"
+description: "Design event-driven systems for AZ-305: choose Event Grid, Event Hubs or Service Bus, plan retries, dead-lettering, partitions and consumer groups."
+answer: "Match the service to the kind of message. **Event Grid** delivers **discrete events** (a blob was created) to subscribers with filtering, retries and dead-lettering. **Event Hubs** ingests **high-volume streams** (telemetry, clickstreams) with partitions, consumer groups, replay and Kafka support. **Service Bus** carries **commands and work** that must be processed reliably. Large designs often use all three together."
+updated: 2026-12-28
+readingMinutes: 10
+keyTerms:
+  - term: "Event"
+    definition: "A small notice that something happened; the publisher doesn't expect a particular response."
+  - term: "Partition"
+    definition: "An ordered log inside an event hub that lets consumers read in parallel."
+  - term: "Consumer group"
+    definition: "An independent view of the stream, with its own read position."
+  - term: "Dead-lettering"
+    definition: "Saving events that couldn't be delivered to a storage container instead of dropping them."
+  - term: "Throughput unit"
+    definition: "Reserved ingress and egress capacity in the Basic and Standard Event Hubs tiers."
+interview:
+  - level: beginner
+    q: "What's the difference between an event and a message?"
+    a: "An event says something happened and doesn't care what you do. A message is data the sender expects someone to process."
+    followUps: []
+  - level: intermediate
+    q: "When would you use Event Hubs?"
+    a: "For high-volume streams like telemetry, where many readers consume at their own pace and may replay."
+    followUps: []
+  - level: architecture
+    q: "Design IoT telemetry that must feed a live dashboard and long-term analytics."
+    a: "I'd send device data through IoT Hub or Event Hubs, give the dashboard and the archive their own consumer groups, turn on Capture to store raw events in storage or a lake, pick partition count from peak throughput and use Event Grid for low-volume alerts to handlers."
+    followUps: []
+revision:
+  keyPoints:
+    - "Event Grid: push of discrete events, retries up to 30 attempts within 24 hours by default."
+    - "Event Hubs: partitioned log, consumer groups, retention 1 to 90 days by tier."
+    - "Basic Event Hubs has one consumer group and 1-day retention."
+    - "Service Bus: transactional work, ordering with sessions."
+    - "Ordering is per partition in Event Hubs, not across the whole hub."
+  mistakes:
+    - "Using Event Grid to carry a million readings per second."
+    - "Forgetting dead-lettering, so failed events are dropped."
+    - "Expecting global ordering across partitions."
+  examTips:
+    - "\"Millions of events per second\" or \"telemetry\" means Event Hubs."
+    - "\"React when a resource changes\" means Event Grid."
+    - "\"Replay\" or \"several independent readers of a stream\" means Event Hubs consumer groups."
+    - "\"Guaranteed processing with transactions\" means Service Bus."
+  quick:
+    - q: "Which service pushes discrete events?"
+      a: "Event Grid pushes discrete events."
+    - q: "Which service supports Kafka clients?"
+      a: "Event Hubs (Standard and above)."
+    - q: "What lets two apps read the same stream independently?"
+      a: "Consumer groups let two apps read the same stream independently."
+    - q: "Where do undeliverable Event Grid events go if configured?"
+      a: "A storage blob container."
+    - q: "Is ordering guaranteed across partitions?"
+      a: "No, only within one partition is the order guaranteed."
+references:
+  - title: "Compare Azure messaging services"
+    url: https://learn.microsoft.com/azure/service-bus-messaging/compare-messaging-services
+  - title: "Event Grid delivery and retry"
+    url: https://learn.microsoft.com/azure/event-grid/delivery-and-retry
+  - title: "Compare Event Hubs tiers"
+    url: https://learn.microsoft.com/azure/event-hubs/compare-tiers
+related:
+  - "design-messaging-architecture"
+  - "design-serverless-solution"
+  - "design-log-routing"
+---
+
+## Start with a question
+
+<Story question="Is a text saying 'parcel delivered' the same thing as an order form?">
+
+No. The text tells you something happened and you may or may not care. The form asks someone to do work. And a weather station sending a reading every second is a third kind of thing: a **stream**. Azure has a service for each, and mixing them up is the classic design mistake.
+
+</Story>
+
+## Explain it like I'm 10
+
+<Eli10>
+
+**Event Grid** is a doorbell: "someone's here".
+
+**Event Hubs** is a river of readings that many people can watch from different spots. **Service Bus** is a to-do list that must get done.
+
+</Eli10>
+
+## Visual: events and streams in motion
+
+Compare a doorbell, a river and a to-do list, and give each one the right service.
+
+<Explainer id="arc-news-or-river" />
+
+## The technical explanation
+
+### From requirement to choice
+
+| Requirement | Recommend | Rules out |
+| --- | --- | --- |
+| Notify several handlers when a resource or app event happens | Event Grid | Event Hubs |
+| Ingest large telemetry streams, replay, analytics | Event Hubs | Event Grid |
+| Existing Kafka producers and consumers | Event Hubs (Standard or above) | Basic tier |
+| Each order processed once, in order, with retries | Service Bus | Event Grid |
+| Many independent readers of one stream | Event Hubs consumer groups (Standard gives 20) | Basic (1 group) |
+| Archive the raw stream automatically | Event Hubs Capture | Custom code |
+
+### Reliability design
+
+- **Event Grid** retries with backoff, by default up to 30 attempts within 24 hours. Turn on **dead-lettering** if a lost event matters.
+- **Event Hubs** keeps data for the retention period, so consumers that fall behind can catch up. Set partitions from peak throughput and ordering needs; only order by partition key.
+- Handlers must tolerate duplicates, since delivery is at least once.
+
+### Sizing and cost
+
+Event Grid bills per operation and scales by itself. Event Hubs bills for capacity (throughput units or processing units), so plan for the peak or enable auto-inflate. Premium and Dedicated cost more and give isolation and longer retention.
+
+<TryIt labs="arc-ap-events" text="Subscribe with dead-lettering, hit Basic's consumer group limit, then build a Standard stream." />
+
+<Callout type="exam">
+Look at **volume and intent**. Occasional "something happened" goes to **Event Grid**. A firehose goes to **Event Hubs**. Work that must be done goes to **Service Bus**.
+</Callout>
+
+<DeepDive title="Choreography or orchestration">
+
+Events let services react without knowing each other (choreography). That's loosely coupled but harder to trace. When a process has strict steps and compensation, an orchestrator such as Durable Functions or Logic Apps is easier to reason about. Many designs mix both.
+
+</DeepDive>
+
+## Real-world business scenario
+
+<Scenario
+  company="Wingtip Logistics (fictional)"
+  industry="Transport"
+  problem="Vehicle trackers send readings every few seconds, the operations screen needs them live, analysts need history, and a shipped order must trigger an email."
+  service="Event Hubs for tracker data with consumer groups for the screen and analytics plus Capture, and Event Grid to start a function on the shipping event."
+  why="The stream needs replay and parallel readers, while the email is a single discrete event."
+  outcome="Neither path slows the other and history is kept cheaply in storage."
+/>
+
+## When to use it and when not to
+
+<UseWhen
+  use={["Loosely coupled systems that react to changes.","Telemetry and log streams.","Extending an app without changing the publisher."]}
+  avoid={["Request and reply where the caller needs the answer now.","Strictly ordered business transactions on Event Grid.","Adding three services when a single queue would do."]}
+  alternatives={["<strong>Service Bus</strong> for commands.","<strong>IoT Hub</strong> when devices need two-way management.","<strong>Fabric Real-Time Intelligence</strong> for analytics on streams."]}
+/>
