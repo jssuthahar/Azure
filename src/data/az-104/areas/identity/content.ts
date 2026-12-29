@@ -88,7 +88,7 @@ export const COMPARE: Comparison[] = [
   {
     slug: 'owner-vs-contributor-vs-user-access-administrator',
     title: 'Owner vs Contributor vs Reader vs User Access Administrator',
-    seoTitle: 'Owner vs Contributor vs Reader vs UAA Roles | AZ-104',
+    seoTitle: 'Azure Owner vs Contributor vs User Access Administrator',
     description: 'Azure built-in roles compared for AZ-104: what Owner, Contributor, Reader and User Access Administrator can and can\'t do, with scopes and a simulation.',
     answer: '**Owner** manages everything and grants access. **Contributor** manages everything but **can\'t grant access** (its NotActions remove Microsoft.Authorization writes). **Reader** only views. **User Access Administrator** manages **access only**, not resources. All four apply at the scope you assign and everything below it.',
     cols: ['Owner', 'Contributor', 'Reader', 'User Access Administrator'],

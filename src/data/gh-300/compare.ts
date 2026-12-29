@@ -51,8 +51,8 @@ export const COMPARISONS: Comparison[] = [
   {
     slug: 'copilot-plans-compared',
     title: 'Copilot Free vs Pro vs Pro+ vs Business vs Enterprise',
-    seoTitle: 'GitHub Copilot Plans Compared: Free to Enterprise | GH-300',
-    description: 'GitHub Copilot Free, Pro, Pro+, Business and Enterprise compared: who each plan is for, who manages it, policies, content exclusions, audit log and price feel.',
+    seoTitle: 'GitHub Copilot Free vs Pro vs Business vs Enterprise Plans',
+    description: 'Which GitHub Copilot plan do you need? Free, Pro, Pro+, Business and Enterprise side by side: who each is for, admin controls, content exclusions and cost.',
     answer: '**Free, Pro and Pro+** are personal plans you buy (or get) yourself. **Business** is bought by an organization per seat and adds central **policies**, **content exclusions**, the **audit log** and IP indemnity terms. **Enterprise** builds on Business for GitHub Enterprise Cloud with extra enterprise features.',
     cols: ['Free', 'Pro / Pro+', 'Business', 'Enterprise'],
     rows: [

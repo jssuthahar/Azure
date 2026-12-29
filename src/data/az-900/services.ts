@@ -21,6 +21,8 @@ export interface Service {
   aws: string;
   lesson: string;
   compare?: string;
+  /** Search title, when people look for this service by other words. */
+  seoTitle?: string;
 }
 
 export const SERVICES: Service[] = [

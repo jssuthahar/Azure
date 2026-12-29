@@ -8,7 +8,7 @@ import type { Service } from '../../../data/az-900/services';
 import { getNav, inlineMd } from '../../../lib/learn';
 import { priceHtml } from '../../../lib/prices';
 import { SITE } from '../../../config';
-import { pickTitle } from '../../../lib/meta';
+import { fitDescription, pickTitle } from '../../../lib/meta';
 import { getExam, liveExams } from '../../../data/exams';
 import BrandLine from '../../../components/BrandLine.astro';
 import AdSlot from '../../../components/monetization/AdSlot.astro';
@@ -30,14 +30,13 @@ const short = s.name.replace(/^Azure |^Microsoft /, '');
 const live = liveExams();
 const shared = live.slice(0, live.findIndex((e) => e.slug === exam.slug)).some((e) => e.services.some((x) => x.name === s.name));
 const label = shared ? `${s.name} for ${exam.code}` : s.name;
-const title = pickTitle([`${label} in 60 Seconds: What, When, Cost`, `${label} in 60 Seconds`, `${label} Explained`, label], 62);
-const description = shared
-  ? pickTitle([
-    `${s.name} for ${exam.code} in 60 seconds: what it does in an app, when to use it and when not to, price feel in your currency and a simulation.`,
-    `${s.name} for ${exam.code} in 60 seconds: what it does, when to use it and when not to, price feel and a simulation.`], 160)
-  : pickTitle([
-    `${s.name} explained in 60 seconds: what it is, when to use it and when not to, price feel in your currency, a simulation and similar services.`,
-    `${s.name} explained in 60 seconds: what it is, when to use it and when not to, price feel and a simulation.`], 160);
+const title = pickTitle([...(s.seoTitle ? [s.seoTitle] : []), `${label}: What It Is, When to Use It, Cost`, `${label}: What It Is and When to Use It`, `${label}: Uses and Cost`, `${label} Explained`, label], 62);
+// Say what this service does, in its own words. One shared sentence for every service read as filler in search
+// results: page-one rankings, almost no clicks (Search Console, Sep to Dec 2026).
+const what = s.what.replace(/\*\*|`/g, '').trim();
+const lead = [what, fitDescription(what, 118, 40)];
+const tail = shared ? ` When to use it and what it costs, for ${exam.code}.` : ' When to use it, when not to, and what it costs.';
+const description = pickTitle([...lead.map((l) => `${l.replace(/([^.!?…])$/, '$1.')}${tail}`), fitDescription(what)], 160);
 const crumbs = [{ name: 'Home', url: '/' }, { name: `${exam.code}`, url: `/${exam.slug}/` }, { name: 'Service reference', url: `/${exam.slug}/services/` }, { name: s.name, url: Astro.url.pathname }];
 const schema = [
   { '@type': 'TechArticle', '@id': `${url}#article`, headline: `${s.name} in 60 seconds`, description, url, inLanguage: 'en', author: { '@id': ENTITY.personId }, publisher: { '@id': ENTITY.orgId }, about: { '@type': 'SoftwareApplication', name: s.name, applicationCategory: s.cat, operatingSystem: 'Cloud' } },

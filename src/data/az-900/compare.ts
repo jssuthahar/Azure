@@ -263,8 +263,8 @@ export const COMPARISONS: Comparison[] = [
   {
     slug: 'entra-id-vs-active-directory',
     title: 'Microsoft Entra ID vs Active Directory',
-    seoTitle: 'Microsoft Entra ID vs Active Directory (AD DS)',
-    description: 'Microsoft Entra ID vs on-premises Active Directory Domain Services: protocols, structure, devices, sync and when you need Entra Domain Services. AZ-900 explained.',
+    seoTitle: 'Entra ID vs Active Directory: What Is the Difference?',
+    description: 'Microsoft Entra ID (once Azure AD) signs people in to cloud apps. Active Directory runs your own domain. See how they differ, how they sync and which you need.',
     answer: '**Active Directory Domain Services (AD DS)** runs on your own domain controllers and uses Kerberos, LDAP, OUs and Group Policy. **Microsoft Entra ID** is a cloud identity service for web sign-in (OAuth, OpenID Connect, SAML), MFA and Conditional Access. Many companies sync AD DS to Entra ID.',
     cols: ['Active Directory (AD DS)', 'Microsoft Entra ID'],
     rows: [
