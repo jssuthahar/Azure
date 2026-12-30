@@ -1,8 +1,9 @@
 ---
 /**
  * Install-the-app UI, rendered once per page by Base.astro:
- *  - any element with [data-install] installs: the browser's own dialog when it has one,
- *    otherwise a sheet with the steps for this device (iPhone/iPad "Add to Home Screen", Mac Safari "Add to Dock"…)
+ *  - any element with [data-install] goes to the install page of the one MSDEVBUILD app, which opens Azure too
+ *  - any element with [data-install-here] installs only this site (offered on /app/ for offline study):
+ *    the browser's own dialog when it has one, otherwise a sheet with the steps for this device (iPhone/iPad "Add to Home Screen", Mac Safari "Add to Dock"…)
  *  - a one-time, dismissible banner on phones and tablets after a few page views
  *  - an "offline" notice, and a Back button inside the installed iPhone/iPad app (iOS gives it no browser back)
  */
@@ -58,7 +59,7 @@ const plusIcon = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" st
 
 <div id="install-banner" class="install-banner" role="region" aria-label="Install the app" hidden>
   <img src="/icons/icon-192.png" alt="" width="44" height="44" class="rounded-xl" />
-  <p class="min-w-0 flex-1 text-sm leading-snug"><strong>Get the app</strong><br /><span class="text-muted">Learn offline, one tap from your home screen.</span></p>
+  <p class="min-w-0 flex-1 text-sm leading-snug"><strong>Get the app</strong><br /><span class="text-muted">Azure, Python, AI and the blog, from one icon.</span></p>
   <button type="button" class="btn btn-accent !px-3.5 !py-2 text-sm" data-install>Install</button>
   <button type="button" class="ib-x" aria-label="Not now">✕</button>
 </div>
@@ -98,7 +99,7 @@ const plusIcon = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" st
 </style>
 
 <script>
-  import { installable, canPrompt, promptInstall, isStandalone, isIOS, isIPad, platform, registerServiceWorker } from '../lib/pwa';
+  import { MAIN_APP_URL, installable, canPrompt, promptInstall, isStandalone, isIOS, isIPad, platform, registerServiceWorker } from '../lib/pwa';
 
   registerServiceWorker();
 
@@ -132,8 +133,11 @@ const plusIcon = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" st
     openSheet();
   }
   document.addEventListener('click', (e) => {
-    const t = (e.target as HTMLElement).closest('[data-install]');
-    if (t) { e.preventDefault(); install(); }
+    const t = (e.target as HTMLElement).closest('[data-install], [data-install-here]');
+    if (!t) return;
+    e.preventDefault();
+    if (t.matches('[data-install-here]')) install();
+    else location.href = MAIN_APP_URL;
   });
 
   /* header button: only when an install is possible right now on this device */

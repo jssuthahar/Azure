@@ -3,7 +3,8 @@
  *  1. Chrome's own installability check passes, the service worker controls the page, icons/screenshots load
  *  2. a visited lesson reloads offline; an unvisited page shows /offline/
  *  3. "Save the whole course" downloads everything; lessons, mock exam and a 3D scene then work offline
- *  4. iPhone and iPad Safari get the right "Add to Home Screen" steps; the banner appears after 3 views and "Not now" sticks
+ *  4. Install buttons lead to the one MSDEVBUILD app; "Azure on its own" on /app/ gives iPhone and iPad the right steps;
+ *     no install offer for someone who came from that app; the banner appears after 3 views and "Not now" sticks
  *  5. inside the installed iOS app the Back button appears and the Install button hides
  */
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -69,7 +70,11 @@ for (const [name, ua, vp, ipad, steps] of [['iPhone', IPHONE_UA, { width: 390, h
   watch(p, errs);
   await p.goto(BASE + '/az-900/', { waitUntil: 'networkidle' });
   check(await p.locator('#install-btn').isVisible(), `${name}: header Install button hidden`);
+  await p.route('https://www.msdevbuild.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<title>app</title>' }));
   await p.click('#install-btn');
+  await p.waitForURL('https://www.msdevbuild.com/app/?from=azure').catch(() => check(false, `${name}: Install does not lead to the main app`));
+  await p.goto(BASE + '/app/', { waitUntil: 'networkidle' });
+  await p.click('[data-install-here]');
   await p.waitForTimeout(300);
   check((await p.locator('#install-sheet .is-steps:not([hidden])').getAttribute('data-for')) === steps, `${name}: wrong install steps`);
   await p.click('#install-sheet .is-foot [data-close]');
@@ -81,6 +86,8 @@ for (const [name, ua, vp, ipad, steps] of [['iPhone', IPHONE_UA, { width: 390, h
   await p.reload({ waitUntil: 'networkidle' });
   await p.waitForTimeout(3000);
   check(!(await p.locator('#install-banner').isVisible()), `${name}: banner came back after "Not now"`);
+  await p.goto(BASE + '/az-900/?source=msdb-app', { waitUntil: 'networkidle' });
+  check(!(await p.locator('#install-btn').isVisible()), `${name}: Install offered to someone inside the main app`);
   await ctx.close();
 }
 {

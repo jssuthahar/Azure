@@ -12,6 +12,21 @@ export type Platform = 'ios' | 'android' | 'mac-safari' | 'desktop' | 'other';
 export const isStandalone = () =>
   matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: minimal-ui)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
 
+/**
+ * The one MSDEVBUILD app (www.msdevbuild.com) opens every site, this one included. A browser can
+ * only install the site it is showing, so the Install buttons here lead to its install page.
+ */
+export const MAIN_APP_URL = 'https://www.msdevbuild.com/app/?from=azure';
+
+/** Opened from inside that app (its links carry ?source=msdb-app): never offer an install there. */
+export function inMainApp(): boolean {
+  const KEY = 'msdb-main-app';
+  try {
+    if (new URLSearchParams(location.search).get('source') === 'msdb-app') sessionStorage.setItem(KEY, '1');
+    return sessionStorage.getItem(KEY) === '1';
+  } catch { return false; }
+}
+
 /** iPhone, iPod and iPad (iPadOS reports itself as a Mac with a touch screen). */
 export const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 export const isIPad = () => /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -43,7 +58,7 @@ addEventListener('appinstalled', () => {
 export const canPrompt = () => !!deferred;
 
 /** Worth offering an install: the browser has a prompt, or it's iPhone/iPad Safari (manual "Add to Home Screen"). */
-export const installable = () => !isStandalone() && (canPrompt() || isIOS());
+export const installable = () => !isStandalone() && !inMainApp() && (canPrompt() || isIOS());
 
 export async function promptInstall(): Promise<'accepted' | 'dismissed' | 'unavailable'> {
   if (!deferred) return 'unavailable';

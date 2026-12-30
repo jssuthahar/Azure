@@ -19,6 +19,7 @@ const urls = [...new Set(offline)];
 const payload = JSON.stringify({ urls, lessons: exams.map((e) => e.slug) }).replace(/</g, '\\u003c');
 
 const faqs = [
+  { q: 'Is there one app for Azure, the blog and the other courses?', a: 'Yes. The MSDEVBUILD app from www.msdevbuild.com opens every site, Azure included. You can still install Azure on its own from this page, for example to keep a whole course offline on an iPhone.' },
   { q: 'Is the MSDEVBUILD Azure app free?', a: 'Yes. It is the same free website, installed on your device. There is no App Store or Play Store download, no account and no payment.' },
   { q: 'Which devices can install it?', a: 'Android phones and tablets (Chrome, Edge, Samsung Internet), iPhone and iPad (Safari, iOS 16.4 or later also from Chrome and Edge), Windows, macOS, Linux and ChromeOS (Chrome or Edge), and Mac Safari 17 or later with Add to Dock.' },
   { q: 'Does it work offline?', a: `Every page you open is kept for offline use. To study on a flight or with patchy data, use “Save the whole course” below: it downloads all ${lessons} lessons, the mock exam, flashcards, glossary and games.` },
@@ -48,11 +49,12 @@ const devices = [
       <div>
         <p class="eyebrow">Free app · no store needed</p>
         <h1 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Install MSDEVBUILD Azure on your phone, iPad or laptop</h1>
-        <p class="mt-4 text-lg leading-relaxed text-muted">Open your lessons from the home screen, full screen, and keep studying without internet. Same free site, no account, nothing to pay.</p>
+        <p class="mt-4 text-lg leading-relaxed text-muted">One MSDEVBUILD app opens your Azure lessons, the blog, Python, AI and security from a single icon. Same free site, no account, nothing to pay.</p>
         <div class="mt-6 flex flex-wrap items-center gap-3">
           <button type="button" id="app-install" class="btn btn-accent !px-7 !py-3.5 text-base" data-install>📲 Install the app</button>
           <a href="#offline" class="btn btn-outline">✈️ Save for offline</a>
         </div>
+        <p id="app-here-row" class="mt-3 text-sm text-muted">Only want Azure, or studying offline on an iPhone or iPad? <button type="button" class="min-h-9 text-accent underline" data-install-here>Install Azure on its own</button></p>
         <p id="app-state" class="mt-3 text-sm text-muted" aria-live="polite"></p>
       </div>
       <div class="flex justify-center">
@@ -114,7 +116,7 @@ const devices = [
 </style>
 
 <script>
-  import { isStandalone, canPrompt, isIOS, savedPaths, saveForOffline, clearOffline, storageUsedMB } from '../lib/pwa';
+  import { isStandalone, inMainApp, canPrompt, savedPaths, saveForOffline, clearOffline, storageUsedMB } from '../lib/pwa';
 
   const data = JSON.parse(document.getElementById('app-data')!.textContent!) as { urls: string[] };
   const $ = (id: string) => document.getElementById(id)!;
@@ -122,9 +124,8 @@ const devices = [
   const paintInstall = () => {
     const btn = $('app-install') as HTMLButtonElement;
     const st = $('app-state');
-    if (isStandalone()) { btn.textContent = '✅ Installed'; btn.disabled = true; st.textContent = 'You are using the installed app.'; return; }
+    if (isStandalone() || inMainApp()) { btn.textContent = '✅ Installed'; btn.disabled = true; $('app-here-row').hidden = true; st.textContent = 'You are using the installed app.'; return; }
     try { if (localStorage.getItem('msdb-app-installed') === '1' && !canPrompt()) st.textContent = 'Already installed on this device? Open it from your home screen, Start menu or Dock.'; } catch {}
-    if (isIOS()) st.textContent = 'On iPhone and iPad this shows the two taps Safari needs.';
   };
   paintInstall();
   addEventListener('pwa-change', paintInstall);
