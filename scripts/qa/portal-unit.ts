@@ -18,6 +18,7 @@ import * as vault from '../../src/lib/portal/handlers/vault';
 import * as app from '../../src/lib/portal/handlers/app';
 import * as lb from '../../src/lib/portal/handlers/lb';
 import * as vm from '../../src/lib/portal/handlers/vm';
+import { ERROR_PAGES, SERVICE_PAGES } from '../../src/data/portal-pages';
 import { cidr, contains, evaluate, inCidr, overlaps, validAddress, validPorts, type Rule } from '../../src/lib/portal/net';
 
 const { resources, labs } = readPortalData();
@@ -344,4 +345,17 @@ test('planned labs are listed once and never repeat a finished lab', () => {
   const { soon } = readPortalData(); assert.ok(soon.length);
   for (const s of soon) assert.ok(s.labs.length, `${s.name} has no planned lab, so remove it`);
   const titles = [...labs.map((l) => l.title), ...soon.flatMap((s) => s.labs.map((l) => l.title))]; assert.equal(new Set(titles).size, titles.length);
+});
+for (const p of ERROR_PAGES) test(`page ${p.code}: its commands cause the error, and its fix clears it`, () => {
+  const { sh } = fresh(), last = p.cause[p.cause.length - 1];
+  for (const c of p.cause.slice(0, -1)) ok(sh, c);
+  assert.match(sh.run(last).error ?? 'no error', new RegExp(`\\b${p.code}\\b`));
+  for (const c of p.cure) ok(sh, c);
+  if (p.cure.length) ok(sh, last);
+});
+test('service and error pages: commands run, labs and codes exist, answers fit in 40 to 60 words', () => {
+  const codes = new Set(ERROR_PAGES.map((e) => e.code)), ids = new Set(labs.map((l) => l.id)), n = (s: string) => s.split(/\s+/).length;
+  for (const p of SERVICE_PAGES) { const { sh } = fresh(); for (const c of p.cli) ok(sh, c); assert.ok(resources.some((r) => r.id === p.resource)); for (const c of p.errors) assert.ok(codes.has(c), c); }
+  for (const p of ERROR_PAGES) for (const l of p.labs) assert.ok(ids.has(l), l);
+  for (const p of [...SERVICE_PAGES, ...ERROR_PAGES]) { assert.ok(n(p.answer) >= 40 && n(p.answer) <= 60, `${p.path}: ${n(p.answer)} words`); assert.ok(p.title.length <= 65 && p.description.length >= 70 && p.description.length <= 165, `${p.path}: title ${p.title.length}, description ${p.description.length}`); }
 });

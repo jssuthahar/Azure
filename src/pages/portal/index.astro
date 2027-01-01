@@ -11,6 +11,7 @@ import SupportCoffee from '../../components/SupportCoffee.astro';
 import '../../styles/portal-app.css';
 import { SITE } from '../../config';
 import BrandLine from '../../components/BrandLine.astro';
+import { ERROR_PAGES, SERVICE_PAGES } from '../../data/portal-pages';
 import { PORTAL_ANSWER, PORTAL_FAQ, PORTAL_VERIFIED, SOURCES, STEPS, WAYS } from '../../data/portal-seo';
 import { MONETIZATION } from '../../lib/monetization/config';
 import { readPortalData, manifest, labCards, NOTICE } from '../../lib/portal/registry.server';
@@ -53,13 +54,17 @@ const schema = [{ '@type': 'WebApplication', name: 'Practice Azure portal', url:
 
     <h2 class="mt-12 text-2xl font-bold">What you can create</h2>
     <ul class="pp-intro-list">
-      {man.map((m) => <li><a href={`${app}#/create/${m.id}`}><Fragment set:html={icon(m.icon).s} /><strong>{m.name}</strong><span>{m.summary}</span></a></li>)}
+      {man.map((m) => <li><a href={SERVICE_PAGES.find((s) => s.resource === m.id)?.path ?? `${app}#/create/${m.id}`}><Fragment set:html={icon(m.icon).s} /><strong>{m.name}</strong><span>{m.summary}</span></a></li>)}
     </ul>
     {on.ads.afterServices && <AdSlot unit="inArticle" />}
 
     <h2 class="mt-10 text-2xl font-bold">Labs</h2>
     <ul class="pp-intro-list">
       {cards.map((l) => <li><a href={`${app}#/lab/${l.id}`}><Fragment set:html={icon('lab').s} /><strong>{l.title}</strong><span>{MODE[l.mode]} · {l.minutes} min</span></a></li>)}
+    </ul>
+    <h2 class="mt-10 text-2xl font-bold" id="errors">Fix an Azure error</h2>
+    <ul class="pp-intro-list ps-err">
+      {ERROR_PAGES.map((e) => <li><a href={e.path}><Fragment set:html={icon('lock').s} /><strong>{e.code}</strong><span>{e.short}</span></a></li>)}
     </ul>
     {soon.length > 0 && <Fragment><h2 class="mt-10 text-2xl font-bold">Coming soon</h2><div class="pp-soonwrap" set:html={soonLabs(soon).s} /></Fragment>}
 
@@ -92,6 +97,7 @@ const schema = [{ '@type': 'WebApplication', name: 'Practice Azure portal', url:
 </Base>
 
 <style>
+  .ps-err strong { overflow-wrap: anywhere; min-width: 0; }
   .ps-a { text-decoration: underline; text-underline-offset: 3px; color: var(--accent-deep); }
   .ps-steps { display: grid; gap: .75rem; margin-top: 1rem; padding: 0; list-style: none; counter-reset: s; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
   .ps-steps li { counter-increment: s; display: grid; gap: .3rem; align-content: start; padding: 1rem 1.1rem; border: 1px solid var(--border); border-radius: 16px; background: var(--card); } .ps-steps li::before { content: counter(s); font-size: 1.4rem; font-weight: 800; color: var(--accent-deep); } .ps-steps span { color: var(--text-muted); }

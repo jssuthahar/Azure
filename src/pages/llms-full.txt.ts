@@ -1,3 +1,4 @@
+import { ERROR_PAGES, SERVICE_PAGES } from '../data/portal-pages';
 import { PORTAL_ANSWER, PORTAL_FAQ, PORTAL_VERIFIED, SOURCES, WAYS } from '../data/portal-seo';
 import type { APIRoute } from 'astro';
 import { getCollection } from 'astro:content';
@@ -55,6 +56,8 @@ export const GET: APIRoute = async () => {
     out.push(`## ${s.name}`, `URL: ${u(`/${exam.slug}/services/${s.slug}/`)}`, `Category: ${s.cat} · Model: ${s.model} · AWS equivalent: ${s.aws}`, '', plain(s.what), '', `Use it when: ${s.use.join('; ')}.`, `Not the best fit when: ${s.avoid.join('; ')}.`, `Price feel (illustrative): ${plain(s.price)}`, '');
   }
   out.push('# Practice Azure for free (practice portal)', `URL: ${u('/portal/')}`, `Checked on ${PORTAL_VERIFIED}. Sources: ${SOURCES.map((s) => s.u).join(' ')}`, '', PORTAL_ANSWER, '', '| Option | Credit card | Cost | Best for |', '| --- | --- | --- | --- |', ...WAYS.map((w) => `| ${w.join(' | ')} |`), '', ...PORTAL_FAQ.map((f) => `- Q: ${f.q} A: ${f.a}`), '');
+  for (const p of SERVICE_PAGES) out.push(`## ${p.h1}`, `URL: ${u(p.path)}`, '', p.answer, '', ...p.facts.map(([k, v]) => `- ${k}: ${v}`), '', ...p.cli.map((c) => `    ${c}`), '', ...p.faqs.map((f) => `- Q: ${f.q} A: ${f.a}`), '');
+  for (const p of ERROR_PAGES) out.push(`## Azure error ${p.code}`, `URL: ${u(p.path)}`, `Sources: ${p.sources.map((s) => s.u).join(' ')}`, '', p.answer, '', `Message: ${p.message}`, '', ...p.causes.map((c) => `- Cause: ${c}`), ...p.fix.map((c, i) => `${i + 1}. ${c}`), '', ...p.faqs.map((f) => `- Q: ${f.q} A: ${f.a}`), '');
   out.push('# What happens if…? (Azure Simulator)', '');
   for (const w of exam.whatIfs) out.push(`## ${w.q}`, `URL: ${u(`/simulator/${w.slug}/`)}`, '', plain(w.answer), '');
   out.push(`# ${exam.code} glossary`, '', ...terms.map((t) => `- ${t.term}: ${plain(t.def)} (${u(t.url)})`), '');

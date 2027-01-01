@@ -1,0 +1,41 @@
+---
+/** /portal/errors/<code>/ : what one Azure error means and how to fix it. Copy and commands: src/data/portal-pages.ts. */
+import PortalPage from '../../../components/PortalPage.astro';
+import { ERROR_PAGES, SERVICE_PAGES, type ErrorPage } from '../../../data/portal-pages';
+import { readPortalData, labCards } from '../../../lib/portal/registry.server';
+import { MODE } from '../../../lib/portal/ui/views';
+
+export const getStaticPaths = () => ERROR_PAGES.map((page) => ({ params: { code: page.path.split('/')[3] }, props: { page } }));
+const { page } = Astro.props as { page: ErrorPage };
+const { resources, labs } = readPortalData();
+const def = resources.find((r) => r.id === page.resource)!;
+const cards = labCards(labs.filter((l) => page.labs.includes(l.id)));
+const services = SERVICE_PAGES.filter((s) => s.errors.includes(page.code));
+const related = ERROR_PAGES.filter((e) => e !== page && services.some((s) => s.errors.includes(e.code))).slice(0, 4);
+---
+<PortalPage {...page} h1={`${page.code}: what it means and how to fix it`} short={page.code} open={{ href: '/portal/app/#/home', label: 'Try the fix in the practice portal' }} learn="Troubleshooting guide" exams={[...new Set(cards.flatMap((l) => l.exams))].sort()}>
+  <h2>What does the message look like?</h2>
+  <p class="pg-msg">{page.message}</p>
+
+  <h2>Why does it happen?</h2>
+  <ul class="pg-list">{page.causes.map((c) => <li>{c}</li>)}</ul>
+
+  <h2>How do I fix it?</h2>
+  <ol class="pg-list">{page.fix.map((c) => <li>{c}</li>)}</ol>
+
+  <h2>Can I practice it safely?</h2>
+  <p class="mt-3">Yes. Open Cloud Shell in the practice portal and run these. The last one fails on purpose.</p>
+  <pre class="pg-code" tabindex="0" aria-label="Commands that cause the error">{page.cause.map((c, i) => <span class:list={{ 'is-bad': i === page.cause.length - 1 }}>{c}</span>)}</pre>
+  {page.cure.length > 0 ? <Fragment><p class="mt-5">Now fix it, then run the last command again. This time it works.</p>
+  <pre class="pg-code" tabindex="0" aria-label="Commands that fix the error">{page.cure.map((c) => <span>{c}</span>)}</pre></Fragment> : <p class="mt-5">Now run the last command again with a name that follows the rules and is yours alone, such as <code>stweb0142</code>.</p>}
+
+  {cards.length > 0 && <Fragment><h2>Which labs help?</h2>
+  <ul class="pg-links">{cards.map((l) => <li><a href={`/portal/app/#/lab/${l.id}`}><strong>{l.title}</strong><small>{MODE[l.mode]} · {l.minutes} min · {l.exams.join(', ')}</small></a></li>)}</ul></Fragment>}
+
+  <h2>What should I read next?</h2>
+  <ul class="pg-links">
+    {services.map((s) => <li><a href={s.path}><strong>{s.h1}</strong><small>Service page</small></a></li>)}
+    {def.lessons.slice(0, 2).map((l) => <li><a href={l.url}><strong>{l.title}</strong><small>Lesson</small></a></li>)}
+    {related.map((e) => <li><a href={e.path}><strong>{e.code}</strong><small>{e.short}</small></a></li>)}
+  </ul>
+</PortalPage>

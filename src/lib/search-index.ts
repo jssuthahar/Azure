@@ -5,6 +5,7 @@
  */
 import { getCollection } from 'astro:content';
 import { CERTIFICATIONS } from '../data/certifications';
+import { ERROR_PAGES, SERVICE_PAGES } from '../data/portal-pages';
 import { liveExams } from '../data/exams';
 import { getNav } from './learn';
 import { getGlossary } from './glossary';
@@ -54,6 +55,8 @@ export async function buildSearchIndex(): Promise<SearchRow[]> {
     for (const [t, u, x] of tools) rows.push({ t, k: 'Tool', u, m: exam.code, x });
   }
   rows.push({ t: 'Practice Azure portal', k: 'Tool', u: '/portal/', m: 'Create, break and fix resources, free', x: 'free azure account without credit card practice azure for free playground simulator sandbox cloud shell cli labs vm storage nsg hands-on' });
+  for (const p of SERVICE_PAGES) rows.push({ t: p.h1, k: 'Tool', u: p.path, m: 'Practice portal · steps, commands and labs' });
+  for (const p of ERROR_PAGES) rows.push({ t: `${p.code} error`, k: 'Fix', u: p.path, m: p.short, x: p.code.replace(/([a-z])([A-Z])/g, '$1 $2') });
   rows.push({ t: 'Azure Simulator: what happens if…?', k: 'Tool', u: '/simulator/', m: 'Outages, traffic spikes, bill shock', x: 'simulation' });
   rows.push({ t: 'Free practice certificate', k: 'Tool', u: '/certificate/', m: 'Pass the mock exam and share it', x: 'badge' });
   rows.push({ t: 'My progress', k: 'Tool', u: '/progress/', m: 'XP, streak, badges', x: 'account profile' });

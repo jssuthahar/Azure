@@ -3,6 +3,7 @@
  * study plan + calendar file, the lesson tutor in Ask Nimbus, and every guided lab whose tasks
  * can all be done from Cloud Shell (run through the lab's own "Try it" commands, && chains included).
  */
+import { tmpdir } from 'node:os';
 import { launch, BASE, watch, finish } from './lib.mjs';
 
 /** Guided labs whose every task can be completed with its own "Try it in Cloud Shell" command. */
@@ -202,6 +203,25 @@ const heads = await p.locator('#ask-log .ask-head2').allTextContents();
 const order = heads.map((h) => (/3D/.test(h) ? '3d' : /portal/i.test(h) ? 'portal' : /explanation/i.test(h) ? 'text' : '?')).join(',');
 if (order !== '3d,portal,text') fail.push(`ask: expected 3D → portal → explanation, got "${order}"`);
 if (!(await p.locator('#ask-log a.ask-go[href*="#sim-3d"]').count())) fail.push('ask: no link to the lesson\'s 3D view');
+// Follow-ups, spelling, error codes, side by side, a scored round and weak spots.
+const askN = async (q) => { const n = await p.locator('#ask-log .ask-msg').count(); await p.fill('#ask-q', q); await p.press('#ask-q', 'Enter'); await p.waitForFunction((c) => document.querySelectorAll('#ask-log .ask-msg').length > c + 1, n, { timeout: 8000 }).catch(() => fail.push(`ask: no reply to "${q}"`)); return (await p.locator('#ask-log .ask-msg').allTextContents()).slice(n + 1).join(' '); };
+for (const [q, want] of [['explain it simpler', /Storage/i], ['storge acount', /Showing answers for/], ['ScopeLocked', /lock/i], ['vnet vs nsg', /Side by side/], ['passing score', /700/], ['what should i study next', /Start this lesson/], ['what am i weak at', /few more answers/], ['how do i cancel my netflix', /couldn’t find|another course/]]) {
+  const a = await askN(q);
+  if (!want.test(a)) fail.push(`ask: "${q}" got "${a.slice(0, 120)}"`);
+}
+if (!(await p.locator('#ask-log a[href="/portal/errors/scopelocked/"]').count())) fail.push('ask: ScopeLocked answer has no link to its page');
+await askN('quiz me on storage with 5 questions');
+for (let i = 0; i < 5; i++) {
+  const quiz = p.locator('#ask-log .ask-opts').nth(i);
+  await quiz.locator('button').first().click({ timeout: 8000 });
+  const next = p.locator('#ask-log .ask-fb').nth(i).locator('.ask-chip').first();
+  if (i === 4 && !/See my score/.test(await next.textContent())) fail.push('ask: round of 5 does not end with a score');
+  await next.click();
+  if (i < 4) await p.waitForFunction((c) => document.querySelectorAll('#ask-log .ask-opts').length > c, i + 1, { timeout: 8000 });
+}
+if (!/\d of 5 right on storage/.test(await p.textContent('#ask-log'))) fail.push('ask: no score after the round');
+if (!/right on|need another look|No weak spot/.test(await askN('how am i doing'))) fail.push('ask: progress answer is missing');
+await p.screenshot({ path: `${tmpdir()}/msdb-qa-shots/nimbus-chat.png` });
 await p.click('#ask-close');
 
 // 4. Study plan + .ics.

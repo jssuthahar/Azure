@@ -1,0 +1,49 @@
+---
+/** Shared frame for the practice portal's service and error pages (copy: src/data/portal-pages.ts). Plain HTML: nothing here needs JavaScript. */
+import { ENTITY } from '@msdevbuild/config';
+import Base from '../layouts/Base.astro';
+import BrandLine from './BrandLine.astro';
+import { SITE } from '../config';
+import { PAGES_CHECKED, type Faq, type Source } from '../data/portal-pages';
+import { NOTICE } from '../lib/portal/registry.server';
+
+interface Props { path: string; updated: string; title: string; description: string; h1: string; short: string; answer: string; open: { href: string; label: string }; learn: string; exams: string[]; faqs: Faq[]; sources: Source[] }
+const p = Astro.props;
+const url = `${SITE.url}${p.path}`;
+const schema = [
+  { '@type': 'LearningResource', '@id': `${url}#page`, name: p.h1, description: p.description, url, inLanguage: 'en', isAccessibleForFree: true, learningResourceType: p.learn, dateModified: p.updated, ...(p.exams.length && { about: p.exams.map((e) => ({ '@type': 'Thing', name: `Exam ${e}` })) }), author: { '@id': ENTITY.personId }, publisher: { '@id': ENTITY.orgId } },
+  { '@type': 'FAQPage', mainEntity: p.faqs.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
+];
+const crumbs = [{ name: 'Home', url: '/' }, { name: 'Practice portal', url: '/portal/' }, { name: p.short, url: p.path }];
+---
+<Base title={p.title} description={p.description} type="article" modified={p.updated} breadcrumbs={crumbs} schema={schema} startPopup={false}>
+  <article class="pg mx-auto max-w-[860px] px-4 py-8 sm:px-6">
+    <nav aria-label="Breadcrumb" class="text-sm text-muted"><ol class="flex flex-wrap items-center gap-1.5">
+      {crumbs.slice(0, -1).map((b) => <li class="flex items-center gap-1.5"><a class="hover:underline" href={b.url}>{b.name}</a><span aria-hidden="true">›</span></li>)}
+      <li aria-current="page" class="pg-wrap text-[var(--text)]">{p.short}</li>
+    </ol></nav>
+    <h1 class="pg-wrap mt-4 text-[1.9rem] leading-tight font-extrabold tracking-tight sm:text-[2.5rem]">{p.h1}</h1>
+    <BrandLine variant="byline" class="mt-3" />
+    <div class="answer-box mt-5" data-speakable><p class="answer-text">{p.answer}</p></div>
+    <p class="mt-5"><a class="big-btn" href={p.open.href}>{p.open.label}</a></p>
+    <p class="mt-3 text-sm text-muted">{NOTICE}</p>
+    <slot />
+    <h2>Questions people ask</h2>
+    <div class="pg-faq">{p.faqs.map((f) => <section><h3>{f.q}</h3><p>{f.a}</p></section>)}</div>
+    <p class="mt-10 text-sm text-muted">By <a class="pg-a" href="/about/">{SITE.author}</a>. Checked on {PAGES_CHECKED} against Microsoft Learn: {p.sources.map((s, i) => <Fragment>{i > 0 && ', '}<a class="pg-a" href={s.u} target="_blank" rel="noopener">{s.t}<span class="sr-only"> (opens in a new tab)</span></a></Fragment>)}.</p>
+  </article>
+</Base>
+
+<style is:global>
+  .pg h2 { margin-top: 2.5rem; font-size: 1.5rem; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; }
+  .pg h3 { font-size: 1.05rem; font-weight: 700; }
+  .pg .answer-text, .pg-wrap { overflow-wrap: anywhere; min-width: 0; }
+  .pg-a { text-decoration: underline; text-underline-offset: 3px; color: var(--accent-deep); }
+  .pg-list { margin-top: .9rem; padding-left: 1.3rem; list-style: disc; line-height: 1.6; } .pg-list li + li { margin-top: .45rem; } ol.pg-list { list-style: decimal; }
+  .pg-code { margin-top: 1rem; padding: 1rem 1.1rem; border-radius: 14px; background: #0b1f38; color: #e6f1fb; font: .88rem/1.65 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; } .pg-code span { display: block; padding-left: 1.2rem; text-indent: -1.2rem; } .pg-code .is-bad { margin-top: .6rem; color: #ffc9bd; }
+  .pg-msg { margin-top: 1rem; padding: .9rem 1.1rem; border-left: 5px solid #c4314b; border-radius: 0 12px 12px 0; background: var(--card); font-family: var(--font-mono); font-size: .9rem; line-height: 1.55; overflow-wrap: anywhere; }
+  .pg-facts { width: 100%; margin-top: 1rem; border-collapse: collapse; } .pg-facts :is(th, td) { padding: .75rem .5rem; text-align: left; vertical-align: top; border-top: 1px solid var(--border); line-height: 1.5; } .pg-facts th { width: 34%; font-weight: 700; }
+  .pg-links { display: grid; gap: .6rem; margin-top: 1rem; padding: 0; list-style: none; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+  .pg-links a { display: grid; gap: .2rem; height: 100%; min-height: 3rem; align-content: center; padding: .8rem 1rem; border: 1px solid var(--border); border-radius: 14px; background: var(--card); overflow-wrap: anywhere; } .pg-links a:hover { border-color: var(--accent); } .pg-links small { color: var(--text-muted); font-size: .84rem; }
+  .pg-faq { display: grid; gap: 1.1rem; margin-top: 1rem; } .pg-faq p { margin-top: .3rem; line-height: 1.6; color: var(--text-muted); }
+</style>

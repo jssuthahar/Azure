@@ -4,11 +4,12 @@
  * the site sends nimbus-chat / nimbus-tutor). Keeping it out of the first page
  * load halves the JavaScript every page downloads.
  */
-import { makeRanker, ask, type Ranker } from './ask';
+import { makeRanker, goodHits, correct, define, tokens, type Ranker } from './ask';
+import { intent, type Follow, type Intent } from './ask-intent';
 import { canSpeak, speak, stopSpeaking, readableText } from './speech';
 import type { AskIndex, AskEntry, TutorEntry, SimCard } from './ask-index';
 import { load as loadProgress, streak, addXP } from './progress';
-import { recordAnswers } from './review';
+import { recordAnswers, loadDeck, topicStats, cardKey } from './review';
 import { nextTask, percentDone, type CoachData, type CoachExam } from './coach';
 import { hint } from './cloud/account';
 import { isSupporter } from './monetization/supporter';
@@ -32,8 +33,6 @@ export function mountChat() {
   const examChip = document.getElementById('ask-exam')!;
   const switchBtn = document.getElementById('ask-switch') as HTMLButtonElement;
   const KEY = 'msdb-ask-exam';
-  // Below this the best match is usually off-topic (tuned on real and junk questions).
-  const MIN_SCORE = 12;
   // On a lesson, links open in a new tab so the learner never loses their place.
   const newTab = !!document.querySelector('.lesson-updated');
 
@@ -122,6 +121,11 @@ export function mountChat() {
     return n ? `${part}, ${n}` : part;
   };
   let currentSlug = '';
+  /** The lesson being talked about, so "simpler" or "give me an example" needs no subject. Kept for this tab only. */
+  const TOPIC = 'msdb-ask-topic';
+  let topic = '';
+  const setTopic = (url?: string) => { if (!url || !current?.idx.tutor?.[url]) return; topic = url; try { sessionStorage.setItem(TOPIC, url); } catch { /* blocked */ } };
+  const topicNow = () => { if (!topic) try { topic = sessionStorage.getItem(TOPIC) || ''; } catch { /* blocked */ } return current?.idx.tutor?.[topic] ? topic : ''; };
   let coachP: Promise<CoachData | null> | null = null;
   const coachData = () => (coachP ??= fetch('/coach.json').then((r) => (r.ok ? r.json() : null)).catch(() => { coachP = null; return null; }));
   /** 🔊 Listen: reads one answer aloud with the browser's own voice (nothing leaves the device). */
@@ -299,8 +303,14 @@ export function mountChat() {
       si.setAttribute('data-account-signin', '');
       f.append(si);
     }
+    const back = topicNow(), practised = Object.keys(loadDeck()).some((k) => k.startsWith(`${exam.slug}:`));
     f.append(el('p', 'ask-more', 'Or try one of these:'));
-    f.append(chips(current!.idx.suggest.map((q) => ({ label: `💡 ${q}`, on: () => question(q) }))));
+    f.append(chips([
+      ...(back ? [{ label: `↩ Back to ${current!.idx.tutor[back].t}`, on: () => tutorHello(current!.idx.tutor[back], back) }] : []),
+      ...(practised ? [{ label: '🎯 What am I weak at?', on: () => question('What am I weak at?') }] : []),
+      { label: '📝 Quiz me on 5 questions', on: () => question('Quiz me with 5 questions') },
+      ...current!.idx.suggest.slice(0, practised ? 2 : 3).map((q) => ({ label: `💡 ${q}`, on: () => question(q) })),
+    ]));
     say(f);
   }
 
@@ -312,19 +322,35 @@ export function mountChat() {
     return quizPools.get(slug)!;
   };
   const askedQ = new Set<string>();
-  async function quizReal() {
+  /** A round of several questions with a score at the end. */
+  interface Round { topics?: string[]; about: string; total: number; n: number; ok: number; missed: Set<string> }
+  const lessonFor = (t?: string) => Object.entries(current?.idx.tutor ?? {}).find(([u]) => u.split('/')[3] === t);
+  function roundEnd(r: Round) {
+    const f = document.createDocumentFragment(), pct = r.ok / r.total;
+    f.append(el('p', 'ask-strong', `${r.ok} of ${r.total} right${r.about ? ` on ${r.about}` : ''}.`), text(pct === 1 ? 'Every one right. Try a harder topic next.' : pct >= 0.7 ? 'Good work. Read these once more and you have it:' : 'These lessons will help most:'));
+    const again = [...r.missed].map(lessonFor).filter((x): x is [string, TutorEntry] => !!x).slice(0, 3);
+    if (again.length) f.append(row(...again.map(([u, t]) => link(`📖 ${t.t}`, u, 'ask-chip'))));
+    f.append(chips([{ label: 'Another round', on: () => { say(text('Another round'), 'me'); void quizReal({ ...r, n: 0, ok: 0, missed: new Set() }, true); } }, { label: '🎯 What am I weak at?', on: () => question('What am I weak at?') }]));
+    if (pct >= 0.8) setMood('cheer');
+    say(f);
+  }
+  async function quizReal(round?: Round, quiet = false) {
     if (!current || !currentSlug) return;
-    say(text('Quiz me'), 'me');
+    if (!quiet) say(text('Quiz me'), 'me');
     const pool = await poolFor(currentSlug);
     if (!pool?.length) { say(text('I couldn’t load a question just now. Try again in a moment.')); return; }
-    const topic = location.pathname.split('/')[3] || '';
-    let cands = pool.filter((q) => !askedQ.has(q.id) && (!topic || q.t === topic));
+    const page = location.pathname.split('/')[3] || '', want = round?.topics ?? (page ? [page] : []);
+    let cands = pool.filter((q) => !askedQ.has(q.id) && (!want.length || want.includes(q.t ?? '')));
+    if (round?.topics && !cands.length) { pool.forEach((q) => { if (want.includes(q.t ?? '')) askedQ.delete(q.id); }); cands = pool.filter((q) => want.includes(q.t ?? '')); }
+    // Questions answered wrong last time come first, then ones never seen.
+    const deck = loadDeck(), level = (q: QuizQ) => { const c = deck[cardKey(currentSlug, q.id)]; return !c ? 1 : c.ok ? 2 : 0; };
+    if (cands.length) { const low = Math.min(...cands.map(level)); cands = cands.filter((q) => level(q) === low); }
     if (!cands.length) cands = pool.filter((q) => !askedQ.has(q.id));
     if (!cands.length) { askedQ.clear(); cands = pool; }
     const q = cands[Math.floor(Math.random() * cands.length)];
     askedQ.add(q.id);
     const f = document.createDocumentFragment();
-    f.append(el('p', 'ask-kicker', `❓ Quick quiz · ${current.idx.exam.code}`));
+    f.append(el('p', 'ask-kicker', `❓ ${round ? `Question ${round.n + 1} of ${round.total}` : 'Quick quiz'} · ${round?.about || current.idx.exam.code}`));
     if (q.s) f.append(el('p', 'ask-more', q.s));
     f.append(el('p', 'ask-strong', q.q));
     const opts = el('div', 'ask-opts');
@@ -344,7 +370,9 @@ export function mountChat() {
         settleT = window.setTimeout(settle, 1800);
         out.className = `ask-fb ${ok ? 'is-ok' : 'is-no'}`;
         out.append(el('p', 'ask-strong', ok ? 'Spot on. +5 XP' : `Not quite. The answer is ${'ABCDEF'[q.a]}. Good try, this one catches a lot of people.`), text(short(q.e, 520)));
-        out.append(chips([{ label: 'Next question', on: () => quizReal() }, { label: 'Ask something else', on: () => input.focus() }]));
+        if (round) { round.n++; if (ok) round.ok++; else if (q.t) round.missed.add(q.t); }
+        const last = round && round.n >= round.total;
+        out.append(chips([{ label: last ? 'See my score' : 'Next question', on: () => (last ? roundEnd(round) : void quizReal(round, !!round)) }, { label: 'Ask something else', on: () => input.focus() }]));
         requestAnimationFrame(() => out.scrollIntoView({ block: 'nearest' }));
       }, { once: true });
       opts.append(b);
@@ -478,14 +506,17 @@ export function mountChat() {
 
   function answer(e: AskEntry, others: AskEntry[]) {
     const url = e.l;
+    setTopic(url);
     const card = simsFor(url);
     const visual = hasSims(card);
     const f = document.createDocumentFragment();
     if (visual) f.append(head(`📖 ${(card!.d3 ? 1 : 0) + (card!.portal ? 1 : 0) + 1} · The explanation`));
-    f.append(text(short(e.a)));
+    const answerP = el('div');
+    answerP.append(text(short(e.a)));
+    if (e.s?.length) { const ol = el('ol', 'ask-list ask-steps'); for (const x of e.s) ol.append(el('li', '', x)); answerP.append(el('p', 'ask-strong', 'How to fix it'), ol); }
+    f.append(answerP);
     const src = el('p', 'ask-src');
-    src.append(`${e.k} · ${e.t} · `, link(e.k === 'Glossary' ? 'See in glossary' : e.k === 'Comparison' ? 'Open comparison' : 'Open lesson', e.u));
-    const answerP = f.lastChild as Element;
+    src.append(`${e.k} · ${e.t} · `, link(e.k === 'Glossary' ? 'See in glossary' : e.k === 'Comparison' ? 'Open comparison' : e.k === 'Error fix' ? 'See the full fix' : !e.l ? 'Start the lab' : 'Open lesson', e.u));
     src.append(' ', listen(() => answerP));
     f.append(src);
     const t = url ? current?.idx.tutor?.[url] : undefined;
@@ -596,6 +627,7 @@ export function mountChat() {
     return f;
   }
   function tutorHello(t: TutorEntry, url: string) {
+    setTopic(url);
     const f = document.createDocumentFragment();
     f.append(el('p', 'ask-hello ask-hello-sm', hello()));
     f.append(text(`I’m your tutor for “${t.t}”. See it in 3D, click through it in ${current?.idx.simNoun ?? 'the Azure portal'}, try a lab, or pick another way to explain it. You can also type any question.`));
@@ -604,7 +636,8 @@ export function mountChat() {
     input.focus();
   }
   function tutorSay(t: TutorEntry, url: string, ask: string, nodes: Node[]) {
-    say(text(ask), 'me');
+    setTopic(url);
+    if (ask) say(text(ask), 'me');
     const f = document.createDocumentFragment();
     const box = el('div');
     box.append(...nodes);
@@ -614,6 +647,7 @@ export function mountChat() {
   }
   function quizMe(t: TutorEntry, url: string) {
     const q = t.quiz[quizAt++ % t.quiz.length];
+    setTopic(url);
     say(text('Quiz me'), 'me');
     const f = document.createDocumentFragment();
     f.append(el('p', 'ask-strong', q.q));
@@ -622,28 +656,126 @@ export function mountChat() {
     say(f);
   }
 
+  /* ---------- study questions and follow-ups: understood by pattern (ask-intent.ts), answered from this browser ---------- */
+  const lessonOf = (url: string) => current!.idx.tutor[url];
+  const say1 = (strong: string, ...rest: (Node | string)[]) => { const f = document.createDocumentFragment(); if (strong) f.append(el('p', 'ask-strong', strong)); for (const r of rest) f.append(typeof r === 'string' ? text(r) : r); return say(f); };
+  const examOf = () => coachData().then((d) => d?.exams.find((x: CoachExam) => x.slug === currentSlug));
+
+  async function reply(i: Intent) {
+    const { exam, facts } = current!.idx, base = `/${exam.slug}/`;
+    if (i.kind === 'hello') return say1(`${hello()} 👋`, `Ask me anything about ${exam.code}, or pick one:`, chips([{ label: 'What should I study next?', on: () => question('What should I study next?') }, { label: 'Quiz me', on: () => void quizReal() }, { label: 'What can you do?', on: () => question('What can you do?') }]));
+    if (i.kind === 'thanks') { setMood('cheer'); return say1('', 'Any time. Want to lock it in with a quick question?', chips([{ label: '❓ Quiz me', on: () => void quizReal() }])); }
+    if (i.kind === 'help') return say1('Here is what I can do', list(['Answer questions from the lessons, in 3D and in the portal first', 'Explain it again: "simpler", "give me an example", "exam traps", "go deeper"', 'Compare two things: "NSG vs firewall"', 'Quiz you: "quiz me on storage with 5 questions"', 'Explain an error code: paste "ScopeLocked"', 'Find your weak spots: "what am I weak at?"', 'Plan your day: "what should I study next?"']), 'I only use this site’s own lessons, and what you type stays on your device.');
+    if (i.kind === 'plan') { const b = el('button', 'ask-chip ask-go', '🎯 Open my plan'); b.type = 'button'; b.setAttribute('data-coach-open', ''); return say1('', `Set your ${exam.code} exam date and I’ll spread the lessons over the days you have.`, row(b)); }
+    if (i.kind === 'hard') return say1('', `That depends on what you know already. ${exam.code} needs ${facts.pass} on a scale of ${facts.scale}. Take a mock exam: the score for each area shows you what to work on.`, row(link('Take the mock exam', `${base}mock-exam/`, 'ask-chip ask-go'), link('Exam day guide', `${base}exam-day/`, 'ask-chip')));
+    if (i.kind === 'fact') {
+      const day = row(link('Exam day guide', `${base}exam-day/`, 'ask-chip'), link('Take a mock exam', `${base}mock-exam/`, 'ask-chip'));
+      if (i.about === 'pass') return say1(`You need ${facts.pass} to pass ${exam.code}.`, `The scale is ${facts.scale}. It’s a scaled score, so ${facts.pass} doesn’t mean ${Math.round(facts.pass / 10)}% of the questions.`, day);
+      if (i.about === 'time') return say1(`${exam.code} gives you about ${facts.minutes} minutes for the questions.`, 'Add some time for the agreement and survey screens.', day);
+      if (i.about === 'count') return say1('The number changes from one exam to the next.', `So plan by time: ${exam.code} gives you about ${facts.minutes} minutes for the questions.`, day);
+      return say1('The price depends on your country.', 'The booking page shows it in your currency before you pay. Some students and event visitors get a discount.', day);
+    }
+    if (i.kind === 'next') {
+      const ce = await examOf();
+      if (!ce?.lessons.length) return say1('', 'I couldn’t load your lesson list just now. Try again in a moment.');
+      const n = nextTask(ce), left = ce.lessons.filter((l: { key: string }) => !loadProgress().done[l.key]).length;
+      return say1(n.title, `${n.minutes ? `About ${n.minutes} minutes. ` : ''}${left ? `${left} ${exam.code} lesson${left === 1 ? '' : 's'} to go.` : 'Every lesson is done, so this is the best use of today.'}`, row(link(n.kind === 'lesson' ? '▶ Start this lesson' : '▶ Open', n.url, 'ask-chip ask-go')), chips([{ label: '🎯 What am I weak at?', on: () => question('What am I weak at?') }]));
+    }
+    if (i.kind === 'weak' || i.kind === 'ready') {
+      const [pool, ce] = await Promise.all([poolFor(currentSlug), examOf()]);
+      const stats = topicStats(currentSlug, (pool ?? []).map((q) => ({ id: q.id, domain: 0, topic: q.t }))), seen = stats.reduce((n, s) => n + s.seen, 0);
+      const weak = stats.filter((s) => s.accuracy !== null && s.accuracy < 0.75).sort((a, b) => a.accuracy! - b.accuracy! || b.seen - a.seen).map((s) => ({ s, l: lessonFor(s.topic) })).filter((x) => x.l).slice(0, 3);
+      const start = () => question('Quiz me with 5 questions');
+      if (seen < 5) return say1('I need to see a few more answers first.', `You have answered ${seen} of my quick questions for ${exam.code}. Do a round of 5 and ask me again.`, chips([{ label: '📝 Start 5 questions', on: start }]));
+      const right = Math.round(stats.reduce((n, s) => n + (s.accuracy ?? 0) * s.seen, 0) / seen * 100);
+      const done = ce ? percentDone(ce) : null;
+      const f = document.createDocumentFragment();
+      if (i.kind === 'ready') f.append(el('p', 'ask-strong', `${done !== null ? `${done}% of lessons done, and ` : ''}${right}% right on ${seen} quick questions.`), text(right >= 80 && (done ?? 0) >= 90 ? 'That looks good. Take a full mock exam next: 80% there is a fair sign you’re ready.' : 'Not there yet, and now you know where to work.'));
+      if (weak.length) {
+        f.append(el('p', i.kind === 'weak' ? 'ask-strong' : 'ask-more', 'These need another look:'), list(weak.map((w) => `${w.l![1].t}: ${Math.round(w.s.accuracy! * w.s.seen)} of ${w.s.seen} right`)));
+        f.append(row(...weak.map((w) => link(`📖 ${w.l![1].t}`, w.l![0], 'ask-chip'))), chips([{ label: '📝 Practice my weak spots', on: () => { say(text('Practice my weak spots'), 'me'); void quizReal({ topics: weak.map((w) => w.s.topic), about: 'your weak spots', total: 5, n: 0, ok: 0, missed: new Set() }, true); } }]));
+      } else f.append(text(i.kind === 'weak' ? `No weak spot so far: ${right}% right on ${seen} questions. Keep going with new ones.` : 'No single topic stands out as weak.'), chips([{ label: '📝 5 more questions', on: start }]));
+      f.append(row(link('Full readiness score', `${base}practice/`, 'ask-chip')));
+      return say(f);
+    }
+    if (i.kind === 'quiz') {
+      const here = location.pathname.split('/')[3] || '', t = topicNow().split('/')[3];
+      if (!i.topic && i.count === 1) return void quizReal(undefined, true);
+      let topics: string[] | undefined, about = '';
+      if (i.topic === 'this') { const k = t || here; topics = k ? [k] : undefined; about = lessonFor(k)?.[1].t ?? ''; }
+      else if (i.topic) {
+        const pool = (await poolFor(currentSlug)) ?? [], has = new Set(pool.map((q) => q.t)), w = correct(current!.r, i.topic).text, tk = tokens(w);
+        const byTitle = Object.entries(current!.idx.tutor).filter(([, x]) => tk.length && tk.every((y) => tokens(x.t).includes(y))).map(([u]) => u.split('/')[3]);
+        topics = [...new Set(byTitle.length ? byTitle : goodHits(current!.r, w, 3).map((h) => h.e.l?.split('/')[3] ?? ''))].filter((x) => has.has(x));
+        about = w;
+        if (!topics.length) return say1('', `I have no ${exam.code} questions on “${i.topic}”. Try a service name, or take a mixed round.`, chips([{ label: '📝 5 mixed questions', on: () => question('Quiz me with 5 questions') }]));
+      }
+      return void quizReal({ topics, about, total: i.count, n: 0, ok: 0, missed: new Set() }, true);
+    }
+    if (i.kind === 'follow') return follow(i.how);
+  }
+
+  /** "Simpler", "an example", "why?": the last lesson we talked about, told another way. */
+  function follow(how: Follow) {
+    const url = topicNow();
+    if (!url) { say1('', 'Which topic do you mean? Ask about one first, for example:', chips(current!.idx.suggest.slice(0, 3).map((q) => ({ label: `💡 ${q}`, on: () => question(q) })))); return; }
+    const t = lessonOf(url), c = simsFor(url), about = el('p', 'ask-kicker', t.t);
+    if (how === '3d' && c?.d3) { show3d(url, c); return void say(tutorMore(t, url)); }
+    if (how === 'portal' && c?.portal) { showPortal(url, { ...c, labs: [] }); return void say(tutorMore(t, url)); }
+    if (how === 'lab' && c?.labs.length) { showPortal(url, { ...c, portal: undefined }); return void say(tutorMore(t, url)); }
+    if (how === 'simple' && t.simple) return tutorSay(t, url, '', [about, text(short(t.simple, 700))]);
+    if (how === 'example' && t.example) return tutorSay(t, url, '', [about, text(short(t.example, 700))]);
+    if (how === 'traps' && t.traps.length) return tutorSay(t, url, '', [about, list(t.traps.slice(0, 5))]);
+    if (how === 'terms' && t.terms.length) return tutorSay(t, url, '', [about, list(t.terms.slice(0, 6).map((k) => `${k.term}: ${k.def}`))]);
+    if (t.deeper.length) { const d = t.deeper[deepAt++ % t.deeper.length]; return tutorSay(t, url, '', [about, el('p', 'ask-strong', d.q), text(short(d.a, 700))]); }
+    say(tutorMore(t, url));
+  }
+
+  /** Two things side by side, when no lesson compares them directly. */
+  function sideBySide(a: AskEntry, b: AskEntry) {
+    const f = document.createDocumentFragment(), g = el('div', 'ask-duo');
+    for (const e of [a, b]) { const c = el('div', ''); c.append(el('p', 'ask-strong', e.q.replace(/^What (is|are) /, '').replace(/\?$/, '')), text(short(e.a, 260)), link(e.k === 'Glossary' ? 'See in glossary' : 'Open lesson', e.u)); g.append(c); }
+    f.append(el('p', 'ask-kicker', '⚖️ Side by side'), g, listen(() => g));
+    say(f);
+  }
+
+  /** Not in this exam: say so, and point to another exam's lesson when one matches by name. */
+  async function notFound(q: string) {
+    rest = 'think';
+    const want = [...new Set(tokens(q))], data = want.length ? await coachData() : null;
+    const other = (data?.exams ?? []).filter((e: CoachExam) => e.slug !== currentSlug).flatMap((e: CoachExam) => e.lessons.filter((l) => { const t = tokens(l.title); return want.every((w) => t.includes(w)); }).slice(0, 1).map((l) => ({ e, l }))).slice(0, 3);
+    const f = document.createDocumentFragment();
+    if (other.length) {
+      f.append(text(`That isn’t part of ${current!.idx.exam.code}, but another course here covers it:`));
+      f.append(row(...other.map(({ e, l }: { e: CoachExam; l: { title: string; url: string } }) => link(`${e.code}: ${l.title}`, l.url, 'ask-chip'))));
+    } else {
+      f.append(text(`I couldn’t find that in the ${current!.idx.exam.code} lessons. Try other words, like the service name, or look here:`));
+      f.append(row(...current!.idx.links.map((l) => link(l.label, l.url, 'ask-chip'))));
+    }
+    say(f);
+  }
+
   function question(q: string) {
     if (!current) return;
     const mine = say(text(q), 'me');
-    const all = ask(current.r, q, 3);
-    const hits = all.filter((h, i) => i === 0 || h.score >= Math.max(MIN_SCORE, all[0].score * 0.45));
-    if (!hits.length || hits[0].score < MIN_SCORE) {
-      rest = 'think';
-      const f = document.createDocumentFragment();
-      f.append(text(`I couldn’t find that in the ${current.idx.exam.code} lessons. Try other words, like the service name, or look here:`));
-      const w = el('div', 'ask-chips');
-      for (const l of current.idx.links) w.append(link(l.label, l.url, 'ask-chip'));
-      f.append(w);
-      say(f);
-      return;
-    }
+    // Land on the start of the answer (the 3D card), not the bottom of the text.
+    const toTop = () => requestAnimationFrame(() => requestAnimationFrame(() => (log.scrollTop = mine.offsetTop - log.offsetTop - 8)));
+    const i = intent(q);
     rest = 'idle';
+    if (i && i.kind !== 'compare') { void Promise.resolve(reply(i)).then(toTop); return; }
+    const fix = correct(current.r, q);
+    const hits = goodHits(current.r, fix.text);
+    if (i?.kind === 'compare' && hits[0]?.e.k !== 'Comparison') {
+      const two = intent(fix.text), [a, b] = two?.kind === 'compare' ? [define(current.r, two.a), define(current.r, two.b)] : [null, null];
+      if (a && b && a !== b) { sideBySide(a, b); toTop(); return; }
+    }
+    if (!hits.length) { void notFound(fix.text); return; }
+    if (fix.fixed) say(el('p', 'ask-more', `Showing answers for “${fix.text}”.`));
     const top = hits[0].e;
     // Its own 3D, portal and lab cards already show above, so don't repeat them as related.
     const sim = /^(3D View|Azure Portal|Practice Lab)$/;
     answer(top, hits.slice(1).map((h) => h.e).filter((o) => !(o.l && o.l === top.l && sim.test(o.k))));
-    // Land on the start of the answer (the 3D card), not the bottom of the text.
-    requestAnimationFrame(() => requestAnimationFrame(() => (log.scrollTop = mine.offsetTop - log.offsetTop - 8)));
+    toTop();
   }
 
   form.addEventListener('submit', (ev) => {

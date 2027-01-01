@@ -1,3 +1,4 @@
+import { ERROR_PAGES, SERVICE_PAGES } from '../data/portal-pages';
 import type { APIRoute } from 'astro';
 import { getCollection } from 'astro:content';
 import { getNav } from '../lib/learn';
@@ -44,6 +45,9 @@ export const GET: APIRoute = async () => {
   lines.push('', '## Azure service reference (each service in 60 seconds)', '');
   for (const s of exam.services) lines.push(`- [${s.name}](${u(`/${exam.slug}/services/${s.slug}/`)}): ${plain(s.what)} AWS equivalent: ${s.aws}.`);
   lines.push('', '## Practice Azure portal', '', `- [Practice Azure portal](${u('/portal/')}): a free portal and Cloud Shell that run in the browser. Create, use, break and fix virtual machines, networks, storage accounts, App Service apps, key vaults and load balancers, with guided, challenge, break-fix and exam labs. No Azure account. Nothing is created in Azure, and it isn't affiliated with Microsoft.`);
+  for (const p of SERVICE_PAGES) lines.push(`- [${p.h1}](${u(p.path)}): ${p.answer}`);
+  lines.push('', '## Azure errors: what they mean and how to fix them', '');
+  for (const p of ERROR_PAGES) lines.push(`- [${p.code}](${u(p.path)}): ${p.answer}`);
   lines.push('', '## Azure Simulator: what happens if…?', '');
   for (const w of exam.whatIfs) lines.push(`- [${w.q}](${u(`/simulator/${w.slug}/`)}): ${plain(w.answer)}`);
   lines.push('', '## Microsoft exam changes in 2026 (checked on Microsoft Learn ' + VERIFIED + ')', '', `Details: ${u('/exam-changes-2026/')}`, '');

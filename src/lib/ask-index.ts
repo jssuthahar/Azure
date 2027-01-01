@@ -8,16 +8,20 @@ import { getNav, getTutorial } from './learn';
 import { getGlossary } from './glossary';
 import { getExam, simLabels } from '../data/exams';
 import { labsForTopic } from './sim/labs';
+import { ERROR_PAGES } from '../data/portal-pages';
+import { readPortalData } from './portal/registry.server';
 
 export interface AskEntry {
   /** Question or heading the entry answers. */
   q: string;
   /** Plain-text answer. */
   a: string;
+  /** Steps to follow, shown as a numbered list under the answer. */
+  s?: string[];
   /** Link to the page (and section) it came from. */
   u: string;
   /** Where it came from, shown as a label. */
-  k: 'Lesson' | 'Interview' | 'Quick revision' | 'Exam tip' | 'Glossary' | 'Comparison' | '3D View' | 'Azure Portal' | 'Practice Lab';
+  k: 'Lesson' | 'Interview' | 'Quick revision' | 'Exam tip' | 'Glossary' | 'Comparison' | '3D View' | 'Azure Portal' | 'Practice Lab' | 'Error fix';
   /** Lesson or page title, for context. */
   t: string;
   /** Lesson URL this entry belongs to, so the bot can open its simulations first. */
@@ -52,6 +56,8 @@ export interface AskIndex {
   exam: { slug: string; code: string; name: string };
   /** "the Azure portal", or "VS Code and GitHub" for GitHub exams. */
   simNoun: string;
+  /** For "what is the passing score?". */
+  facts: { pass: number; scale: string; minutes: number };
   tutor: Record<string, TutorEntry>;
   /** Simulations per lesson URL. */
   sims: Record<string, SimCard>;
@@ -153,9 +159,19 @@ export async function buildAskIndex(cert: string): Promise<AskIndex> {
     for (const [q, a] of c.faq) entries.push({ q: plain(q), a: plain(a), u, k: 'Comparison', t: c.title });
   }
 
+  // The practice portal explains real Azure errors and has labs of its own. Only exams it covers get them.
+  const portal = readPortalData(), mine = portal.labs.filter((l) => l.exams.includes(exam.code));
+  if (mine.length) {
+    const seen = new Set<string>();
+    for (const e of ERROR_PAGES) { seen.add(e.code); entries.push({ q: `What does the ${e.code} error mean?`, a: e.answer, s: e.fix, u: e.path, k: 'Error fix', t: e.code }); }
+    for (const r of portal.resources) for (const h of r.help) if (!seen.has(h.code)) { seen.add(h.code); entries.push({ q: `What does the ${h.code} error mean?`, a: h.why, s: [h.fix], u: '/portal/#errors', k: 'Error fix', t: r.name }); }
+    for (const l of mine) entries.push({ q: `Practice portal lab: ${l.title}`, a: `${l.objective} About ${l.minutes} minutes, free, with no Azure account.`, u: `/portal/app/#/lab/${l.id}`, k: 'Practice Lab', t: l.title });
+  }
+
   return {
     exam: { slug: exam.slug, code: exam.code, name: exam.name },
     simNoun: simLabels(exam).noun,
+    facts: { pass: exam.facts.passingScore, scale: exam.facts.scoreScale, minutes: exam.facts.durationMinutes },
     tutor,
     sims,
     suggest: [
