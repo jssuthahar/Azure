@@ -1,0 +1,67 @@
+---
+/** The practice portal itself. Used by /portal/app/ and, with `embedded`, by /embed/practice-portal/. */
+import '../styles/portal-app.css';
+import BrandLine from './BrandLine.astro';
+import NimbusBot from './NimbusBot.astro';
+import { BRAND } from '@msdevbuild/config';
+import { SITE, SUPPORT } from '../config';
+import { MONETIZATION } from '../lib/monetization/config';
+import { readPortalData, manifest, labCards, NOTICE } from '../lib/portal/registry.server';
+import { icon } from '../lib/portal/ui/html';
+interface Props { embedded?: boolean }
+const { embedded = false } = Astro.props;
+const on = MONETIZATION.portal, { resources, labs } = readPortalData(), man = manifest(resources), cards = labCards(labs);
+const coffee = on.coffee, footerCoffee = embedded ? coffee.embeds : coffee.footer;
+const options = { site: SITE.url, embedded, embed: on.embed && !embedded, breaks: on.breaks.on && !embedded ? { everyMinutes: on.breaks.everyMinutes, maxPerDay: on.breaks.maxPerDay } : null, profile: { url: BRAND.myProfile, home: on.profile.home && !embedded, labComplete: on.profile.labComplete && !embedded, breakCard: on.profile.breakCard }, coffee: { url: SUPPORT.url, label: SUPPORT.label, home: coffee.home && !embedded, labComplete: coffee.labComplete && (!embedded || coffee.embeds) } };
+const rail = [['#/home', 'home', 'Home', 'Home'], ['#/services', 'grid', 'All services', 'Services'], ['#/all', 'list', 'All resources', 'Resources'], [`#/list/${man.find((m) => m.scope)!.id}`, 'group', 'Resource groups', 'Groups'], ['#/cost', 'cost', 'Cost', 'Cost'], ['#/labs', 'lab', 'Labs', 'Labs']];
+---
+<div id="portal-app" class="pp" data-manifest={JSON.stringify(man)} data-labs={JSON.stringify(cards)} data-options={JSON.stringify(options)} data-no-annotate>
+  <header class="pp-top">
+    <a class="pp-skip" href="#pp-h" data-skip>Skip to content</a>
+    <a class="pp-brand" href="#/home"><span aria-hidden="true">▣</span> Practice portal</a>
+    <span class="pp-env" id="pp-env">Sandbox</span>
+    <div class="pp-search pp-pop">
+      <Fragment set:html={icon('search').s} />
+      <label class="sr-only" for="pp-q">Search resources, services and labs</label>
+      <input id="pp-q" type="search" placeholder="Search" autocomplete="off" aria-controls="pp-found" />
+      <div id="pp-found" class="pp-panel" hidden></div>
+    </div>
+    <a class="pp-costchip" href="#/cost"><small>Sample price</small><strong id="pp-cost">…</strong><span class="sr-only"> a month</span></a>
+    <button type="button" class="pp-ib" id="pp-shellbtn" data-do="shell" aria-expanded="false" aria-controls="pp-shell" aria-label="Cloud Shell" title="Cloud Shell"><Fragment set:html={icon('shell').s} /></button>
+    <div class="pp-pop pp-bellwrap"><button type="button" class="pp-ib" id="pp-bell" data-do="bell" aria-expanded="false" aria-controls="pp-notes" aria-label="Notifications" title="Notifications"><Fragment set:html={icon('bell').s} /><b id="pp-unread"></b></button><div id="pp-notes" class="pp-panel" hidden></div></div>
+    <a class="pp-ib" href={embedded ? `${SITE.url}/portal/?utm_source=embed` : '/portal/'} target={embedded ? '_blank' : undefined} rel={embedded ? 'noopener' : undefined} aria-label={embedded ? 'Open on MSDEVBUILD in a new tab' : 'Exit practice portal'} title={embedded ? 'Open full page' : 'Exit'}><Fragment set:html={icon(embedded ? 'open' : 'exit').s} /></a>
+    {on.nimbus && <button type="button" class="pp-ib pp-nimbusbtn" id="pp-nimbusbtn" data-do="nimbus" aria-expanded="false" aria-controls="pp-nimbus" aria-label="Ask Nimbus" title="Ask Nimbus"><NimbusBot size={34} react /></button>}
+  </header>
+  <nav class="pp-rail" aria-label="Portal">
+    {rail.map(([h, i, t, s]) => <a href={h} data-wide={i === 'group' ? '' : undefined}><Fragment set:html={icon(i).s} /><span class="pp-full">{t}</span><span class="pp-short">{s}</span></a>)}
+    {options.embed && <button type="button" data-do="embed" data-wide><Fragment set:html={icon('code').s} /><span class="pp-full">Embed or share</span><span class="pp-short">Embed</span></button>}
+    <button type="button" data-do="reset"><Fragment set:html={icon('reset').s} /><span class="pp-full" id="pp-reset-t">Reset environment</span><span class="pp-short" id="pp-reset-s">Reset</span></button>
+  </nav>
+  <main class="pp-main" id="pp-main"><h1 id="pp-h" tabindex="-1">Practice portal</h1><p>Loading…</p></main>
+  <aside class="pp-lab" id="pp-lab" aria-label="Lab" hidden></aside>
+  <section class="pp-shell" id="pp-shell" aria-label="Cloud Shell" hidden>
+    <div class="pp-shellhead"><strong>Cloud Shell</strong><small>Tab completes · ↑ history · Esc closes</small><button type="button" class="pp-ib" data-do="shell" aria-label="Close Cloud Shell"><Fragment set:html={icon('close').s} /></button></div>
+    <div id="pp-log" role="log" tabindex="0" aria-label="Cloud Shell output"></div>
+    <form id="pp-shellform"><label for="pp-cmd"><span aria-hidden="true">$</span><span class="sr-only">Command</span></label><input id="pp-cmd" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="az group list -o table" /></form>
+  </section>
+  <footer class="pp-legal"><span>{NOTICE}</span>
+    {footerCoffee && <a class="pp-footcoffee" href={SUPPORT.url} target="_blank" rel="noopener" data-msdb-feature="supportCoffee"><span aria-hidden="true">☕</span> {SUPPORT.label}<span class="sr-only"> (opens in a new tab)</span></a>}
+    {embedded ? <a class="pp-by" href={`${SITE.url}/portal/?utm_source=embed`} target="_blank" rel="noopener">Powered by {SITE.brandLine}</a> : <span class="pp-by"><BrandLine variant="inline" /></span>}</footer>
+  {on.nimbus && <aside class="pp-nimbus" id="pp-nimbus" aria-labelledby="pp-nimbus-h" hidden><div class="pp-nhead"><NimbusBot size={44} /><h2 id="pp-nimbus-h" tabindex="-1">Ask Nimbus</h2><button type="button" class="pp-ib" data-do="nimbus" aria-label="Close Nimbus"><Fragment set:html={icon('close').s} /></button></div><div id="pp-nimbus-b" aria-live="polite"></div></aside>}
+  <dialog class="pp-dialog" id="pp-dialog" aria-labelledby="pp-dt"></dialog>
+  <div class="pp-toasts" id="pp-toasts" aria-hidden="true"></div>
+  <p class="sr-only" id="pp-live" aria-live="polite"></p>
+</div>
+
+<script>
+  const app = document.getElementById('portal-app')!;
+  document.body.append(app); // a direct child of <body>, so everything behind it can be made inert
+  document.documentElement.classList.add('pp-open');
+  for (const x of document.body.children) if (x !== app && x.id !== 'xp-toasts' && x instanceof HTMLElement && !(x instanceof HTMLScriptElement)) x.inert = true;
+  app.querySelector('[data-skip]')?.addEventListener('click', (e) => { e.preventDefault(); document.getElementById('pp-h')?.focus(); });
+  if (!location.hash.startsWith('#/')) history.replaceState(null, '', '#/home');
+  const d = app.dataset;
+  import('../lib/portal/ui/app').then(({ start }) => start(app, JSON.parse(d.manifest!), JSON.parse(d.labs!), JSON.parse(d.options!))).then(() => { d.ready = 'true'; }, (e) => {
+    document.getElementById('pp-main')!.innerHTML = '<div class="pp-empty" role="alert"><p>The portal couldn\'t load. Check your connection, then reload the page.</p></div>'; console.error(e);
+  });
+</script>

@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-nsg-deny-beats-allow",
+  "title": "The allow rule that does nothing",
+  "mode": "break-fix",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 8,
+  "objective": "nsg-shop has a rule that allows HTTPS, yet customers can't reach the shop. Get port 443 working. Everything else from the internet must stay blocked.",
+  "wrap": "The deny rule had the lower number, so Azure stopped there and never read the allow rule. Order decides, not which rule is more specific.",
+  "startState": [
+    "az group create -n rg-shop -l centralindia",
+    "az network nsg create -n nsg-shop -g rg-shop",
+    "az network nsg rule create -g rg-shop --nsg-name nsg-shop -n deny-internet --priority 150 --access Deny --source-address-prefixes Internet --destination-port-ranges *",
+    "az network nsg rule create -g rg-shop --nsg-name nsg-shop -n allow-https --priority 300 --destination-port-ranges 443 --protocol Tcp"
+  ],
+  "tasks": [
+    {
+      "text": "Let **HTTPS** through nsg-shop, and keep other ports blocked.",
+      "hint": "Run Check traffic for port 443 and see which rule answers.",
+      "cli": "az network nsg rule update -g rg-shop --nsg-name nsg-shop -n allow-https --priority 120",
+      "checks": [
+        {
+          "test": "network.checkTraffic",
+          "resource": "network-security-group",
+          "name": "nsg-shop",
+          "params": {
+            "direction": "Inbound",
+            "source": "203.0.113.200",
+            "port": "443",
+            "protocol": "Tcp"
+          },
+          "expect": {
+            "access": "Allow"
+          }
+        },
+        {
+          "test": "network.checkTraffic",
+          "resource": "network-security-group",
+          "name": "nsg-shop",
+          "params": {
+            "direction": "Inbound",
+            "source": "203.0.113.200",
+            "port": "22",
+            "protocol": "Tcp"
+          },
+          "expect": {
+            "access": "Deny"
+          }
+        },
+        {
+          "test": "network.checkTraffic",
+          "resource": "network-security-group",
+          "name": "nsg-shop",
+          "params": {
+            "direction": "Inbound",
+            "source": "203.0.113.200",
+            "port": "3389",
+            "protocol": "Tcp"
+          },
+          "expect": {
+            "access": "Deny"
+          }
+        }
+      ]
+    }
+  ]
+}

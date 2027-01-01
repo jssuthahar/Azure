@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-storage-publish-image",
+  "title": "Publish an image from Blob Storage",
+  "mode": "guided",
+  "exams": ["AZ-900", "AZ-104"],
+  "minutes": 8,
+  "objective": "Put a logo in a storage account and make its URL open for anyone.",
+  "wrap": "Two switches had to agree: the account allows anonymous access, and the container uses it. For private files, share a SAS link instead.",
+  "tasks": [
+    {
+      "text": "Create a resource group named **rg-web**.",
+      "hint": "Any region works.",
+      "cli": "az group create -n rg-web -l centralindia",
+      "checks": [{ "resource": "resource-group", "name": "rg-web" }],
+      "show": { "route": "#/create/resource-group", "target": "f-name" }
+    },
+    {
+      "text": "Create a storage account in rg-web with **anonymous access allowed**.",
+      "hint": "The name must be unique in all of Azure. The switch is on the Advanced tab.",
+      "cli": "az storage account create -n stweb0142 -g rg-web --sku Standard_LRS --allow-blob-public-access true",
+      "checks": [{ "resource": "storage-account", "group": "rg-web", "props": { "allowBlobAnonymous": true } }],
+      "show": { "route": "#/create/storage-account/advanced", "target": "f-allowBlobAnonymous" }
+    },
+    {
+      "text": "Add a container named **images** with access level **Blob**.",
+      "hint": "Open the storage account, then Containers.",
+      "cli": "az storage container create --account-name stweb0142 -n images --public-access blob",
+      "checks": [{ "child": ["images"], "of": "storage-account", "in": "rg-web", "props": { "access": "blob" } }],
+      "show": { "route": "#/first/storage-account/container", "target": "new-child" }
+    },
+    {
+      "text": "Upload **logo.png** to images.",
+      "cli": "az storage blob upload --account-name stweb0142 -c images -n logo.png -f logo.png",
+      "checks": [{ "child": ["images", "logo.png"], "of": "storage-account", "in": "rg-web" }],
+      "show": { "route": "#/first/storage-account/container/images", "target": "new-child" }
+    }
+  ]
+}

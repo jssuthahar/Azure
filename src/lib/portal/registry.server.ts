@@ -1,0 +1,43 @@
+/** Build-time registry: reads and validates every practice portal JSON file. Any mistake fails the build. */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { resourceSchema, labSchema, type ChildDef, type LabDef, type ManifestEntry, type ResourceDef } from './schema';
+
+const ROOT = join(process.cwd(), 'src/data/portal');
+const files = (dir: string) => readdirSync(join(ROOT, dir)).filter((f) => f.endsWith('.json')).sort();
+
+export function readPortalData(): { resources: ResourceDef[]; labs: LabDef[] } {
+  const errors: string[] = [];
+  const read = <T>(dir: string, schema: { safeParse: (v: unknown) => any }): T[] => files(dir).flatMap((f) => {
+    const at = `src/data/portal/${dir}/${f}`;
+    let raw: any;
+    try { raw = JSON.parse(readFileSync(join(ROOT, dir, f), 'utf8')); } catch (e) { errors.push(`${at}: not valid JSON (${(e as Error).message})`); return []; }
+    const r = schema.safeParse(raw);
+    if (!r.success) { for (const i of r.error.issues) errors.push(`${at}: ${i.path.join('.') || '(file)'}: ${i.message}`); return []; }
+    if (`${r.data.id}.json` !== f) errors.push(`${at}: id "${r.data.id}" must match the file name`);
+    return [r.data];
+  });
+  const resources = read<ResourceDef>('resources', resourceSchema), labs = read<LabDef>('labs', labSchema);
+  const ids = new Set(resources.map((r) => r.id)), labIds = new Set(labs.map((l) => l.id)), groups = new Map<string, string>();
+  for (const r of resources) {
+    for (const l of r.labs) if (!labIds.has(l)) errors.push(`${r.id}: lab "${l}" has no file`);
+    const own = r.tabs.flatMap((t) => t.fields), walk = (l: ChildDef[]): ChildDef[] => l.flatMap((c) => [c, ...walk(c.children)]);
+    for (const list of [own, ...walk(r.children).map((c) => c.fields), ...r.actions.map((a) => a.fields), ...r.tests.map((t) => t.fields)]) for (const f of list) {
+      if (f.ref && !ids.has(f.ref)) errors.push(`${r.id}: ${f.id} points to unknown resource "${f.ref}"`);
+      if (f.dependsOn && !list.some((x) => x.id === f.dependsOn!.field)) errors.push(`${r.id}: ${f.id} depends on unknown field "${f.dependsOn.field}"`);
+      if (f.child) { const of = list.find((x) => x.id === f.child!.of); if (!resources.find((x) => x.id === of?.ref)?.children.some((c) => c.id === f.child!.id)) errors.push(`${r.id}: ${f.id} points to unknown item "${f.child.id}" of field "${f.child.of}"`); }
+    }
+    for (const c of r.states?.changes ?? []) if (!r.actions.some((a) => a.id === c.action) || [c.to, ...c.from].some((s) => !r.states!.list.some((x) => x.id === s))) errors.push(`${r.id}: state change "${c.action}" names an unknown action or state`);
+    if (groups.has(r.cliGroup)) errors.push(`${r.id}: cliGroup "${r.cliGroup}" is already used by ${groups.get(r.cliGroup)}`);
+    groups.set(r.cliGroup, r.id);
+  }
+  if (resources.filter((r) => r.nameScope === 'subscription').length !== 1) errors.push('exactly one resource must have nameScope "subscription" (the resource group)');
+  for (const l of labs) for (const c of l.tasks.flatMap((t) => t.checks)) { const t = 'child' in c ? c.of : c.resource; if (!ids.has(t)) errors.push(`${l.id}: check uses unknown resource "${t}"`); }
+  if (errors.length) throw new Error(`Practice portal data is not valid:\n  ${errors.join('\n  ')}`);
+  return { resources, labs };
+}
+export const NOTICE = 'Practice portal. Nothing is created in Azure. Not affiliated with Microsoft.';
+const ORDER = ['guided', 'challenge', 'break-fix', 'exam'];
+/** Easiest kind first. */
+export const labCards = (labs: LabDef[]) => [...labs].sort((a, b) => ORDER.indexOf(a.mode) - ORDER.indexOf(b.mode)).map(({ id, title, mode, minutes, exams, objective }) => ({ id, title, mode, minutes, exams, objective }));
+export const manifest = (r: ResourceDef[]): ManifestEntry[] => r.map(({ id, name, plural, category, icon, summary, armType, nameScope, supporting }) => ({ id, name, plural, category, icon, summary, armType, scope: nameScope === 'subscription', supporting }));

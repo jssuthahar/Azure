@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-nsg-allow-web",
+  "title": "Let HTTPS in, keep the rest out",
+  "mode": "guided",
+  "exams": [
+    "AZ-900",
+    "AZ-104"
+  ],
+  "minutes": 8,
+  "objective": "Protect a subnet with a network security group that lets visitors in on port 443 only.",
+  "wrap": "You added one rule and got everything else blocked, because DenyAllInBound is always waiting at the end of the list.",
+  "startState": [
+    "az group create -n rg-site -l centralindia",
+    "az network vnet create -n vnet-site -g rg-site --address-prefixes 10.0.0.0/16 --subnet-name web --subnet-prefixes 10.0.1.0/24"
+  ],
+  "tasks": [
+    {
+      "text": "Create a network security group named **nsg-web** in rg-site.",
+      "hint": "It only needs a name. The default rules come with it.",
+      "cli": "az network nsg create -n nsg-web -g rg-site",
+      "checks": [
+        {
+          "resource": "network-security-group",
+          "name": "nsg-web",
+          "group": "rg-site"
+        }
+      ],
+      "show": {
+        "route": "#/create/network-security-group",
+        "target": "f-name"
+      }
+    },
+    {
+      "text": "Add a rule that **allows port 443** from anywhere.",
+      "hint": "Priority 100 is fine. Leave port 22 closed.",
+      "cli": "az network nsg rule create -g rg-site --nsg-name nsg-web -n allow-https --priority 100 --destination-port-ranges 443 --protocol Tcp",
+      "checks": [
+        {
+          "test": "network.checkTraffic",
+          "resource": "network-security-group",
+          "name": "nsg-web",
+          "params": {
+            "direction": "Inbound",
+            "source": "203.0.113.200",
+            "port": "443",
+            "protocol": "Tcp"
+          },
+          "expect": {
+            "access": "Allow"
+          }
+        },
+        {
+          "test": "network.checkTraffic",
+          "resource": "network-security-group",
+          "name": "nsg-web",
+          "params": {
+            "direction": "Inbound",
+            "source": "203.0.113.200",
+            "port": "22",
+            "protocol": "Tcp"
+          },
+          "expect": {
+            "access": "Deny"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/network-security-group/rule",
+        "target": "new-child"
+      }
+    },
+    {
+      "text": "Attach nsg-web to the subnet **web** in vnet-site.",
+      "hint": "Until it's attached, a security group protects nothing.",
+      "cli": "az network vnet subnet update -g rg-site --vnet-name vnet-site -n web --network-security-group nsg-web",
+      "checks": [
+        {
+          "child": [
+            "web"
+          ],
+          "of": "virtual-network",
+          "in": "rg-site",
+          "props": {
+            "nsg": "nsg-web"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/virtual-network/subnet/web",
+        "target": "e-nsg"
+      }
+    }
+  ]
+}

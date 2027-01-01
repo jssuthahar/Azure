@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-storage-fix-image-404",
+  "title": "Fix the missing logo",
+  "mode": "break-fix",
+  "exams": [
+    "AZ-900",
+    "AZ-104"
+  ],
+  "minutes": 8,
+  "objective": "The shop's logo stopped loading. Its URL is https://stshop0142.blob.core.windows.net/images/logo.png. Find out why and make it open for everyone.",
+  "wrap": "Two switches guard every public blob: one on the account, one on the container. The account's switch wins, so it has to be on before the container's can be.",
+  "startState": [
+    "az group create -n rg-shop -l centralindia",
+    "az storage account create -n stshop0142 -g rg-shop --sku Standard_LRS",
+    "az storage container create --account-name stshop0142 -n images",
+    "az storage blob upload --account-name stshop0142 -c images -n logo.png -f logo.png"
+  ],
+  "tasks": [
+    {
+      "text": "Let containers in **stshop0142** be public.",
+      "hint": "Use Open a blob URL on the account and read the reason.",
+      "cli": "az storage account update -n stshop0142 -g rg-shop --allow-blob-public-access true",
+      "checks": [
+        {
+          "resource": "storage-account",
+          "name": "stshop0142",
+          "props": {
+            "allowBlobAnonymous": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "Make **logo.png** open for a visitor who isn't signed in.",
+      "hint": "The container has its own access level.",
+      "cli": "az storage container set-permission --account-name stshop0142 -n images --public-access blob",
+      "checks": [
+        {
+          "test": "storage.openUrl",
+          "resource": "storage-account",
+          "name": "stshop0142",
+          "params": {
+            "url": "https://stshop0142.blob.core.windows.net/images/logo.png"
+          },
+          "expect": {
+            "ok": true
+          }
+        }
+      ]
+    }
+  ]
+}

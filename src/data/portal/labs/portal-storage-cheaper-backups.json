@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-storage-cheaper-backups",
+  "title": "Store backups for less",
+  "mode": "challenge",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 10,
+  "objective": "Nightly backups need a home that survives a zone failure, costs little to keep and can't be deleted by accident. Nobody outside should read them.",
+  "wrap": "Zone redundancy covers a lost datacenter, the Cool tier lowers the price of data you rarely read, and the lock stops a slip of the mouse. The lock protects the account, not the blobs in it.",
+  "tasks": [
+    {
+      "text": "Create a resource group named **rg-backup**.",
+      "hint": "Any region works.",
+      "cli": "az group create -n rg-backup -l centralindia",
+      "checks": [
+        {
+          "resource": "resource-group",
+          "name": "rg-backup"
+        }
+      ]
+    },
+    {
+      "text": "Create a storage account in it that copies data across **three zones in one region**.",
+      "hint": "The option is called ZRS.",
+      "cli": "az storage account create -n stbackup0142 -g rg-backup --sku Standard_ZRS",
+      "checks": [
+        {
+          "resource": "storage-account",
+          "group": "rg-backup",
+          "props": {
+            "redundancy": "Standard_ZRS"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Set its default access tier to **Cool**.",
+      "hint": "Look under Configuration.",
+      "cli": "az storage account update -n stbackup0142 -g rg-backup --access-tier Cool",
+      "checks": [
+        {
+          "resource": "storage-account",
+          "group": "rg-backup",
+          "props": {
+            "redundancy": "Standard_ZRS",
+            "accessTier": "Cool"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Add a **private** container named **backups**.",
+      "hint": "Private means no anonymous access.",
+      "cli": "az storage container create --account-name stbackup0142 -n backups --public-access off",
+      "checks": [
+        {
+          "child": [
+            "backups"
+          ],
+          "of": "storage-account",
+          "in": "rg-backup",
+          "props": {
+            "access": "off"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Make sure the account **can't be deleted** by accident, but can still be changed.",
+      "hint": "There are two kinds of lock. One of them also blocks changes.",
+      "cli": "az lock create -n keep -t CanNotDelete -g rg-backup --resource stbackup0142 --resource-type Microsoft.Storage/storageAccounts",
+      "checks": [
+        {
+          "resource": "storage-account",
+          "group": "rg-backup",
+          "lock": "CanNotDelete"
+        }
+      ]
+    }
+  ]
+}

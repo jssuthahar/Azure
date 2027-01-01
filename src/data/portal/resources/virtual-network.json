@@ -1,0 +1,152 @@
+{
+  "schemaVersion": 1,
+  "id": "virtual-network",
+  "name": "Virtual network",
+  "plural": "Virtual networks",
+  "category": "Networking",
+  "icon": "network",
+  "summary": "Your private network, split into subnets.",
+  "armType": "Microsoft.Network/virtualNetworks",
+  "apiVersion": "2026-05-01",
+  "cliGroup": "network vnet",
+  "parentFlag": "--vnet-name",
+  "cliConfirm": false,
+  "nameRule": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}[A-Za-z0-9_]$",
+  "nameScope": "resourceGroup",
+  "nameError": {
+    "text": "Use 2 to 64 letters, numbers, underscores, periods or hyphens. Start with a letter or number, and end with one or an underscore."
+  },
+  "nameExample": "vnet-app",
+  "tabs": [
+    {
+      "id": "basics",
+      "label": "Basics",
+      "fields": []
+    },
+    {
+      "id": "addresses",
+      "label": "IP addresses",
+      "fields": [
+        {
+          "id": "addressPrefix",
+          "label": "Address space",
+          "type": "text",
+          "required": true,
+          "default": "10.0.0.0/16",
+          "cli": "--address-prefixes",
+          "arm": "properties.addressSpace.addressPrefixes[]",
+          "editable": false,
+          "changeError": {
+            "text": "This simulator sets the address space when you create the network."
+          },
+          "help": "The range every subnet is cut from."
+        },
+        {
+          "id": "subnetName",
+          "label": "First subnet",
+          "type": "text",
+          "default": "default",
+          "cli": "--subnet-name",
+          "cliDefault": "",
+          "createOnly": true,
+          "help": "Leave it empty to add subnets later.",
+          "validation": {
+            "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?$",
+            "message": "Use 1 to 80 letters, numbers, underscores, periods or hyphens. Start with a letter or number, and end with one or an underscore."
+          }
+        },
+        {
+          "id": "subnetPrefix",
+          "label": "First subnet's range",
+          "type": "text",
+          "default": "10.0.0.0/24",
+          "cli": "--subnet-prefixes",
+          "cliDefault": "",
+          "createOnly": true,
+          "dependsOn": {
+            "field": "subnetName",
+            "not": ""
+          }
+        }
+      ]
+    }
+  ],
+  "children": [
+    {
+      "id": "subnet",
+      "name": "Subnet",
+      "plural": "Subnets",
+      "cliGroup": "network vnet subnet",
+      "planes": {
+        "create": "control",
+        "update": "control",
+        "delete": "control"
+      },
+      "nameRule": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?$",
+      "nameError": {
+        "text": "Use 1 to 80 letters, numbers, underscores, periods or hyphens. Start with a letter or number, and end with one or an underscore."
+      },
+      "nameExample": "web",
+      "arm": "properties.subnets",
+      "about": "A subnet is a slice of the network's range. A security group attached here protects every VM inside it.",
+      "guard": "network.subnetGuard",
+      "inUseError": {
+        "code": "InUseSubnetCannotBeDeleted",
+        "text": "Subnet {name} is in use by {user} and cannot be deleted."
+      },
+      "fields": [
+        {
+          "id": "prefix",
+          "label": "Address range",
+          "type": "text",
+          "required": true,
+          "cli": "--address-prefixes",
+          "arm": "properties.addressPrefix",
+          "help": "Such as 10.0.1.0/24. Azure keeps five addresses in every subnet."
+        },
+        {
+          "id": "nsg",
+          "label": "Network security group",
+          "type": "reference",
+          "ref": "network-security-group",
+          "default": "",
+          "cli": "--network-security-group",
+          "arm": "properties.networkSecurityGroup"
+        }
+      ]
+    }
+  ],
+  "hooks": {
+    "check": "network.vnetCheck",
+    "create": "network.vnetCreate"
+  },
+  "cost": {
+    "baseUsd": 0,
+    "basis": "Virtual networks are free. Traffic between networks can cost extra."
+  },
+  "help": [
+    {
+      "code": "InUseSubnetCannotBeDeleted",
+      "why": "A network interface still sits in this subnet.",
+      "fix": "Delete the VM and its network interface first.",
+      "section": "subnet"
+    }
+  ],
+  "lessons": [
+    {
+      "title": "Virtual networks and subnets (AZ-900)",
+      "url": "/az-900/azure-architecture-and-services/virtual-networks-and-subnets/"
+    },
+    {
+      "title": "VNets, subnets and public IPs (AZ-104)",
+      "url": "/az-104/networking/vnets-subnets-and-public-ips/"
+    }
+  ],
+  "sourceUrl": [
+    "https://learn.microsoft.com/azure/templates/microsoft.network/virtualnetworks",
+    "https://learn.microsoft.com/cli/azure/network/vnet",
+    "https://learn.microsoft.com/azure/virtual-network/virtual-networks-faq",
+    "https://learn.microsoft.com/troubleshoot/azure/virtual-network/virtual-network-troubleshoot-cannot-delete-modify-subnet"
+  ],
+  "lastChecked": "2027-01-01"
+}

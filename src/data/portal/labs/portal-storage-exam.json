@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-storage-exam",
+  "title": "Storage check: media archive",
+  "mode": "exam",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 12,
+  "objective": "A media team needs an archive. Build it to the list below. Hints and commands are off.",
+  "wrap": "You matched redundancy, tier, access and protection to what the team asked for.",
+  "tasks": [
+    {
+      "text": "Create a resource group named **rg-media** in **West Europe**.",
+      "cli": "az group create -n rg-media -l westeurope",
+      "checks": [
+        {
+          "resource": "resource-group",
+          "name": "rg-media"
+        }
+      ]
+    },
+    {
+      "text": "Create a storage account in it that keeps a copy in a **second region**, without read access to that copy.",
+      "cli": "az storage account create -n stmedia0142 -g rg-media --sku Standard_GRS",
+      "checks": [
+        {
+          "resource": "storage-account",
+          "group": "rg-media",
+          "props": {
+            "redundancy": "Standard_GRS"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Set the account's default access tier to the cheapest one offered here for **rarely read** data.",
+      "cli": "az storage account update -n stmedia0142 -g rg-media --access-tier Cold",
+      "checks": [
+        {
+          "resource": "storage-account",
+          "group": "rg-media",
+          "props": {
+            "redundancy": "Standard_GRS",
+            "accessTier": "Cold"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Create a **private** container named **masters**.",
+      "cli": "az storage container create --account-name stmedia0142 -n masters",
+      "checks": [
+        {
+          "child": [
+            "masters"
+          ],
+          "of": "storage-account",
+          "in": "rg-media",
+          "props": {
+            "access": "off"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Upload a blob named **intro.mp4** to masters.",
+      "cli": "az storage blob upload --account-name stmedia0142 -c masters -n intro.mp4 -f intro.mp4",
+      "checks": [
+        {
+          "child": [
+            "masters",
+            "intro.mp4"
+          ],
+          "of": "storage-account",
+          "in": "rg-media"
+        }
+      ]
+    },
+    {
+      "text": "Tag the account with **team** = **media**.",
+      "cli": "az storage account update -n stmedia0142 -g rg-media --tags team=media",
+      "checks": [
+        {
+          "resource": "storage-account",
+          "group": "rg-media",
+          "tags": {
+            "team": "media"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Stop anyone from deleting **the whole resource group**. Changes must still work.",
+      "cli": "az lock create -n keep -t CanNotDelete -g rg-media",
+      "checks": [
+        {
+          "resource": "resource-group",
+          "name": "rg-media",
+          "lock": "CanNotDelete"
+        }
+      ]
+    }
+  ],
+  "timeLimit": 12
+}

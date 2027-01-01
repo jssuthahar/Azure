@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-nsg-exam",
+  "title": "NSG check: protect the database",
+  "mode": "exam",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 15,
+  "objective": "A database subnet should only talk to the app subnet. Build the protection to the list below. Hints and commands are off.",
+  "wrap": "VMs in one network can reach each other by default, so a database subnet needs its own deny rule above AllowVnetInBound.",
+  "startState": [
+    "az group create -n rg-data -l centralindia",
+    "az network vnet create -n vnet-data -g rg-data --address-prefixes 10.20.0.0/16 --subnet-name app --subnet-prefixes 10.20.1.0/24",
+    "az network vnet subnet create -g rg-data --vnet-name vnet-data -n data --address-prefixes 10.20.2.0/24"
+  ],
+  "tasks": [
+    {
+      "text": "Create a network security group named **nsg-data** in rg-data.",
+      "cli": "az network nsg create -n nsg-data -g rg-data",
+      "checks": [
+        {
+          "resource": "network-security-group",
+          "name": "nsg-data",
+          "group": "rg-data"
+        }
+      ]
+    },
+    {
+      "text": "Attach it to the subnet **data** of vnet-data.",
+      "cli": "az network vnet subnet update -g rg-data --vnet-name vnet-data -n data --network-security-group nsg-data",
+      "checks": [
+        {
+          "child": [
+            "data"
+          ],
+          "of": "virtual-network",
+          "in": "rg-data",
+          "props": {
+            "nsg": "nsg-data"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Block inbound traffic from **inside the virtual network**, apart from the exception in task 4. The internet stays blocked too.",
+      "cli": "az network nsg rule create -g rg-data --nsg-name nsg-data -n deny-vnet --priority 300 --access Deny --source-address-prefixes VirtualNetwork --destination-port-ranges *",
+      "checks": [
+        {
+          "child": [
+            "data"
+          ],
+          "of": "virtual-network",
+          "in": "rg-data",
+          "props": {
+            "nsg": "nsg-data"
+          }
+        },
+        {
+          "test": "network.checkTraffic",
+          "resource": "network-security-group",
+          "name": "nsg-data",
+          "params": {
+            "direction": "Inbound",
+            "source": "10.20.3.10",
+            "port": "1433",
+            "protocol": "Tcp"
+          },
+          "expect": {
+            "access": "Deny"
+          }
+        },
+        {
+          "test": "network.checkTraffic",
+          "resource": "network-security-group",
+          "name": "nsg-data",
+          "params": {
+            "direction": "Inbound",
+            "source": "10.20.1.10",
+            "port": "22",
+            "protocol": "Tcp"
+          },
+          "expect": {
+            "access": "Deny"
+          }
+        },
+        {
+          "test": "network.checkTraffic",
+          "resource": "network-security-group",
+          "name": "nsg-data",
+          "params": {
+            "direction": "Inbound",
+            "source": "203.0.113.200",
+            "port": "1433",
+            "protocol": "Tcp"
+          },
+          "expect": {
+            "access": "Deny"
+          }
+        },
+        {
+          "test": "network.checkTraffic",
+          "resource": "network-security-group",
+          "name": "nsg-data",
+          "params": {
+            "direction": "Inbound",
+            "source": "203.0.113.200",
+            "port": "443",
+            "protocol": "Tcp"
+          },
+          "expect": {
+            "access": "Deny"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Add a rule that allows TCP port **1433** from the app subnet, **10.20.1.0/24**.",
+      "cli": "az network nsg rule create -g rg-data --nsg-name nsg-data -n allow-app-sql --priority 200 --source-address-prefixes 10.20.1.0/24 --destination-port-ranges 1433 --protocol Tcp",
+      "checks": [
+        {
+          "test": "network.checkTraffic",
+          "resource": "network-security-group",
+          "name": "nsg-data",
+          "params": {
+            "direction": "Inbound",
+            "source": "10.20.1.10",
+            "port": "1433",
+            "protocol": "Tcp"
+          },
+          "expect": {
+            "access": "Allow"
+          }
+        }
+      ]
+    }
+  ],
+  "timeLimit": 15
+}

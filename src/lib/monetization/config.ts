@@ -74,13 +74,30 @@ export const MONETIZATION = {
    * it onto this site's real routes. Also set these as URL exclusions in the AdSense dashboard.
    */
   adFreePaths: [
-    '/simulations', '/labs', '/3d', '/portal', '/cloud-shell', '/what-if',
+    // '/portal' left the list on 1 Jan 2027 (owner's decision): the intro page /portal/ may show ads.
+    // The practice portal itself is /portal/app/, which '/app' below keeps ad-free.
+    '/simulations', '/labs', '/3d', '/cloud-shell', '/what-if',
     '/mock-exam', '/interview', '/flashcards',
     '/progress', '/badges', '/certificate',
     '/signin', '/legal', '/privacy', '/terms',
     // this site's routes
     '/simulator', '/3d-explorer', '/embed', '/practice', '/offline', '/voice-studio', '/app', '/sponsor', '/__',
   ],
+  /**
+   * Practice portal (/portal/). One switch per spot: true = on, false = off.
+   * The coffee spots also follow "Buy-me-a-coffee" in admin.msdevbuild.com, which turns all of them off at once.
+   * Ads only ever run on the intro page: never in the portal, labs or embeds.
+   */
+  portal: {
+    ads: { afterServices: true, pageEnd: true },
+    coffee: { intro: true, home: true, labComplete: true, footer: true, embeds: true },
+    /** "Take a short break" card with the coffee ask. Never in labs, exams or embeds. Never an ad: AdSense forbids ads in pop-ups. */
+    breaks: { on: true, everyMinutes: 20, maxPerDay: 3 },
+    /** "Create your free community profile", for signed-out visitors: portal home, lab complete, and every second break card. */
+    profile: { home: true, labComplete: true, breakCard: true },
+    nimbus: true,
+    embed: true,
+  },
   maxInContentAdsPerPage: 3, // inArticle + multiplex + leaderboard (sidebar not counted)
   supporterAdFree: true,
 

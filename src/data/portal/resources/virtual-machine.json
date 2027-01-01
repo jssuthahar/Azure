@@ -1,0 +1,514 @@
+{
+  "schemaVersion": 1,
+  "id": "virtual-machine",
+  "name": "Virtual machine",
+  "plural": "Virtual machines",
+  "category": "Compute",
+  "icon": "vm",
+  "summary": "A computer in the cloud that you look after.",
+  "armType": "Microsoft.Compute/virtualMachines",
+  "apiVersion": "2026-04-01",
+  "cliGroup": "vm",
+  "nameRule": "^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,62}[A-Za-z0-9])?$",
+  "nameScope": "resourceGroup",
+  "nameError": {
+    "text": "Use 1 to 64 letters, numbers, periods or hyphens. Start and end with a letter or number."
+  },
+  "nameExample": "vm-web",
+  "ignoredFlags": [
+    "--generate-ssh-keys"
+  ],
+  "tabs": [
+    {
+      "id": "basics",
+      "label": "Basics",
+      "fields": [
+        {
+          "id": "image",
+          "label": "Image",
+          "type": "select",
+          "required": true,
+          "default": "Ubuntu2404",
+          "options": [
+            {
+              "value": "Ubuntu2404",
+              "label": "Ubuntu Server 24.04 LTS",
+              "arm": {
+                "properties.storageProfile.imageReference.publisher": "Canonical",
+                "properties.storageProfile.imageReference.offer": "ubuntu-24_04-lts",
+                "properties.storageProfile.imageReference.sku": "server",
+                "properties.storageProfile.imageReference.version": "latest"
+              }
+            },
+            {
+              "value": "Ubuntu2204",
+              "label": "Ubuntu Server 22.04 LTS",
+              "arm": {
+                "properties.storageProfile.imageReference.publisher": "Canonical",
+                "properties.storageProfile.imageReference.offer": "0001-com-ubuntu-server-jammy",
+                "properties.storageProfile.imageReference.sku": "22_04-lts-gen2",
+                "properties.storageProfile.imageReference.version": "latest"
+              }
+            }
+          ],
+          "cli": "--image",
+          "cliRequired": true,
+          "editable": false
+        },
+        {
+          "id": "size",
+          "label": "Size",
+          "type": "select",
+          "required": true,
+          "default": "Standard_B2ls_v2",
+          "options": [
+            {
+              "value": "Standard_B2ts_v2",
+              "label": "B2ts v2: 2 vCPU, 1 GB"
+            },
+            {
+              "value": "Standard_B2ls_v2",
+              "label": "B2ls v2: 2 vCPU, 4 GB"
+            },
+            {
+              "value": "Standard_B2s_v2",
+              "label": "B2s v2: 2 vCPU, 8 GB"
+            },
+            {
+              "value": "Standard_B4s_v2",
+              "label": "B4s v2: 4 vCPU, 16 GB"
+            },
+            {
+              "value": "Standard_D2s_v5",
+              "label": "D2s v5: 2 vCPU, 8 GB"
+            },
+            {
+              "value": "Standard_D4s_v5",
+              "label": "D4s v5: 4 vCPU, 16 GB"
+            }
+          ],
+          "cli": "--size",
+          "cliDefault": "Standard_D2s_v5",
+          "arm": "properties.hardwareProfile.vmSize",
+          "editable": false,
+          "changeError": {
+            "text": "Use Resize on the overview to change the size."
+          }
+        },
+        {
+          "id": "adminUsername",
+          "label": "Administrator name",
+          "type": "text",
+          "required": true,
+          "default": "azureuser",
+          "cli": "--admin-username",
+          "arm": "properties.osProfile.adminUsername",
+          "validation": {
+            "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+            "message": "Use up to 32 lowercase letters, numbers, hyphens or underscores. Start with a letter."
+          },
+          "help": "Sign-in uses an SSH key. The simulator never asks for a password.",
+          "editable": false
+        }
+      ]
+    },
+    {
+      "id": "disks",
+      "label": "Disks",
+      "fields": [
+        {
+          "id": "osDiskType",
+          "label": "OS disk type",
+          "type": "select",
+          "default": "Premium_LRS",
+          "options": [
+            {
+              "value": "Premium_LRS",
+              "label": "Premium SSD (LRS)"
+            },
+            {
+              "value": "StandardSSD_LRS",
+              "label": "Standard SSD (LRS)"
+            },
+            {
+              "value": "Standard_LRS",
+              "label": "Standard HDD (LRS)"
+            }
+          ],
+          "cli": "--storage-sku",
+          "createOnly": true
+        },
+        {
+          "id": "osDiskDelete",
+          "label": "When the VM is deleted, the OS disk",
+          "type": "select",
+          "default": "Delete",
+          "cliDefault": "Detach",
+          "options": [
+            {
+              "value": "Delete",
+              "label": "Is deleted too"
+            },
+            {
+              "value": "Detach",
+              "label": "Stays, and stays on the bill"
+            }
+          ],
+          "cli": "--os-disk-delete-option",
+          "arm": "properties.storageProfile.osDisk.deleteOption",
+          "editable": false
+        }
+      ]
+    },
+    {
+      "id": "networking",
+      "label": "Networking",
+      "fields": [
+        {
+          "id": "vnet",
+          "label": "Virtual network",
+          "type": "reference",
+          "ref": "virtual-network",
+          "allowNew": true,
+          "required": true,
+          "default": "(new)",
+          "cli": "--vnet-name",
+          "createOnly": true
+        },
+        {
+          "id": "subnet",
+          "label": "Subnet",
+          "type": "reference",
+          "ref": "virtual-network",
+          "child": {
+            "id": "subnet",
+            "of": "vnet"
+          },
+          "allowNew": true,
+          "dependsOn": {
+            "field": "vnet",
+            "not": "(new)"
+          },
+          "cli": "--subnet",
+          "createOnly": true
+        },
+        {
+          "id": "publicIp",
+          "label": "Public IP address",
+          "type": "reference",
+          "ref": "public-ip",
+          "allowNew": true,
+          "default": "(new)",
+          "cli": "--public-ip-address",
+          "createOnly": true,
+          "help": "None keeps the VM off the internet."
+        },
+        {
+          "id": "nsg",
+          "label": "Network security group",
+          "type": "reference",
+          "ref": "network-security-group",
+          "allowNew": true,
+          "default": "(new)",
+          "cli": "--nsg",
+          "createOnly": true
+        },
+        {
+          "id": "nsgRule",
+          "label": "Open to the internet",
+          "type": "select",
+          "default": "SSH",
+          "options": [
+            {
+              "value": "SSH",
+              "label": "SSH (port 22)"
+            },
+            {
+              "value": "NONE",
+              "label": "Nothing"
+            }
+          ],
+          "dependsOn": {
+            "field": "nsg",
+            "equals": "(new)"
+          },
+          "cli": "--nsg-rule",
+          "createOnly": true,
+          "help": "Opening SSH to everyone is fine for practice, not for real work."
+        },
+        {
+          "id": "nicDelete",
+          "label": "When the VM is deleted, the network interface",
+          "type": "select",
+          "default": "Detach",
+          "options": [
+            {
+              "value": "Delete",
+              "label": "Is deleted too"
+            },
+            {
+              "value": "Detach",
+              "label": "Stays"
+            }
+          ],
+          "cli": "--nic-delete-option",
+          "arm": "properties.networkProfile.networkInterfaces[].properties.deleteOption",
+          "editable": false
+        },
+        {
+          "id": "nic",
+          "label": "Network interface",
+          "type": "reference",
+          "ref": "network-interface",
+          "system": true,
+          "arm": "properties.networkProfile.networkInterfaces[]"
+        },
+        {
+          "id": "osDisk",
+          "label": "OS disk",
+          "type": "reference",
+          "ref": "disk",
+          "system": true,
+          "armOwned": true,
+          "arm": "properties.storageProfile.osDisk.name"
+        }
+      ]
+    }
+  ],
+  "armFixed": {
+    "properties.storageProfile.osDisk.createOption": "FromImage",
+    "properties.osProfile.computerName": "{name}",
+    "properties.osProfile.linuxConfiguration.disablePasswordAuthentication": true
+  },
+  "armNote": "Add your own SSH public key under linuxConfiguration.ssh before you deploy this.",
+  "hooks": {
+    "check": "vm.check",
+    "create": "vm.provision",
+    "remove": "vm.remove",
+    "facts": "vm.facts"
+  },
+  "actions": [
+    {
+      "id": "start",
+      "label": "Start",
+      "cli": "start",
+      "help": "Turn the VM on. Compute is billed while it runs.",
+      "handler": "vm.start",
+      "plane": "control",
+      "kind": "change"
+    },
+    {
+      "id": "restart",
+      "label": "Restart",
+      "cli": "restart",
+      "help": "Turn the VM off and on again.",
+      "handler": "vm.restart",
+      "plane": "control",
+      "kind": "change"
+    },
+    {
+      "id": "deallocate",
+      "label": "Stop (deallocate)",
+      "cli": "deallocate",
+      "help": "Shut down and give the hardware back. Compute is no longer billed.",
+      "handler": "vm.deallocate",
+      "plane": "control",
+      "kind": "change"
+    },
+    {
+      "id": "stop",
+      "label": "Shut down only",
+      "cli": "stop",
+      "help": "Power off but keep the hardware. Compute is still billed.",
+      "handler": "vm.stop",
+      "plane": "control",
+      "kind": "change"
+    },
+    {
+      "id": "resize",
+      "label": "Resize",
+      "cli": "resize",
+      "help": "Pick another size. A running VM restarts.",
+      "handler": "vm.resize",
+      "plane": "control",
+      "kind": "change",
+      "fields": [
+        {
+          "id": "size",
+          "label": "New size",
+          "type": "select",
+          "required": true,
+          "options": [
+            {
+              "value": "Standard_B2ts_v2",
+              "label": "B2ts v2: 2 vCPU, 1 GB"
+            },
+            {
+              "value": "Standard_B2ls_v2",
+              "label": "B2ls v2: 2 vCPU, 4 GB"
+            },
+            {
+              "value": "Standard_B2s_v2",
+              "label": "B2s v2: 2 vCPU, 8 GB"
+            },
+            {
+              "value": "Standard_B4s_v2",
+              "label": "B4s v2: 4 vCPU, 16 GB"
+            },
+            {
+              "value": "Standard_D2s_v5",
+              "label": "D2s v5: 2 vCPU, 8 GB"
+            },
+            {
+              "value": "Standard_D4s_v5",
+              "label": "D4s v5: 4 vCPU, 16 GB"
+            }
+          ],
+          "cli": "--size"
+        }
+      ]
+    }
+  ],
+  "states": {
+    "initial": "running",
+    "list": [
+      {
+        "id": "running",
+        "label": "Running",
+        "cli": "VM running"
+      },
+      {
+        "id": "stopped",
+        "label": "Stopped",
+        "cli": "VM stopped",
+        "tone": "warn"
+      },
+      {
+        "id": "deallocated",
+        "label": "Stopped (deallocated)",
+        "cli": "VM deallocated",
+        "tone": "off"
+      }
+    ],
+    "changes": [
+      {
+        "action": "start",
+        "from": [
+          "stopped",
+          "deallocated"
+        ],
+        "to": "running"
+      },
+      {
+        "action": "restart",
+        "from": [
+          "running"
+        ],
+        "to": "running"
+      },
+      {
+        "action": "stop",
+        "from": [
+          "running"
+        ],
+        "to": "stopped"
+      },
+      {
+        "action": "deallocate",
+        "from": [
+          "running",
+          "stopped"
+        ],
+        "to": "deallocated"
+      }
+    ]
+  },
+  "tests": [
+    {
+      "id": "connect",
+      "label": "Test connection",
+      "help": "Follows one connection to this VM and shows what lets it in or stops it.",
+      "handler": "vm.connect",
+      "fields": [
+        {
+          "id": "source",
+          "label": "From IP address",
+          "type": "text",
+          "required": true,
+          "default": "203.0.113.200",
+          "help": "203.0.113.200 stands for someone on the internet."
+        },
+        {
+          "id": "port",
+          "label": "Port",
+          "type": "number",
+          "required": true,
+          "default": 22
+        },
+        {
+          "id": "protocol",
+          "label": "Protocol",
+          "type": "select",
+          "default": "Tcp",
+          "options": [
+            {
+              "value": "Tcp",
+              "label": "TCP"
+            },
+            {
+              "value": "Udp",
+              "label": "UDP"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "cost": {
+    "baseUsd": 30,
+    "multiply": {
+      "size": {
+        "Standard_B2ts_v2": 0.27,
+        "Standard_B2ls_v2": 1,
+        "Standard_B2s_v2": 2,
+        "Standard_B4s_v2": 4,
+        "Standard_D2s_v5": 2.3,
+        "Standard_D4s_v5": 4.6
+      },
+      "state": {
+        "running": 1,
+        "stopped": 1,
+        "deallocated": 0
+      }
+    },
+    "basis": "Compute, running all month. The disk and public IP address are separate lines."
+  },
+  "help": [
+    {
+      "code": "InvalidResourceReference",
+      "why": "The form names a network or subnet that doesn't exist.",
+      "fix": "Pick one from the list, or choose Create new.",
+      "section": "overview"
+    }
+  ],
+  "labs": ["portal-vm-first-web-server", "portal-vm-cut-the-bill", "portal-vm-still-billing", "portal-vm-exam"],
+  "lessons": [
+    {
+      "title": "Virtual machines (AZ-900)",
+      "url": "/az-900/azure-architecture-and-services/virtual-machines/"
+    },
+    {
+      "title": "Create and size VMs (AZ-104)",
+      "url": "/az-104/compute/create-and-size-virtual-machines/"
+    }
+  ],
+  "sourceUrl": [
+    "https://learn.microsoft.com/azure/virtual-machines/states-billing",
+    "https://learn.microsoft.com/cli/azure/vm",
+    "https://learn.microsoft.com/azure/virtual-machines/delete",
+    "https://learn.microsoft.com/azure/virtual-machines/sizes/resize-vm",
+    "https://learn.microsoft.com/azure/virtual-machines/sizes/general-purpose/bsv2-series",
+    "https://learn.microsoft.com/azure/templates/microsoft.compute/virtualmachines"
+  ],
+  "lastChecked": "2027-01-01"
+}

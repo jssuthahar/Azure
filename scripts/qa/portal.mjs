@@ -1,0 +1,176 @@
+/**
+ * Practice portal (/portal/): walks the whole thing in Chrome. Create, use and delete by portal and by
+ * Cloud Shell, locks, the guided lab, corrupt data, keyboard, 360px and axe in both themes.
+ */
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { launch, BASE, SHOTS, watch, finish } from './lib.mjs';
+const axe = createRequire(import.meta.url).resolve('axe-core');
+const bad = [], errs = [];
+const ok = (c, m) => { if (!c) bad.push(m); };
+const b = await launch();
+const open = async (opts = {}, hash = '#/home', theme = 'light') => {
+  const ctx = await b.newContext({ viewport: { width: 1360, height: 850 }, reducedMotion: 'reduce', ...opts });
+  await ctx.addInitScript((t) => { localStorage.setItem('theme', t); }, theme);
+  const p = await ctx.newPage(); watch(p, errs); p.setDefaultTimeout(8000);
+  await p.goto(`${BASE}/portal/app/${hash}`); await p.waitForSelector('#portal-app[data-ready]');
+  await p.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+  return p;
+};
+const go = async (p, h) => { await p.evaluate((x) => { location.hash = x; }, h); await p.waitForTimeout(150); };
+const sh = async (p, line) => { if (await p.locator('#pp-shell').isHidden()) await p.click('#pp-shellbtn'); await p.waitForTimeout(150); await p.fill('#pp-cmd', line); await p.press('#pp-cmd', 'Enter'); await p.waitForTimeout(150); return p.locator('#pp-log').innerText(); };
+const a11y = async (p, name) => { await p.addScriptTag({ path: axe }); const r = await p.evaluate(() => window.axe.run('#portal-app', { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] })); r.violations.forEach((v) => bad.push(`a11y ${name}: ${v.id} ${v.nodes.slice(0, 2).map((n) => n.target.join(' ')).join(', ')}`)); };
+const fits = async (p, name) => {
+  const r = await p.evaluate(() => { const w = innerWidth, out = [];
+    for (const e of document.querySelectorAll('#portal-app *')) { const q = e.getBoundingClientRect(); if (!q.width || !q.height || getComputedStyle(e).position === 'absolute' && q.width <= 1) continue; if (q.right > w + 1 && !e.closest('.sr-only')) out.push(`wide ${e.tagName}.${e.className?.baseVal ?? e.className}`);
+      if (e.matches('button,input:not([type=checkbox]),select,.pp-btn,.pp-rail a') && q.height < 35.5) out.push(`small ${e.tagName}#${e.id}.${e.className} ${Math.round(q.height)}`); }
+    return [...new Set(out)].slice(0, 5); });
+  r.forEach((x) => bad.push(`${name}: ${x}`));
+};
+const shot = (p, n) => p.screenshot({ path: `${SHOTS}/portal-${n}.png` });
+/* Independent parts, each with its own browser context, three at a time. One part only: node scripts/qa/portal.mjs vm */
+const PARTS = {
+ sandbox: async () => {
+  /* ---- portal: create, use, lock, delete ---- */
+  let p = await open();
+  await shot(p, 'home-empty');
+  ok(await p.locator('.pp-invite').count() === 1, 'no profile invitation on home'); await p.evaluate(() => { document.documentElement.dataset.auth = 'in'; }); await go(p, '#/services'); await go(p, '#/home'); ok(await p.locator('.pp-invite').count() === 0, 'signed-in people are invited again'); await p.evaluate(() => { document.documentElement.dataset.auth = 'out'; });
+  await go(p, '#/services'); await go(p, '#/home'); await p.click('[data-do=invite-close]'); await go(p, '#/services'); await go(p, '#/home'); ok(await p.locator('.pp-invite').count() === 0, 'closed invitation came back');
+  await go(p, '#/create/storage-account/basics');
+  await p.fill('#f-group', 'rg-demo'); await p.fill('#f-name', 'My Store'); await p.press('#f-name', 'Tab');
+  ok(/3 and 24/.test(await p.locator('#f-name-e').innerText()), 'bad name not explained');
+  await p.fill('#f-name', 'contoso'); ok(/already taken/.test(await p.locator('#f-name-e').innerText()), 'taken name not explained');
+  await p.fill('#f-name', 'stdemo0142'); ok((await p.locator('#f-name-e').innerText()) === '', 'good name still shows an error');
+  ok(/stdemo0142\.blob/.test(await p.locator('#pp-summary').innerText()), 'summary does not follow the name');
+  await shot(p, 'create');
+  await p.click('[data-t=step-advanced]'); await p.click('[data-t="f-allowBlobAnonymous"] label');
+  await p.click('[data-t=step-tags]'); await p.fill('#tk0', 'env'); await p.fill('#tv0', 'dev');
+  await p.click('[data-t=step-review]'); await p.getByText('Validation passed').waitFor();
+  await p.click('[data-t=create]'); await p.click('[data-t=go]');
+  await p.locator('#pp-h', { hasText: 'stdemo0142' }).waitFor();
+  await shot(p, 'overview'); await a11y(p, 'overview light');
+  await p.click('[data-t=b-container]'); await p.click('[data-t=new-child]'); await p.fill('#c-name', 'images'); await p.press('#c-name', 'Enter');
+  await p.click('.pp-table a'); await p.click('[data-t=new-child]'); await p.fill('#c-name', 'logo.png'); await p.press('#c-name', 'Enter');
+  await p.click('[data-do=try]'); await p.waitForSelector('.pp-result'); ok(/ResourceNotFound/.test(await p.locator('.pp-result').innerText()), 'private container should answer 404');
+  await shot(p, 'url-fails');
+  await go(p, '#/res/storage-account/rg-demo/stdemo0142/container/images'); await p.selectOption('#e-access', 'blob'); await p.click('[data-form=child-edit] button'); await p.click('[data-do=try]'); await p.waitForSelector('.pp-result[data-ok=true]'); await shot(p, 'url-works');
+  await go(p, '#/res/resource-group/-/rg-demo/locks'); await p.fill('#l-name', 'keep'); await p.click('[data-t=lock-add]');
+  await go(p, '#/res/storage-account/rg-demo/stdemo0142/locks'); ok(/Inherited/.test(await p.locator('.pp-table').innerText()), 'inherited lock not shown'); await shot(p, 'locks');
+  await go(p, '#/res/storage-account/rg-demo/stdemo0142'); await p.click('[data-t=delete]'); await p.click('#pp-dialog [value=ok]'); await p.waitForTimeout(250); ok(/ScopeLocked/.test(await p.locator('#pp-toasts').innerText()), 'lock did not stop the delete');
+  await p.click('#pp-nimbusbtn'); ok(/A lock is protecting/.test(await p.locator('#pp-nimbus').innerText()), 'Nimbus did not explain the lock'); await shot(p, 'nimbus'); await a11y(p, 'nimbus'); await p.click('#pp-nimbus-b .pp-btn'); await p.waitForTimeout(150); ok(/Locks/.test(await p.locator('.pp-sub').innerText()) && /rg-demo/.test(await p.locator('#pp-h').innerText()), 'Nimbus did not link to the lock'); await p.click('#pp-nimbus [data-do=nimbus]');
+  await go(p, '#/res/storage-account/rg-demo/stdemo0142/export'); ok(/Microsoft\.Storage\/storageAccounts@/.test(await p.locator('#pp-bicep').innerText()), 'no Bicep');
+  /* ---- Cloud Shell on the same state ---- */
+  ok(/stdemo0142/.test(await sh(p, 'az storage account list -o table')), 'Cloud Shell does not see the portal resource');
+  await p.fill('#pp-cmd', 'az sto'); await p.press('#pp-cmd', 'Tab'); ok((await p.inputValue('#pp-cmd')) === 'az storage ', 'Tab did not complete');
+  ok(/supported in this simulator/.test(await sh(p, 'az webapp create -n app1 -g rg-demo')), 'unsupported command not refused');
+  await sh(p, 'az storage account create -n stcli0001 -g rg-demo --sku Standard_LRS'); await go(p, '#/all'); ok(/stcli0001/.test(await p.locator('#pp-main').innerText()), 'portal does not see the Cloud Shell resource');
+  await shot(p, 'shell');
+  await sh(p, 'az lock delete -n keep -g rg-demo'); await sh(p, 'az storage account delete -n stcli0001 -g rg-demo'); await sh(p, 'y'); ok(!/stcli0001/.test(await p.locator('#pp-main').innerText()), 'delete by Cloud Shell did not reach the portal');
+  await a11y(p, 'shell light'); await p.press('#pp-cmd', 'Escape'); await go(p, '#/cost'); await shot(p, 'cost');
+  await p.reload(); await p.waitForSelector('#portal-app[data-ready]'); await go(p, '#/all'); ok(/stdemo0142/.test(await p.locator('#pp-main').innerText()), 'state lost on reload');
+  await go(p, '#/res/resource-group/-/rg-demo'); await p.click('[data-t=delete]'); ok(await p.locator('#pp-dialog [value=ok]').isDisabled(), 'group delete should ask for the name'); await p.fill('#pp-typed', 'rg-demo'); await p.click('#pp-dialog [value=ok]'); await p.waitForTimeout(250);
+  await go(p, '#/all'); ok(/No resources yet/.test(await p.locator('#pp-main').innerText()), 'deleting the group left resources');
+  /* ---- search and keyboard ---- */
+  await p.fill('#pp-q', 'stor'); await p.press('#pp-q', 'ArrowDown'); ok(await p.evaluate(() => !!document.activeElement.closest('#pp-found')), 'arrow keys do not reach search results'); await p.keyboard.press('Enter'); await p.waitForTimeout(150); ok(/Storage accounts/.test(await p.locator('#pp-h').innerText()), 'search result did not open');
+  
+  /* ---- share what you built: the copied code must open the same thing, in an iframe, on another site ---- */
+  await sh(p, 'az group create -n rg-share -l eastus'); await sh(p, 'az storage account create -n stshare01 -g rg-share'); await p.press('#pp-cmd', 'Escape');
+  await go(p, '#/home'); await p.click('.pp-homebar [data-do=embed]'); await p.fill('#em-name', 'Week 3'); await p.waitForTimeout(200);
+  const code = (await p.inputValue('#em-code')).replace('https://azure.msdevbuild.com', BASE); ok(/<iframe src="[^"]+#\/setup\//.test(code), 'embed code has no setup'); await shot(p, 'embed-dialog'); await a11y(p, 'embed dialog'); await p.click('#pp-dialog .pp-foot button');
+  { const ctx = await b.newContext({ viewport: { width: 1000, height: 900 } }), q = await ctx.newPage(); watch(q, errs); q.setDefaultTimeout(8000);
+    // Someone else's site: 127.0.0.1 counts as a different site from localhost, so the frame gets its own storage.
+    const host = createServer((_, r) => r.setHeader('content-type', 'text/html').end(`<!doctype html><title>t</title><h1>My course</h1><div style="height:1200px">Lesson text</div>${code.replace('loading="lazy"', '')}`)); await new Promise((r) => host.listen(0, '127.0.0.1', r)); host.unref(); const page = `http://127.0.0.1:${host.address().port}/`;
+    await q.goto(page); const f = q.frameLocator('iframe'); await f.locator('#portal-app[data-ready]').waitFor({ state: 'attached' }); await f.getByText('stshare01').first().waitFor({ state: 'attached' });
+    ok((await q.evaluate(() => scrollY)) === 0, 'the embed scrolled the host page'); ok(/Week 3/.test(await f.locator('#pp-env').innerText()), 'setup name missing'); ok(await f.locator('.pp-footcoffee').count() === 1, 'no coffee link in embed');
+    await q.evaluate(() => document.querySelector('iframe').scrollIntoView({ block: 'start' })); await f.locator('#pp-shellbtn').click(); await f.locator('#pp-cmd').fill('az group create -n rg-visitor -l eastus'); await f.locator('#pp-cmd').press('Enter'); await q.waitForTimeout(500); await shot(q, 'embedded');
+    await q.reload(); await q.evaluate(() => document.querySelector('iframe').scrollIntoView({ block: 'start' })); await f.locator('#portal-app[data-ready]').waitFor({ state: 'attached' }); await f.locator('.pp-rail a[href="#/services"]').click(); await f.locator('#pp-main a[href="#/list/resource-group"]').click(); await q.waitForTimeout(300); ok(/rg-visitor/.test(await f.locator('#pp-main').innerText()), "the visitor's work was not saved"); await ctx.close(); host.close(); }
+  await go(p, '#/setup/broken'); await p.waitForTimeout(200); ok(/Couldn't open that setup/.test(await p.locator('#pp-toasts').innerText()), 'broken setup link not explained');
+  await go(p, '#/all'); ok(/stshare01/.test(await p.locator('#pp-main').innerText()), 'a broken link lost the sandbox');
+  /* ---- the intro page: ads outside the portal only ---- */
+  ok(await p.locator('.ad-host').count() === 0, 'ad slot inside the portal');
+  await p.click('.pp-top a[aria-label^=Exit]'); await p.waitForURL('**/portal/'); ok(await p.locator('.ad-host').count() === 2, 'intro should have 2 ad places'); ok(await p.locator('.coffee-strip').first().isVisible(), 'no coffee strip on the intro');
+  await p.context().close();
+ },
+ vm: async () => {
+  let p;
+  /* ---- VM and NSG by portal: create with companions, connect, rules, power, resize, delete ---- */
+  p = await open({}, '#/create/virtual-machine/basics');
+  ok(await p.locator('#f-nic').count() === 0, 'system field in the form');
+  await p.fill('#f-group', 'rg-vm'); await p.fill('#f-name', 'vm-web'); await p.selectOption('#f-size', 'Standard_B2s_v2'); await shot(p, 'vm-create');
+  await p.click('[data-t=step-networking]'); ok(await p.locator('#f-subnet').count() === 0, 'subnet asked for a new network'); await shot(p, 'vm-networking'); await a11y(p, 'vm networking');
+  await p.click('[data-t=step-review]'); await p.getByText('Validation passed').waitFor(); await p.click('[data-t=create]'); await p.waitForSelector('.pp-made'); ok(await p.locator('.pp-made li').count() === 5, 'companions not listed'); await shot(p, 'vm-deployed'); await p.click('[data-t=go]');
+  ok(/Running/.test(await p.locator('.pp-facts').innerText()) && /203\.0\.113\./.test(await p.locator('.pp-facts').innerText()), 'VM overview lacks state or address'); ok(await p.locator('[data-t=act-start]').isDisabled(), 'Start is offered on a running VM'); await shot(p, 'vm-overview'); await a11y(p, 'vm overview');
+  const connect = async (port) => { await go(p, '#/res/virtual-machine/rg-vm/vm-web/test-connect'); await p.fill('#t-port', String(port)); await p.press('#t-port', 'Enter'); await p.waitForTimeout(150); return p.locator('.pp-result').innerText(); };
+  ok(/Connected/.test(await connect(22)), 'SSH should connect'); ok(/DenyAllInBound/.test(await connect(80)), 'port 80 should be blocked by the default rule'); ok(await p.inputValue('#t-source') === '203.0.113.200' && await p.inputValue('#t-port') === '80', 'the test form lost its values'); await shot(p, 'vm-blocked');
+  await go(p, '#/res/network-security-group/rg-vm/vm-web-nsg/rule'); ok(await p.locator('.pp-table .pp-tag').count() === 6, 'default rules not shown'); await p.click('[data-t=new-child]'); await shot(p, 'nsg-new-rule');
+  await p.fill('#c-name', 'allow-http'); await p.fill('#c-priority', '300'); await p.click('[data-form=child] .pp-primary'); ok(/same Priority/.test(await p.locator('#c-error').innerText()), 'priority clash not explained'); await p.fill('#c-priority', '310'); await p.click('[data-form=child] .pp-primary'); await p.waitForTimeout(150); await shot(p, 'nsg-rules'); await a11y(p, 'nsg rules');
+  ok(/Connected/.test(await connect(80)), 'the new rule did not open port 80'); await go(p, '#/res/network-security-group/rg-vm/vm-web-nsg/test-traffic'); await p.click('[data-form=test] .pp-primary'); await p.waitForSelector('.pp-result'); ok(/Denied/.test(await p.locator('.pp-result').innerText()), 'check traffic'); await shot(p, 'nsg-traffic');
+  await go(p, '#/res/network-security-group/rg-vm/vm-web-nsg'); ok(/Used by/.test(await p.locator('.pp-facts').innerText()), 'used by missing'); await p.click('[data-t=delete]'); await p.click('#pp-dialog [value=ok]'); await p.waitForTimeout(200); ok(/InUseNetworkSecurityGroup/.test(await p.locator('#pp-toasts').innerText()), 'NSG in use was deleted');
+  const cost = () => p.locator('#pp-cost').innerText(); await go(p, '#/res/virtual-machine/rg-vm/vm-web'); const full = await cost(); await p.click('[data-t=act-stop]'); await p.waitForTimeout(150); ok(await cost() === full, 'stopped VM should still be billed'); await shot(p, 'vm-stopped'); await p.click('[data-t=act-deallocate]'); await p.waitForTimeout(150); ok(await cost() !== full, 'deallocated VM is still billed');
+  await p.click('[data-t=act-resize]'); ok(await p.inputValue('#a-size') === 'Standard_B2s_v2', 'resize does not start from the current size'); await p.selectOption('#a-size', 'Standard_B2ls_v2'); await p.click('#pp-dialog [value=ok]'); await p.locator('.pp-facts', { hasText: 'B2ls v2' }).waitFor().catch(() => bad.push('resize did nothing'));
+  await go(p, '#/res/virtual-network/rg-vm/rg-vm-vnet/subnet/default'); await p.selectOption('#e-nsg', 'vm-web-nsg'); await p.click('[data-form=child-edit] button'); await p.waitForTimeout(150); await go(p, '#/res/virtual-network/rg-vm/rg-vm-vnet/subnet'); ok(/vm-web-nsg/.test(await p.locator('.pp-table').innerText()), 'NSG not attached to the subnet'); await shot(p, 'vnet-subnets');
+  await go(p, '#/create/virtual-machine/networking'); await p.selectOption('#f-vnet', 'rg-vm-vnet'); ok(await p.inputValue('#f-subnet') === 'default', 'first subnet not chosen'); await p.selectOption('#f-nsg', ''); ok(await p.locator('#f-nsgRule').count() === 0, 'SSH rule asked without a new group');
+  await go(p, '#/res/virtual-machine/rg-vm/vm-web/export'); ok(/Microsoft\.Compute\/virtualMachines@/.test(await p.locator('#pp-bicep').innerText()), 'no VM Bicep'); await go(p, '#/home'); await shot(p, 'home-vm'); await go(p, '#/cost'); await shot(p, 'cost-vm');
+  await go(p, '#/res/virtual-machine/rg-vm/vm-web'); await p.click('[data-t=delete]'); await p.click('#pp-dialog [value=ok]'); await p.waitForTimeout(250); ok(/Still there: vm-web-nic, vm-web-ip/.test(await p.locator('#pp-toasts').innerText()), 'leftovers not named');
+  await p.context().close();
+ },
+ labs: async () => {
+  let p;
+  /* ---- challenge: goal only, hints one step at a time, solved by Cloud Shell ---- */
+  p = await open({}, '#/lab/portal-vm-cut-the-bill'); await p.waitForSelector('#pp-lab:not([hidden])'); const lab = () => p.locator('#pp-lab').innerText();
+  ok(!/B2ls/.test(await lab()) && await p.locator('#pp-lab ol').count() === 0, 'the challenge gives its steps away'); await shot(p, 'challenge'); await a11y(p, 'challenge');
+  await p.click('#pp-labhint'); ok(/B2ls/.test(await lab()), 'first hint'); await p.click('#pp-labhint'); await p.click('#pp-labhint'); ok(/az vm resize/.test(await lab()), 'no command'); await shot(p, 'challenge-hints');
+  await sh(p, 'az vm resize -n vm-test -g rg-test --size Standard_B2ls_v2'); ok(!/az vm/.test(await lab()) && /1 of 3/i.test(await lab()), 'hints should start over for the next step'); await sh(p, 'az vm deallocate -n vm-test -g rg-test'); await sh(p, 'az disk delete -n disk-old-export -g rg-test -y'); ok(/Lab complete/.test(await lab()), 'challenge did not complete'); await p.context().close();
+  /* ---- break-fix by portal ---- */
+  p = await open({}, '#/lab/portal-nsg-deny-beats-allow'); await p.waitForSelector('#pp-lab:not([hidden])'); await go(p, '#/res/network-security-group/rg-shop/nsg-shop/test-traffic'); await p.click('[data-form=test] .pp-primary'); await p.waitForSelector('.pp-result'); ok(/deny-internet/.test(await p.locator('.pp-result').innerText()), 'the deny rule should answer'); await shot(p, 'breakfix');
+  await go(p, '#/res/network-security-group/rg-shop/nsg-shop/rule/allow-https'); await p.fill('#e-priority', '120'); await p.click('[data-form=child-edit] button'); await p.waitForTimeout(200); ok(/Lab complete/.test(await p.locator('#pp-lab').innerText()), 'break-fix did not complete'); await p.context().close();
+  /* ---- exam: clock, no help, score, time out ---- */
+  p = await open({}, '#/lab/portal-nsg-exam'); await p.waitForSelector('#pp-lab:not([hidden])'); ok(await p.locator('#pp-nimbusbtn').isHidden(), 'Nimbus in an exam'); ok(!/1433/.test(await p.locator('#pp-lab').innerText()), 'exam tasks shown before the start'); await shot(p, 'exam-start'); await a11y(p, 'exam start');
+  await p.click('#pp-lab [data-do=exam-start] >> nth=0'); await p.waitForTimeout(1300); ok(/1[45]:\d\d left/i.test(await p.locator('#pp-clock').innerText()), 'no clock'); ok(!/az network/.test(await p.locator('#pp-lab').innerText()), 'command in an exam');
+  await sh(p, 'az network nsg create -n nsg-data -g rg-data'); ok(!/Done/.test(await p.locator('#pp-lab').textContent()), 'an exam gives feedback early'); await shot(p, 'exam-running');
+  await p.reload(); await p.waitForSelector('#portal-app[data-ready]'); ok(await p.locator('#pp-clock').isVisible(), 'the exam did not survive a reload');
+  await p.click('[data-do=exam-end]'); await p.click('#pp-dialog [value=ok]'); await p.waitForSelector('#pp-score'); ok(/25%: not yet/.test(await p.locator('#pp-score').innerText()), 'score'); ok(await p.evaluate(() => !JSON.parse(localStorage.getItem('msdb-azure-progress-v1') ?? '{}').labs?.['portal-nsg-exam']), 'a failed exam counted'); await shot(p, 'exam-score'); await a11y(p, 'exam score');
+  await p.click('#pp-lab [data-do=reset]'); await p.click('#pp-dialog [value=ok]'); await p.locator('[data-do=exam-start]').first().click();
+  for (const c of ['az network nsg create -n nsg-data -g rg-data', 'az network vnet subnet update -g rg-data --vnet-name vnet-data -n data --network-security-group nsg-data', 'az network nsg rule create -g rg-data --nsg-name nsg-data -n a --priority 200 --source-address-prefixes 10.20.1.0/24 --destination-address-prefixes 10.20.2.0/24 --destination-port-ranges 1433 --protocol Tcp', 'az network nsg rule create -g rg-data --nsg-name nsg-data -n d --priority 300 --access Deny --destination-port-ranges *']) await sh(p, c);
+  await p.evaluate(() => { const k = 'msdb-portal-lab-v1-portal-nsg-exam', s = JSON.parse(localStorage.getItem(k)); s.lab.started -= 15 * 60000; localStorage.setItem(k, JSON.stringify(s)); }); await p.reload(); await p.waitForSelector('#pp-score'); ok(/100%: passed/.test(await p.locator('#pp-score').innerText()), 'time out did not score the work'); ok(await p.evaluate(() => !!JSON.parse(localStorage.getItem('msdb-azure-progress-v1')).labs['portal-nsg-exam']), 'passed exam not saved'); await shot(p, 'exam-passed'); await p.context().close();
+  /* ---- lab, in its own environment ---- */
+  p = await open({}, '#/lab/portal-storage-publish-image'); await p.waitForSelector('#pp-lab:not([hidden])');
+  await p.click('#pp-show'); await p.waitForSelector('.pp-glow'); await shot(p, 'lab-show-me'); await a11y(p, 'lab light');
+  ok(await p.evaluate(() => document.activeElement.id === 'f-name'), 'Show me did not focus the field');
+  await p.fill('#f-name', 'rg-web'); await p.click('[data-t=step-review]'); await p.click('[data-t=create]'); await p.click('[data-t=go]'); ok(/1 of 4/.test(await p.locator('#pp-lab').innerText()), 'task 1 not checked');
+  await p.click('#pp-show'); await p.waitForSelector('#f-allowBlobAnonymous'); await p.click('[data-t="f-allowBlobAnonymous"] label'); await p.click('[data-t=step-basics]'); await p.fill('#f-name', 'stweb0777'); await p.click('[data-t=step-review]'); await p.click('[data-t=create]'); await p.click('[data-t=go]');
+  await p.click('#pp-show'); await p.click('[data-t=new-child]'); await p.fill('#c-name', 'images'); await p.selectOption('#c-access', 'blob'); await p.press('#c-name', 'Enter'); await p.waitForTimeout(150);
+  await p.click('#pp-show'); await p.click('[data-t=new-child]'); await p.fill('#c-name', 'logo.png'); await p.press('#c-name', 'Enter'); await p.waitForTimeout(300);
+  ok(/Lab complete/.test(await p.locator('#pp-lab').innerText()), 'lab did not complete'); ok(await p.locator('#pp-lab .pp-invite').isVisible(), 'no profile invitation after the lab'); await shot(p, 'lab-done');
+  ok(await p.evaluate(() => !!JSON.parse(localStorage.getItem('msdb-azure-progress-v1')).labs['portal-storage-publish-image']), 'lab not saved to progress');
+  ok(await p.evaluate(() => !localStorage.getItem('msdb-portal-v1')), 'the lab changed the sandbox'); await p.context().close();
+ },
+ breaks: async () => {
+  /* ---- break card: on time, not while busy, never in a lab, quiet for a week after a coffee ---- */
+  await Promise.all([['phone', 360, 740], ['desktop', 1360, 850]].map(async ([n, width, height]) => {
+    const ctx = await b.newContext({ viewport: { width, height }, reducedMotion: 'reduce' }), q = await ctx.newPage(), card = q.locator('.pp-break'); watch(q, errs); q.setDefaultTimeout(8000); await q.clock.install();
+    await ctx.route(/buymeacoffee/, (r) => r.fulfill({ body: 'ok' }));
+    await q.goto(`${BASE}/portal/app/#/home`); await q.waitForSelector('#portal-app[data-ready]'); await q.waitForTimeout(300);
+    const use = async (min) => { for (let i = 0; i < min; i++) { await q.evaluate(() => document.getElementById('portal-app').dispatchEvent(new Event('wheel'))); await q.clock.runFor(60_000); } };
+    await use(19); ok(await card.count() === 0, 'break card too early'); await q.focus('#pp-q'); await use(3); ok(await card.count() === 0, 'break card while typing');
+    await q.evaluate(() => document.activeElement.blur()); await use(1); ok(await card.isVisible(), 'no break card'); ok(await card.locator('.ad-host, ins').count() === 0, 'ad in the break card'); await shot(q, `break-${n}`); await a11y(q, `break ${n}`); await fits(q, `break ${n}`);
+    await card.locator('[data-coffee]').click(); ok(await card.count() === 0, 'break card stays'); await use(21); ok(await card.isVisible() && await card.locator('[data-coffee]').count() === 0, 'asks again right after a coffee'); ok(await card.locator('[data-profile]').isVisible(), 'second break should invite to a profile'); await shot(q, `break2-${n}`); await q.keyboard.press('Escape'); ok(await card.count() === 0, 'Esc does not close the break card');
+    await go(q, '#/lab/portal-storage-publish-image').catch(() => {}); await q.clock.runFor(1000); await use(25); ok(await card.count() === 0, 'break card in a lab'); await ctx.close();
+  }));
+  /* ---- corrupt data ---- */
+  { const ctx = await b.newContext(); await ctx.addInitScript(() => localStorage.setItem('msdb-portal-v1', '{broken')); const q = await ctx.newPage(); watch(q, errs); await q.goto(`${BASE}/portal/app/#/home`); await q.waitForSelector('.pp-toast'); ok(/Started fresh/.test(await q.locator('#pp-toasts').innerText()), 'corrupt data not handled'); await ctx.close(); }
+ },
+ ...Object.fromEntries([
+  ['phone', 360, 740, 'light'], ['phone-dark', 390, 844, 'dark'], ['small', 320, 640, 'light'], ['tablet', 820, 1180, 'light'], ['desktop-dark', 1360, 850, 'dark']].map(([name, w, h, theme]) => [name, async () => {
+    const p = await open({ viewport: { width: w, height: h }, hasTouch: w < 900 }, '#/home', theme); { const q = await p.context().newPage(); await q.goto(`${BASE}/portal/?ads=debug`); await q.waitForTimeout(600); await q.screenshot({ path: `${SHOTS}/portal-${name}-intro.png`, fullPage: true }); await q.close(); } await go(p, '#/home'); await p.waitForSelector('#portal-app[data-ready]');
+    await fits(p, `${name} home`); ok(await p.locator('.pp-footcoffee').isVisible(), `${name}: coffee link hidden`); ok(await p.evaluate(() => document.querySelector('.pp-top').offsetHeight) < 125, `${name}: top bar wraps`); await shot(p, `${name}-home`);
+    await sh(p, 'az group create -n rg-web -l centralindia'); await sh(p, 'az storage account create -n stweb0142 -g rg-web --allow-blob-public-access true --tags env=dev'); await sh(p, 'az lock create -n keep -t ReadOnly -g rg-web'); await sh(p, 'az group create -n rg-v -l eastus'); await sh(p, 'az vm create -n vm-web -g rg-v --image Ubuntu2404'); await fits(p, `${name} shell`); await shot(p, `${name}-shell`); await p.press('#pp-cmd', 'Escape');
+    for (const [n, r] of [['create', '#/create/storage-account/basics'], ['advanced', '#/create/storage-account/advanced'], ['review', '#/create/storage-account/review'], ['resource', '#/res/storage-account/rg-web/stweb0142'], ['iam', '#/res/storage-account/rg-web/stweb0142/iam'], ['activity', '#/res/storage-account/rg-web/stweb0142/activity'], ['settings', '#/res/storage-account/rg-web/stweb0142/settings'], ['all', '#/all'], ['cost', '#/cost'], ['labs', '#/labs'], ['vm', '#/res/virtual-machine/rg-v/vm-web'], ['vm-net', '#/create/virtual-machine/networking'], ['vm-config', '#/res/virtual-machine/rg-v/vm-web/settings'], ['rules', '#/res/network-security-group/rg-v/vm-webNSG/rule'], ['traffic', '#/res/network-security-group/rg-v/vm-webNSG/test-traffic'], ['subnets', '#/res/virtual-network/rg-v/vm-webVNET/subnet']]) { await go(p, r); await fits(p, `${name} ${n}`); await shot(p, `${name}-${n}`); if (name !== 'small') await a11y(p, `${name} ${n}`); }
+    await go(p, '#/lab/portal-storage-publish-image'); await p.waitForSelector('#pp-lab:not([hidden])'); await fits(p, `${name} lab`); await shot(p, `${name}-lab`); await a11y(p, `${name} lab`); await go(p, '#/lab/portal-vm-exam'); await p.locator('[data-do=exam-start]').first().click(); await p.waitForTimeout(150); await fits(p, `${name} exam`); await shot(p, `${name}-exam`); await a11y(p, `${name} exam`); await p.context().close();
+  }])),
+};
+const only = process.argv.slice(2), queue = Object.entries(PARTS).filter(([n]) => !only.length || only.includes(n));
+const work = async () => { for (let x; (x = queue.shift());) { const [name, run] = x, t = Date.now(); try { await run(); } catch (e) { bad.push(`${name} stopped: ${e.message.split('\n').slice(0, 3).join(' ')} ${e.stack.match(/portal\.mjs:\d+/)?.[0]}`); } console.log(`  ${name} ${Math.round((Date.now() - t) / 1000)}s`); } };
+await Promise.all([work(), work(), work()]);
+await b.close();
+finish('practice portal', [...new Set([...bad, ...errs])]);

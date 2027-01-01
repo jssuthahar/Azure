@@ -1,0 +1,36 @@
+/**
+ * Nimbus in the practice portal: explains the last error, gives lab hints one step at a time and says what
+ * a screen is for. No AI service: every word comes from the resource and lab JSON or the short list below.
+ */
+import { html, md, type Safe } from './html';
+import type { Engine, Result } from '../engine';
+import type { LabDef, ResourceDef } from '../schema';
+import type { ResourceState } from '../store';
+import { href } from './views';
+
+const SCREENS: Record<string, string> = {
+  home: 'Start here. Create something, open what you made last, or pick a lab.', services: 'Every type of resource you can create here.', all: 'Everything you have made, in one list. A padlock means a lock applies.',
+  cost: "A sample monthly bill. Change a resource's options and watch it move.", labs: 'Each lab has its own environment, so you can break things safely.',
+  create: 'Fill in Basics first. Review + create checks every rule before anything is made.',
+  overview: 'The main facts about one resource. The trail on top shows where it sits and which locks reach it.', settings: 'The options you chose at creation. Some can change later, some never.',
+  activity: 'Who did what, and whether it worked. Look here first when something breaks.', iam: 'Who can do what. A role set on the resource group reaches everything inside it.',
+  tags: 'Labels for finding resources and splitting the bill.', locks: 'Delete lock: you can change it but not delete it. Read-only lock: neither. Both reach everything inside a group.', export: 'The same resource as Bicep code, so you can create it again.',
+};
+export interface Ask { engine: Engine; page: string; def?: ResourceDef; res?: ResourceState; blade: string; result: Result | null; lab: LabDef | null; now: number; hint: number }
+
+export function nimbus(a: Ask): Safe {
+  const last = a.engine.state.activity[0], code = a.result && !a.result.ok ? a.result.code : last && !last.ok ? last.detail : undefined;
+  const scope = a.engine.scopeDef, h = code ? [...(a.def?.help ?? []), ...scope.help, ...[...a.engine.defs.values()].flatMap((d) => d.help)].find((x) => x.code === code) : undefined;
+  const child = a.def?.children.find((c) => c.id === a.blade), test = a.def?.tests.find((t) => `test-${t.id}` === a.blade);
+  const about = a.page === 'res' ? child?.about ?? test?.help ?? SCREENS[a.blade || 'overview'] : a.page === 'list' ? a.def?.summary : SCREENS[a.page] ?? SCREENS.home;
+  const task = a.lab && a.lab.mode !== 'exam' ? a.lab.tasks[a.now] : undefined, can = h?.section && a.res && (h.section === 'locks' || a.def?.children.some((c) => c.id === h.section) || a.def?.tabs.length);
+  // A lock set on the group is removed on the group, so link to the scope that holds it.
+  const holder = a.res && h?.section === 'locks' && !a.res.locks.length ? a.engine.find(scope.id, a.res.group) ?? a.res : a.res;
+  // Guided labs already show the task. The others keep it back until the first hint.
+  const level = a.hint - (a.lab?.mode === 'guided' ? 0 : 1);
+  return html`
+    ${code ? html`<section class="pp-n-bad"><h3>Why did that fail?</h3>${h ? html`<p>${h.why}</p><p><strong>Fix:</strong> ${h.fix}</p>${can ? html`<a class="pp-btn pp-sm" href="${href(a.engine, holder!, h.section)}">Take me there</a>` : ''}` : html`<p>The message was: ${code}</p>`}</section>` : ''}
+    ${task ? html`<section><h3>${level < 0 ? 'Stuck?' : `Task ${a.now + 1}`}</h3><p>${level < 0 ? 'You have the goal. Want a pointer to the next step?' : md(task.text)}</p>${level > 0 ? html`<p>${task.hint ?? 'Read the task again slowly: every bold word is something you need to type or switch on.'}</p>` : ''}${level > 1 ? html`<p>In Cloud Shell: <code>${task.cli}</code></p>` : ''}
+      ${level < 2 ? html`<button type="button" id="pp-hint" class="pp-btn pp-sm" data-do="hint">${level > 0 ? 'Show the command' : 'Give me a hint'}</button>` : ''}</section>` : ''}
+    <section><h3>What is this screen?</h3><p>${about}</p>${a.def?.lessons.length ? html`<p><a href="${a.def.lessons[0].url}" target="_blank" rel="noopener">Lesson: ${a.def.lessons[0].title}<span class="sr-only"> (opens in a new tab)</span></a></p>` : ''}</section>`;
+}

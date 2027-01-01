@@ -18,7 +18,7 @@ export function mountCoach() {
   const body = document.getElementById('nc-body')!;
   const head = document.getElementById('nc-h')!;
   const SITE_URL = box.dataset.site!;
-  const BLOCK = /\/(mock-exam|labs|simulator|games|practice|architect|embed|certificate|offline|exam-dumps|voice-studio)(\/|$)/;
+  const BLOCK = /\/(mock-exam|labs|portal|simulator|games|practice|architect|embed|certificate|offline|exam-dumps|voice-studio)(\/|$)/;
   const DAY = 86_400_000;
 
   let data: CoachData | null = null;

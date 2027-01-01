@@ -21,8 +21,10 @@ export const chromePath = () => {
   return p;
 };
 export const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']; // WebGL for the 3D scenes in headless Chrome
-export const launch = () => chromium.launch({ executablePath: chromePath(), args: ARGS });
-export const persistent = (dir, opts = {}) => chromium.launchPersistentContext(dir, { executablePath: chromePath(), args: ARGS, ...opts });
+/** Chrome sometimes exits without Playwright noticing, and close() then waits for ever. Five seconds is plenty. */
+const closable = (b) => { const close = b.close.bind(b); b.close = () => Promise.race([close(), new Promise((r) => setTimeout(r, 5000))]); return b; };
+export const launch = async () => closable(await chromium.launch({ executablePath: chromePath(), args: ARGS }));
+export const persistent = async (dir, opts = {}) => closable(await chromium.launchPersistentContext(dir, { executablePath: chromePath(), args: ARGS, ...opts }));
 
 /** Every lesson URL, read from the content folder (works for any exam). */
 export function lessonUrls() {
@@ -48,6 +50,8 @@ export function watch(page, bucket) {
 }
 
 export function finish(name, failures) {
+  // Every check is done. Leave even if a browser process never reported back.
+  setTimeout(() => process.exit(), 3000).unref();
   if (failures.length) { console.log(`\n✗ ${name}: ${failures.length} problem(s)\n  ${failures.join('\n  ')}`); process.exitCode = 1; }
   else console.log(`✓ ${name}`);
 }

@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "id": "network-interface",
+  "name": "Network interface",
+  "plural": "Network interfaces",
+  "category": "Networking",
+  "icon": "nic",
+  "supporting": true,
+  "summary": "Connects a VM to a subnet.",
+  "armType": "Microsoft.Network/networkInterfaces",
+  "apiVersion": "2026-05-01",
+  "cliGroup": "network nic",
+  "cliConfirm": false,
+  "nameRule": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?$",
+  "nameScope": "resourceGroup",
+  "nameError": {
+    "text": "Use 1 to 80 letters, numbers, underscores, periods or hyphens. Start with a letter or number, and end with one or an underscore."
+  },
+  "nameExample": "nic-app",
+  "tabs": [
+    {
+      "id": "basics",
+      "label": "Basics",
+      "fields": [
+        {
+          "id": "vnet",
+          "label": "Virtual network",
+          "type": "reference",
+          "ref": "virtual-network",
+          "required": true,
+          "cli": "--vnet-name",
+          "editable": false
+        },
+        {
+          "id": "subnet",
+          "label": "Subnet",
+          "type": "reference",
+          "ref": "virtual-network",
+          "child": {
+            "id": "subnet",
+            "of": "vnet"
+          },
+          "required": true,
+          "cli": "--subnet",
+          "arm": "properties.ipConfigurations[].properties.subnet",
+          "editable": false
+        },
+        {
+          "id": "nsg",
+          "label": "Network security group",
+          "type": "reference",
+          "ref": "network-security-group",
+          "default": "",
+          "cli": "--network-security-group",
+          "arm": "properties.networkSecurityGroup"
+        },
+        {
+          "id": "publicIp",
+          "label": "Public IP address",
+          "type": "reference",
+          "ref": "public-ip",
+          "default": "",
+          "cli": "--public-ip-address",
+          "arm": "properties.ipConfigurations[].properties.publicIPAddress",
+          "editable": false,
+          "changeError": {
+            "text": "This simulator sets the public IP address when you create the interface."
+          }
+        }
+      ]
+    }
+  ],
+  "armFixed": {
+    "properties.ipConfigurations[].name": "ipconfig1",
+    "properties.ipConfigurations[].properties.privateIPAllocationMethod": "Dynamic"
+  },
+  "inUseError": {
+    "code": "NicInUse",
+    "text": "Network interface {name} is used by {user}, so it cannot be deleted."
+  },
+  "hooks": {
+    "check": "network.nicCheck",
+    "create": "network.nicCreate",
+    "facts": "network.nicFacts"
+  },
+  "cost": {
+    "baseUsd": 0,
+    "basis": "Network interfaces are free."
+  },
+  "help": [
+    {
+      "code": "NicInUse",
+      "why": "A virtual machine still uses this interface.",
+      "fix": "Delete the VM first.",
+      "section": "overview"
+    },
+    {
+      "code": "SubnetIsFull",
+      "why": "Every address in the subnet is taken. Azure keeps five for itself.",
+      "fix": "Use a bigger subnet, or another one."
+    }
+  ],
+  "lessons": [
+    {
+      "title": "Troubleshoot connectivity (AZ-104)",
+      "url": "/az-104/networking/troubleshoot-network-connectivity/"
+    }
+  ],
+  "sourceUrl": [
+    "https://learn.microsoft.com/azure/templates/microsoft.network/networkinterfaces",
+    "https://learn.microsoft.com/cli/azure/network/nic",
+    "https://learn.microsoft.com/azure/virtual-network/ip-services/private-ip-addresses",
+    "https://learn.microsoft.com/azure/azure-resource-manager/troubleshooting/common-deployment-errors"
+  ],
+  "lastChecked": "2027-01-01"
+}

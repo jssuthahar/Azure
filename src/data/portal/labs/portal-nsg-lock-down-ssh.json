@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-nsg-lock-down-ssh",
+  "title": "Lock down SSH",
+  "mode": "challenge",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 10,
+  "objective": "nsg-ops lets the whole internet try SSH. Only the office, 198.51.100.0/24, should get in. The website on port 443 must keep working.",
+  "wrap": "Narrowing the source beats adding a second rule: fewer rules, and nothing to get in the wrong order.",
+  "startState": [
+    "az group create -n rg-ops -l centralindia",
+    "az network nsg create -n nsg-ops -g rg-ops",
+    "az network nsg rule create -g rg-ops --nsg-name nsg-ops -n allow-ssh --priority 300 --destination-port-ranges 22 --protocol Tcp"
+  ],
+  "tasks": [
+    {
+      "text": "Let only the office, **198.51.100.0/24**, use SSH (port 22).",
+      "hint": "Look at the source of allow-ssh. A rule can name an address range as its source.",
+      "cli": "az network nsg rule update -g rg-ops --nsg-name nsg-ops -n allow-ssh --source-address-prefixes 198.51.100.0/24",
+      "checks": [
+        {
+          "test": "network.checkTraffic",
+          "resource": "network-security-group",
+          "name": "nsg-ops",
+          "params": {
+            "direction": "Inbound",
+            "source": "198.51.100.20",
+            "port": "22",
+            "protocol": "Tcp"
+          },
+          "expect": {
+            "access": "Allow"
+          }
+        },
+        {
+          "test": "network.checkTraffic",
+          "resource": "network-security-group",
+          "name": "nsg-ops",
+          "params": {
+            "direction": "Inbound",
+            "source": "203.0.113.200",
+            "port": "22",
+            "protocol": "Tcp"
+          },
+          "expect": {
+            "access": "Deny"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Port **443** is open to everyone.",
+      "hint": "It was never opened. Add a rule.",
+      "cli": "az network nsg rule create -g rg-ops --nsg-name nsg-ops -n allow-https --priority 310 --destination-port-ranges 443 --protocol Tcp",
+      "checks": [
+        {
+          "test": "network.checkTraffic",
+          "resource": "network-security-group",
+          "name": "nsg-ops",
+          "params": {
+            "direction": "Inbound",
+            "source": "203.0.113.200",
+            "port": "443",
+            "protocol": "Tcp"
+          },
+          "expect": {
+            "access": "Allow"
+          }
+        }
+      ]
+    }
+  ]
+}

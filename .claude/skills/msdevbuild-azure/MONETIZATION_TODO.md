@@ -12,7 +12,10 @@
 - Privacy Policy section "Google AdSense and cookies" (`/privacy/#ads`), About "Advertising and sponsorship".
 - `npm run qa -- ads` (part of `npm run verify`) checks every rule in Part 6 with debug boxes only.
 
+- Practice portal (1 Jan 2027): `/portal/` intro page has an in-article and a multiplex slot; `/portal/app/` (the portal) and `/embed/practice-portal/` never have ads. Coffee links: intro, portal home, lab complete, footer bar, embeds. On/off for each spot: `MONETIZATION.portal` in `config.ts`; the admin portal's "Buy-me-a-coffee" switch turns all coffee links off at once.
+
 ## TODO (owner)
+- [ ] AdSense dashboard: replace the `/portal` URL exclusion with `/portal/app`, or Auto ads stay off on the intro page.
 - [ ] Google Analytics 4: tagged with `G-WE1YPG1387` (`src/config.ts`). In GA, set data retention and confirm Google signals stays off.
 - [ ] AdSense dashboard: Auto ads ON (anchor), vignette OFF or low, URL exclusions = `adFreePaths`, and turn on the GDPR consent message in Privacy & messaging (EEA/UK/CH). Google serves it through the same script, so no code change.
 - [ ] Sidebar unit: create a 300x600 or responsive vertical unit and replace `SLOT_ID_SIDEBAR` in `config.ts`. Until then it shows nothing to learners. The lesson's right column is about 224px wide, so a responsive vertical unit fits better than a fixed 300px one.

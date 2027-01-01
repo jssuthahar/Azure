@@ -17,8 +17,8 @@ const check = (ok, msg) => { if (!ok) fail.push(msg); };
 const WIDTHS = [375, 768, 1024, 1280, 1440];
 
 const lesson = lessonUrls().find((u) => u.startsWith('/az-900/')) ?? lessonUrls()[0];
-const REF = ['/az-900/glossary/', '/az-900/services/', '/az-900/services/app-service/', '/az-900/compare/', '/az-900/compare/azure-vs-aws/', '/az-900/'];
-const AD_FREE = ['/az-900/mock-exam/', '/az-900/labs/', '/az-900/interview/', '/az-900/practice/', '/az-900/3d-explorer/', '/simulator/', '/progress/', '/certificate/', '/privacy/', '/terms/', '/sponsor/'];
+const REF = ['/az-900/glossary/', '/az-900/services/', '/az-900/services/app-service/', '/az-900/compare/', '/az-900/compare/azure-vs-aws/', '/az-900/', '/portal/'];
+const AD_FREE = ['/az-900/mock-exam/', '/az-900/labs/', '/az-900/interview/', '/az-900/practice/', '/az-900/3d-explorer/', '/simulator/', '/progress/', '/certificate/', '/privacy/', '/terms/', '/sponsor/', '/portal/app/'];
 
 const browser = await launch();
 const open = async (w, init) => {

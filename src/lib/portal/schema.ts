@@ -1,0 +1,156 @@
+/**
+ * Schema for the practice portal's JSON files (src/data/portal). The build validates
+ * every file with it (see registry.server.ts) and fails on any error. Client code imports
+ * the types only, so the validator never ships to the browser.
+ */
+import { z } from 'astro/zod';
+
+const handlerName = z.string().regex(/^[a-z]+\.[A-Za-z]+$/, 'handler names look like "storage.openUrl"');
+const regex = z.string().refine((s) => { try { new RegExp(s); return true; } catch { return false; } }, 'not a valid regular expression');
+/** `code` is a real Azure error code. Leave it out when the wording is the simulator's own. */
+const errorText = z.object({ code: z.string().optional(), text: z.string() }).strict();
+
+export const fieldSchema = z.object({
+  id: z.string(), label: z.string(),
+  type: z.enum(['text', 'number', 'select', 'toggle', 'reference']),
+  /** `arm` adds Bicep values that come with this option, such as the parts of an image. */
+  options: z.array(z.object({ value: z.string(), label: z.string(), arm: z.record(z.string()).optional() }).strict()).optional(),
+  default: z.union([z.string(), z.number(), z.boolean()]).optional(),
+  required: z.boolean().optional(),
+  validation: z.object({ pattern: regex.optional(), min: z.number().optional(), max: z.number().optional(), message: z.string() }).strict().optional(),
+  dependsOn: z.object({ field: z.string(), equals: z.union([z.string(), z.boolean()]).optional(), not: z.string().optional() }).strict().optional(),
+  /** Resource id a reference field points to. `child` narrows it to an item inside the resource chosen in field `of` (a subnet of a VNet). */
+  ref: z.string().optional(), child: z.object({ id: z.string(), of: z.string() }).strict().optional(),
+  /** The create form can make this one too: the value "(new)", or a name that doesn't exist yet. */
+  allowNew: z.boolean().optional(),
+  /** Cloud Shell flag and Bicep property path. */
+  cli: z.string().startsWith('--').optional(),
+  arm: z.string().optional(),
+  help: z.string().optional(),
+  /** Cloud Shell sometimes has another default, or no default, for the same setting. */
+  cliDefault: z.union([z.string(), z.number(), z.boolean()]).optional(), cliRequired: z.boolean().optional(),
+  /** Used while creating and then forgotten: another resource holds the answer. */
+  createOnly: z.boolean().optional(),
+  /** Filled in by the simulator, never by a form. */
+  system: z.boolean().optional(),
+  /** Bicep: this reference is part of the same resource, so export its name and skip the other one. */
+  armOwned: z.boolean().optional(),
+  /** Bicep: where the values go when there is more than one, such as two ports. */
+  armMany: z.string().optional(),
+  /** false = leave it out of the table. */
+  column: z.boolean().optional(),
+  /** false = fixed once created. */
+  editable: z.boolean().optional(),
+  /** A value can only change to another one in the same group. */
+  changeGroups: z.array(z.array(z.string())).optional(),
+  changeError: errorText.optional(),
+}).strict().superRefine((f, c) => {
+  const bad = (message: string) => c.addIssue({ code: 'custom', message: `${f.id}: ${message}` });
+  if (f.type === 'select' && !f.options?.length) bad('select needs options');
+  if (f.type === 'select' && f.default !== undefined && !f.options?.some((o) => o.value === f.default)) bad('default is not one of the options');
+  if (f.type === 'toggle' && f.default !== undefined && typeof f.default !== 'boolean') bad('toggle default must be true or false');
+  if (f.type === 'reference' && !f.ref) bad('reference needs "ref"');
+  if (f.allowNew && f.type !== 'reference') bad('allowNew is for reference fields');
+  if (f.changeGroups && !f.changeError) bad('changeGroups needs changeError');
+});
+
+const plane = z.enum(['control', 'data']);
+const childBase = z.object({
+  id: z.string(), name: z.string(), plural: z.string(),
+  cliGroup: z.string(),
+  /** Flag that names this child when a command targets something inside it. */
+  parentFlag: z.string().startsWith('--').optional(),
+  createVerb: z.string().default('create'), updateVerb: z.string().default('update'), createLabel: z.string().optional(),
+  /** Flags the real command needs but the simulator has no use for (shown in help, accepted, never acted on). */
+  ignoredFlags: z.array(z.string()).default([]),
+  /** Management locks apply to control-plane calls only. */
+  planes: z.object({ create: plane, update: plane, delete: plane }).strict(),
+  nameRule: regex, nameError: errorText, nameExample: z.string().optional(),
+  /** One line Nimbus uses to explain this screen. */
+  about: z.string().optional(),
+  fields: z.array(fieldSchema).default([]),
+  guard: handlerName.optional(),
+  /** Shown when something still uses this item: {name} and {user} are filled in. */
+  inUseError: errorText.optional(),
+  /** Items Azure adds itself, such as an NSG's default rules. They can't be changed. */
+  builtIn: z.array(z.object({ name: z.string(), props: z.record(z.union([z.string(), z.number(), z.boolean()])) }).strict()).default([]),
+  sortBy: z.string().optional(),
+  /** Bicep: the array on the parent that holds these items. */
+  arm: z.string().optional(),
+  /** A URL learners can copy and try: {resource} and {path} are filled in, and `test` names the test that opens it. */
+  link: z.object({ url: z.string(), test: z.string() }).strict().optional(),
+}).strict();
+type ChildIn = z.input<typeof childBase> & { children?: ChildIn[] };
+export type ChildDef = z.output<typeof childBase> & { children: ChildDef[] };
+export const childSchema: z.ZodType<ChildDef, z.ZodTypeDef, ChildIn> = childBase.extend({ children: z.lazy(() => childSchema.array().default([])) }).strict() as never;
+
+export const resourceSchema = z.object({
+  schemaVersion: z.literal(1),
+  id: z.string().regex(/^[a-z][a-z0-9-]*$/), name: z.string(), plural: z.string(), category: z.string(), icon: z.string(),
+  summary: z.string().max(90),
+  /** A supporting piece: listed under All services, not on Home. */
+  supporting: z.boolean().default(false),
+  armType: z.string().regex(/^Microsoft\.\w+\/\w+/), apiVersion: z.string().regex(/^(\d{4}-\d\d-\d\d|TODO-VERIFY)$/),
+  cliGroup: z.string(), parentFlag: z.string().startsWith('--').optional(),
+  nameRule: regex, nameScope: z.enum(['global', 'subscription', 'resourceGroup', 'parent']), nameError: errorText,
+  /** Names other customers already hold, so learners meet the "taken" error. */
+  takenNames: z.array(z.string()).default([]), takenError: errorText.optional(), nameExample: z.string().optional(),
+  tabs: z.array(z.object({ id: z.string(), label: z.string(), fields: z.array(fieldSchema) }).strict()),
+  children: z.array(childSchema).default([]),
+  /** Fixed values every Bicep export needs, by property path. */
+  armFixed: z.record(z.union([z.string(), z.boolean()])).default({}), armNote: z.string().optional(),
+  ignoredFlags: z.array(z.string()).default([]),
+  /** Whether the real `az … delete` asks "are you sure". */
+  cliConfirm: z.boolean().default(true),
+  inUseError: errorText.optional(),
+  /** Special behaviour: `check` adds form problems, `create` makes companions, `remove` tidies up, `facts` adds lines to the overview. */
+  hooks: z.object({ check: handlerName.optional(), create: handlerName.optional(), remove: handlerName.optional(), facts: handlerName.optional() }).strict().default({}),
+  facts: z.array(z.object({ label: z.string(), value: z.string() }).strict()).default([]),
+  actions: z.array(z.object({
+    id: z.string(), label: z.string(), cli: z.string().optional(), help: z.string(), handler: handlerName, plane,
+    kind: z.enum(['read', 'change']), fields: z.array(fieldSchema).default([]),
+  }).strict()).default([]),
+  states: z.object({
+    initial: z.string(), list: z.array(z.object({ id: z.string(), label: z.string(), cli: z.string().optional(), tone: z.enum(['ok', 'warn', 'off']).default('ok') }).strict()),
+    changes: z.array(z.object({ action: z.string(), from: z.array(z.string()), to: z.string() }).strict()),
+  }).strict().nullable().default(null),
+  tests: z.array(z.object({ id: z.string(), label: z.string(), help: z.string(), handler: handlerName, shell: z.string().optional(), fields: z.array(fieldSchema) }).strict()).default([]),
+  /** Sample monthly figure in USD = baseUsd x each matching multiplier. */
+  cost: z.object({ baseUsd: z.number(), multiply: z.record(z.record(z.number())).default({}), basis: z.string() }).strict(),
+  labs: z.array(z.string()).default([]),
+  /** What Nimbus says about an error code. `section` links to that section of the resource. */
+  help: z.array(z.object({ code: z.string(), why: z.string(), fix: z.string(), section: z.string().optional() }).strict()).default([]),
+  lessons: z.array(z.object({ title: z.string(), url: z.string().regex(/^\/.*\/$/) }).strict()).default([]),
+  sourceUrl: z.array(z.string().url().startsWith('https://learn.microsoft.com/')).min(1),
+  lastChecked: z.string().regex(/^\d{4}-\d\d-\d\d$/),
+}).strict();
+
+const check = z.union([
+  z.object({ resource: z.string(), name: z.string().optional(), group: z.string().optional(), props: z.record(z.union([z.string(), z.boolean(), z.number()])).optional(), tags: z.record(z.string()).optional(), state: z.string().optional(), lock: z.enum(['CanNotDelete', 'ReadOnly']).optional(), absent: z.boolean().optional() }).strict(),
+  z.object({ child: z.array(z.string()), of: z.string(), in: z.string(), props: z.record(z.union([z.string(), z.boolean()])).optional() }).strict(),
+  z.object({ test: handlerName, resource: z.string(), /** Any one of that type when left out. */ name: z.string().optional(), params: z.record(z.string()), expect: z.record(z.union([z.string(), z.boolean(), z.number()])) }).strict(),
+]);
+export const labSchema = z.object({
+  schemaVersion: z.literal(1),
+  id: z.string().regex(/^portal-[a-z0-9-]+$/), title: z.string(), mode: z.enum(['guided', 'challenge', 'break-fix', 'exam']),
+  exams: z.array(z.string()), minutes: z.number(), objective: z.string(), wrap: z.string(),
+  /** Cloud Shell commands that build the starting environment. */
+  startState: z.array(z.string()).default([]),
+  tasks: z.array(z.object({
+    text: z.string(), hint: z.string().optional(), /** Empty when the command before it already covers this task. */ cli: z.string(), checks: z.array(check).min(1),
+    show: z.object({ route: z.string(), target: z.string() }).strict().optional(),
+  }).strict()).min(1),
+  timeLimit: z.number().nullable().default(null),
+}).strict().superRefine((l, c) => {
+  if (l.mode === 'exam' && !l.timeLimit) c.addIssue({ code: 'custom', message: 'exam labs need timeLimit (minutes)' });
+  if (l.mode === 'guided') l.tasks.forEach((t, i) => { if (!t.show) c.addIssue({ code: 'custom', message: `guided task ${i + 1} needs "show"` }); });
+});
+
+export type FieldDef = z.output<typeof fieldSchema>;
+export type ResourceDef = z.output<typeof resourceSchema>;
+export type LabDef = z.output<typeof labSchema>;
+export type CheckDef = z.output<typeof check>;
+export type ActionDef = ResourceDef['actions'][number];
+export type TestDef = ResourceDef['tests'][number];
+/** What the page needs before any resource file is loaded. */
+export interface ManifestEntry { id: string; name: string; plural: string; category: string; icon: string; summary: string; armType: string; /** The type that holds others: the resource group. */ scope: boolean; supporting: boolean }

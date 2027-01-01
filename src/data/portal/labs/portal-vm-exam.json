@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-vm-exam",
+  "title": "VM check: a private app server",
+  "mode": "exam",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 15,
+  "objective": "A team needs an app server that the internet can't reach. Build it to the list below. Hints and commands are off.",
+  "wrap": "No public address, the right subnet, a lock and a clean shutdown: that's a server the team can keep without worry.",
+  "startState": [
+    "az group create -n rg-app -l northeurope",
+    "az network vnet create -n vnet-app -g rg-app --address-prefixes 10.10.0.0/16 --subnet-name app --subnet-prefixes 10.10.1.0/24"
+  ],
+  "tasks": [
+    {
+      "text": "In **rg-app**, create a VM named **vm-app**, size **B2s v2**.",
+      "cli": "az vm create -n vm-app -g rg-app --image Ubuntu2404 --size Standard_B2s_v2 --vnet-name vnet-app --subnet app --public-ip-address \"\"",
+      "checks": [
+        {
+          "resource": "virtual-machine",
+          "name": "vm-app",
+          "group": "rg-app",
+          "props": {
+            "size": "Standard_B2s_v2"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Its network interface sits in the subnet **app** of the existing network **vnet-app**.",
+      "cli": "",
+      "checks": [
+        {
+          "resource": "network-interface",
+          "group": "rg-app",
+          "props": {
+            "vnet": "vnet-app",
+            "subnet": "app"
+          }
+        }
+      ]
+    },
+    {
+      "text": "The VM has **no public IP address**.",
+      "cli": "",
+      "checks": [
+        {
+          "resource": "network-interface",
+          "group": "rg-app",
+          "props": {
+            "subnet": "app",
+            "publicIp": ""
+          }
+        }
+      ]
+    },
+    {
+      "text": "Tag the VM with **env** = **prod**.",
+      "cli": "az vm update -n vm-app -g rg-app --tags env=prod",
+      "checks": [
+        {
+          "resource": "virtual-machine",
+          "name": "vm-app",
+          "tags": {
+            "env": "prod"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Leave the VM in a state where **compute isn't billed**.",
+      "cli": "az vm deallocate -n vm-app -g rg-app",
+      "checks": [
+        {
+          "resource": "virtual-machine",
+          "name": "vm-app",
+          "state": "deallocated"
+        }
+      ]
+    },
+    {
+      "text": "Put a lock **on the VM** that stops it being deleted, but still lets it start.",
+      "cli": "az lock create -n keep -t CanNotDelete -g rg-app --resource vm-app --resource-type Microsoft.Compute/virtualMachines",
+      "checks": [
+        {
+          "resource": "virtual-machine",
+          "name": "vm-app",
+          "lock": "CanNotDelete"
+        }
+      ]
+    }
+  ],
+  "timeLimit": 15
+}

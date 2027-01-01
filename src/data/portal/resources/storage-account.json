@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "id": "storage-account",
+  "name": "Storage account",
+  "plural": "Storage accounts",
+  "category": "Storage",
+  "icon": "storage",
+  "summary": "Blobs, files, queues and tables behind one unique name.",
+  "armType": "Microsoft.Storage/storageAccounts",
+  "apiVersion": "2026-09-01",
+  "cliGroup": "storage account",
+  "parentFlag": "--account-name",
+  "nameRule": "^[a-z0-9]{3,24}$",
+  "nameScope": "global",
+  "nameError": { "code": "AccountNameInvalid", "text": "Storage account name must be between 3 and 24 characters in length and use numbers and lower-case letters only." },
+  "takenNames": ["storage", "mystorage", "mystorageaccount", "test", "teststorage", "azure", "demo", "contoso", "images"],
+  "takenError": { "code": "StorageAccountAlreadyTaken", "text": "The storage account named {name} is already taken." },
+  "nameExample": "stpractice0142",
+  "tabs": [
+    {
+      "id": "basics",
+      "label": "Basics",
+      "fields": [
+        {
+          "id": "redundancy", "label": "Redundancy", "type": "select", "required": true, "default": "Standard_RAGRS",
+          "options": [
+            { "value": "Standard_LRS", "label": "Locally redundant (LRS)" },
+            { "value": "Standard_ZRS", "label": "Zone-redundant (ZRS)" },
+            { "value": "Standard_GRS", "label": "Geo-redundant (GRS)" },
+            { "value": "Standard_RAGRS", "label": "Read-access geo-redundant (RA-GRS)" },
+            { "value": "Standard_GZRS", "label": "Geo-zone-redundant (GZRS)" },
+            { "value": "Standard_RAGZRS", "label": "Read-access geo-zone-redundant (RA-GZRS)" }
+          ],
+          "cli": "--sku", "arm": "sku.name",
+          "changeGroups": [["Standard_LRS", "Standard_GRS", "Standard_RAGRS"], ["Standard_ZRS", "Standard_GZRS", "Standard_RAGZRS"]],
+          "changeError": { "text": "Adding or removing zone redundancy needs a conversion, which can take days in Azure. This simulator doesn't run conversions." }
+        }
+      ]
+    },
+    {
+      "id": "advanced",
+      "label": "Advanced",
+      "fields": [
+        { "id": "allowBlobAnonymous", "label": "Allow anonymous access on containers", "type": "toggle", "default": false, "cli": "--allow-blob-public-access", "arm": "properties.allowBlobPublicAccess", "help": "Off is the safe default. Each container has its own setting too." },
+        { "id": "secureTransfer", "label": "Require secure transfer (HTTPS)", "type": "toggle", "default": true, "cli": "--https-only", "arm": "properties.supportsHttpsTrafficOnly" },
+        { "id": "accessTier", "label": "Default access tier", "type": "select", "default": "Hot", "options": [{ "value": "Hot", "label": "Hot" }, { "value": "Cool", "label": "Cool" }, { "value": "Cold", "label": "Cold" }], "cli": "--access-tier", "arm": "properties.accessTier" }
+      ]
+    },
+    {
+      "id": "networking",
+      "label": "Networking",
+      "fields": [
+        { "id": "publicNetwork", "label": "Public network access", "type": "select", "default": "Enabled", "options": [{ "value": "Enabled", "label": "Enabled" }, { "value": "Disabled", "label": "Disabled" }], "cli": "--public-network-access", "arm": "properties.publicNetworkAccess" }
+      ]
+    }
+  ],
+  "children": [
+    {
+      "id": "container", "name": "Container", "plural": "Containers",
+      "cliGroup": "storage container", "parentFlag": "--container-name", "updateVerb": "set-permission",
+      "ignoredFlags": ["--auth-mode", "--account-key"],
+      "planes": { "create": "control", "update": "data", "delete": "data" },
+      "nameRule": "^[a-z0-9](?:-?[a-z0-9]){2,62}$",
+      "nameError": { "code": "InvalidResourceName", "text": "Use 3 to 63 lowercase letters, numbers and single hyphens." },
+      "nameExample": "images",
+      "about": "Containers hold blobs, like folders at the top level. Each has its own anonymous access level.",
+      "guard": "storage.containerGuard",
+      "fields": [
+        { "id": "access", "label": "Anonymous access level", "type": "select", "default": "off", "options": [{ "value": "off", "label": "Private" }, { "value": "blob", "label": "Blob (read blobs only)" }, { "value": "container", "label": "Container (read and list)" }], "cli": "--public-access" }
+      ],
+      "children": [
+        {
+          "id": "blob", "name": "Blob", "plural": "Blobs",
+          "cliGroup": "storage blob", "createVerb": "upload", "updateVerb": "set-tier", "createLabel": "Upload",
+          "ignoredFlags": ["--auth-mode", "--account-key", "--file"],
+          "planes": { "create": "data", "update": "data", "delete": "data" },
+          "nameRule": "^[^\\s\\\\?#]{1,1024}$",
+          "nameError": { "code": "InvalidUri", "text": "Use 1 to 1,024 URL characters, such as logo.png." },
+          "nameExample": "logo.png",
+          "about": "A blob is one file, such as an image or a backup.",
+          "link": { "url": "https://{resource}.blob.core.windows.net/{path}", "test": "open-url" },
+          "fields": [
+            { "id": "tier", "label": "Access tier", "type": "select", "default": "Hot", "options": [{ "value": "Hot", "label": "Hot" }, { "value": "Cool", "label": "Cool" }, { "value": "Cold", "label": "Cold" }], "cli": "--tier" }
+          ]
+        }
+      ]
+    }
+  ],
+  "armFixed": { "kind": "StorageV2", "properties.minimumTlsVersion": "TLS1_2" },
+  "facts": [
+    { "label": "Kind", "value": "StorageV2" },
+    { "label": "Blob endpoint", "value": "https://{name}.blob.core.windows.net/" }
+  ],
+  "actions": [
+    { "id": "list-keys", "label": "Show access keys", "cli": "keys list", "help": "List the two access keys (dummy values).", "handler": "storage.listKeys", "plane": "control", "kind": "read" },
+    { "id": "rotate-key", "label": "Rotate key", "cli": "keys renew", "help": "Replace one access key with a new one.", "handler": "storage.rotateKey", "plane": "control", "kind": "change",
+      "fields": [{ "id": "key", "label": "Key", "type": "select", "required": true, "default": "key1", "options": [{ "value": "key1", "label": "key1" }, { "value": "key2", "label": "key2" }], "cli": "--key" }] }
+  ],
+  "tests": [
+    { "id": "open-url", "label": "Open a blob URL", "help": "Opens the URL like a visitor who isn't signed in.", "handler": "storage.openUrl", "shell": "curl",
+      "fields": [{ "id": "url", "label": "URL", "type": "text", "required": true }] }
+  ],
+  "cost": {
+    "baseUsd": 2,
+    "multiply": {
+      "redundancy": { "Standard_LRS": 1, "Standard_ZRS": 1.25, "Standard_GRS": 2, "Standard_RAGRS": 2.5, "Standard_GZRS": 2.3, "Standard_RAGZRS": 2.9 },
+      "accessTier": { "Hot": 1, "Cool": 0.6, "Cold": 0.3 }
+    },
+    "basis": "100 GB stored. Operations and data transfer are extra."
+  },
+  "help": [
+    { "code": "PublicAccessNotPermitted", "why": "The storage account blocks anonymous access, so no container can be public.", "fix": "Turn on Allow anonymous access on containers, then set the container's access level.", "section": "settings" },
+    { "code": "ResourceNotFound", "why": "The container is private or doesn't exist. Azure answers \"not found\" for both.", "fix": "Check the container's name and set its access level to Blob.", "section": "container" },
+    { "code": "BlobNotFound", "why": "The container is public, but there's no blob with that exact name. Names are case-sensitive.", "fix": "Compare the URL with the blob list.", "section": "container" },
+    { "code": "AuthorizationFailure", "why": "Public network access is off, so the internet can't reach this account.", "fix": "Set Public network access to Enabled.", "section": "settings" },
+    { "code": "StorageAccountAlreadyTaken", "why": "Storage names become web addresses, so each one is unique across all of Azure.", "fix": "Add some numbers to the name." },
+    { "code": "AccountNameInvalid", "why": "The name has a capital, a symbol or the wrong length.", "fix": "Use 3 to 24 lowercase letters and numbers." }
+  ],
+  "labs": ["portal-storage-publish-image", "portal-storage-cheaper-backups", "portal-storage-fix-image-404", "portal-storage-exam"],
+  "lessons": [
+    { "title": "Storage accounts (AZ-900)", "url": "/az-900/azure-architecture-and-services/storage-accounts/" },
+    { "title": "Configure storage accounts (AZ-104)", "url": "/az-104/storage/configure-storage-accounts-and-encryption/" }
+  ],
+  "sourceUrl": [
+    "https://learn.microsoft.com/azure/templates/microsoft.storage/storageaccounts",
+    "https://learn.microsoft.com/cli/azure/storage/account",
+    "https://learn.microsoft.com/azure/storage/blobs/anonymous-read-access-prevent",
+    "https://learn.microsoft.com/azure/storage/common/redundancy-migration"
+  ],
+  "lastChecked": "2027-01-01"
+}

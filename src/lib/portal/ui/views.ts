@@ -1,0 +1,197 @@
+/** Screens of the practice portal. Each returns markup from the engine's state and the resource JSON; nothing here names a resource. */
+import { html, icon, type Safe } from './html';
+import { allFields, visible, eq, ME, NEW, PEOPLE, REGIONS, ROLES, SUBSCRIPTION, type Engine, type Problem, type Result } from '../engine';
+import type { ChildDef, FieldDef, ManifestEntry, ResourceDef } from '../schema';
+import type { ChildState, Props, ResourceState } from '../store';
+import { bicepFor } from '../bicep';
+import { money } from '../../currency';
+
+export interface Draft { name: string; group: string; newGroup: boolean; location: string; props: Props; tags: [string, string][]; touched: string[] }
+export interface LabCard { id: string; title: string; mode: string; minutes: number; exams: string[]; objective: string }
+export interface View { title: string; body: Safe }
+export const MODE: Record<string, string> = { guided: 'Guided', challenge: 'Challenge', 'break-fix': 'Break-fix', exam: 'Exam' };
+export const href = (e: Engine, r: ResourceState, blade = '', path: string[] = []) => `#/res/${r.def}/${e.isScope(r) ? '-' : encodeURIComponent(r.group)}/${encodeURIComponent(r.name)}${blade ? `/${blade}` : ''}${path.map((p) => `/${encodeURIComponent(p)}`).join('')}`;
+const when = (t: number) => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : new Date(t).toLocaleDateString(); };
+const per = (usd: number) => html`<span class="pp-price">${money(usd)}</span><small> /month</small>`;
+const empty = (text: string, action?: unknown) => html`<div class="pp-empty"><p>${text}</p>${action}</div>`;
+export const table = (cols: string[], rows: unknown[][], cap: string) => html`<div class="pp-tablewrap"><table class="pp-table"><caption class="sr-only">${cap}</caption><thead><tr>${cols.map((c) => html`<th scope="col">${c || html`<span class="sr-only">Actions</span>`}</th>`)}</tr></thead><tbody>${rows.map((r) => html`<tr>${r.map((c, i) => html`<td data-l="${cols[i]}" class="${c === '' ? 'pp-none' : ''}"><div>${c}</div></td>`)}</tr>`)}</tbody></table></div>`;
+
+/* ---------- form fields from JSON ---------- */
+type Opt = { value: string; label: string };
+/** What a reference field can point to: something new, nothing, or what already exists. */
+export function refOptions(e: Engine, f: FieldDef, fields: FieldDef[], p: Props, group: string): Opt[] {
+  if (f.type !== 'reference') return [];
+  const t = f.child && e.target(f, fields, p, group), names = f.child ? t?.children.filter((c) => c.def === f.child!.id).map((c) => c.name) ?? [] : e.list(f.ref!).map((r) => r.name);
+  return [...(f.allowNew && !f.child ? [{ value: NEW, label: 'Create new' }] : []), ...(f.required || f.child ? (f.allowNew && !f.child ? [] : [{ value: '', label: names.length ? 'Choose…' : 'None exist yet' }]) : [{ value: '', label: 'None' }]), ...[...new Set(names)].map((n) => ({ value: n, label: n }))];
+}
+export function field(f: FieldDef, v: unknown, o: { pre?: string; error?: string; refs?: Opt[] } = {}): Safe {
+  const id = `${o.pre ?? 'f-'}${f.id}`, err = `${id}-e`, desc = [f.help && `${id}-h`, err].filter(Boolean).join(' ');
+  const opts = f.type === 'reference' ? o.refs ?? [] : f.options ?? [];
+  const help = f.help && html`<small id="${id}-h">${f.help}</small>`, error = html`<small class="pp-err" id="${err}">${o.error}</small>`;
+  if (f.type === 'toggle') return html`<div class="pp-field pp-toggle" data-t="${id}"><label><input type="checkbox" role="switch" id="${id}" name="${f.id}" ${v ? html`checked` : ''} aria-describedby="${desc}"><span>${f.label}</span></label>${help}${error}</div>`;
+  const input = f.type === 'select' || f.type === 'reference'
+    ? html`<select id="${id}" name="${f.id}" aria-describedby="${desc}">${f.default === undefined && f.type === 'select' ? html`<option value="">Choose…</option>` : ''}${opts.map((x) => html`<option value="${x.value}" ${x.value === (v ?? '') ? html`selected` : ''}>${x.label}</option>`)}</select>`
+    : html`<input id="${id}" name="${f.id}" type="${f.type === 'number' ? 'number' : 'text'}" value="${v ?? ''}" autocomplete="off" spellcheck="false" autocapitalize="none" aria-describedby="${desc}" ${o.error ? html`aria-invalid="true"` : ''}>`;
+  return html`<div class="pp-field" data-t="${id}"><label for="${id}">${f.label}${f.required ? html`<span class="pp-req" aria-hidden="true"> *</span>` : ''}</label>${input}${help}${error}</div>`;
+}
+/** Reads a form back into typed values. */
+export function readFields(root: ParentNode, fields: FieldDef[], pre = 'f-'): Props {
+  const p: Props = {};
+  for (const f of fields) { const el = root.querySelector<HTMLInputElement>(`[id="${pre}${f.id}"]`); if (el) p[f.id] = f.type === 'toggle' ? el.checked : f.type === 'number' && el.value !== '' ? Number(el.value) : el.value.trim(); }
+  return p;
+}
+const shown = (f: FieldDef, v: unknown) => (f.type === 'reference' && (!v || v === NEW) ? (v ? 'Create new' : 'None') : f.type === 'toggle' ? (v ? 'On' : 'Off') : f.options?.find((o) => o.value === v)?.label ?? String(v ?? ''));
+const stateOf = (d: ResourceDef, r: ResourceState) => d.states?.list.find((s) => s.id === r.state);
+/** A link to what a reference field names. */
+const refLink = (e: Engine, f: FieldDef, fields: FieldDef[], p: Props, group: string): unknown => { const t = f.type === 'reference' && p[f.id] ? e.target(f, fields, p, group) : undefined; return t ? html`<a href="${href(e, t, f.child?.id, f.child ? [String(p[f.id])] : [])}">${p[f.id]}</a>` : shown(f, p[f.id]); };
+const resTable = (e: Engine, list: ResourceState[], cap: string) => table(['Name', 'Type', 'Resource group', 'Region', 'Sample price'], list.map((r) => {
+  const d = e.def(r.def);
+  return [html`<a class="pp-rl" href="${href(e, r)}">${icon(d.icon)}${r.name}</a>${e.locksOn(r).length ? html`<span class="pp-lock" title="Locked">${icon('lock')}<span class="sr-only">Locked</span></span>` : ''}`, r.state ? html`${d.name}<small class="pp-state" data-tone="${stateOf(d, r)!.tone}">${stateOf(d, r)!.label}</small>` : d.name, e.isScope(r) ? '' : r.group, REGIONS[r.location], per(e.isScope(r) ? e.total(r.name) : e.cost(r))];
+}), cap);
+
+/* ---------- Home, services, lists, cost, activity ---------- */
+const labCards = (labs: LabCard[], done: Set<string>) => html`<ul class="pp-labs">${labs.map((l) => html`<li><a href="#/lab/${l.id}"><span class="pp-mode">${MODE[l.mode]}</span><strong>${l.title}</strong><span>${l.objective}</span><small>${l.minutes} min · ${l.exams.join(', ')}${done.has(l.id) ? ' · Done ✓' : ''}</small></a></li>`)}</ul>`;
+export const home = (e: Engine, man: ManifestEntry[], labs: LabCard[], done: Set<string>, inLab: boolean): View => {
+  const recent = [...e.list()].sort((a, b) => b.created - a.created).slice(0, 6);
+  const open = labs.filter((l) => !done.has(l.id)), next = open.length ? open : labs;
+  const locks = e.state.resources.reduce((n, r) => n + r.locks.length, 0);
+  return { title: 'Home', body: html`
+    <div class="pp-stats"><a href="#/all"><small>Resources</small><strong>${e.list().length}</strong></a><a href="#/cost"><small>Sample price a month</small><strong>${money(e.total())}</strong></a><a href="#/list/${e.scopeDef.id}"><small>Groups · locks</small><strong>${e.groups().length} · ${locks}</strong></a></div>
+    <section aria-labelledby="h-new"><h2 id="h-new">Create</h2><ul class="pp-tiles">${man.filter((m) => !m.supporting).map((m) => html`<li><a href="#/create/${m.id}">${icon(m.icon)}<strong>${m.name}</strong><span>${m.summary}</span></a></li>`)}</ul></section>
+    <section aria-labelledby="h-rec"><h2 id="h-rec">Recent resources</h2>${recent.length ? resTable(e, recent, 'Recent resources') : empty('Nothing here yet. Create a resource, or let a lab guide you.')}</section>
+    ${inLab ? '' : html`<section aria-labelledby="h-lab"><h2 id="h-lab">Labs</h2>${labCards(next.slice(0, 4), done)}<p><a class="pp-btn" href="#/labs">All ${labs.length} labs</a></p></section>`}` };
+};
+export const labsView = (labs: LabCard[], done: Set<string>): View => ({ title: 'Labs', body: html`<p>Each lab has its own environment. Your sandbox stays as it is.</p>${labCards(labs, done)}` });
+export const services = (man: ManifestEntry[], e: Engine): View => ({ title: 'All services', body: html`${[...new Set(man.map((m) => m.category))].map((c) => html`<section><h2>${c}</h2><ul class="pp-tiles">${man.filter((m) => m.category === c).map((m) => html`<li><a href="#/list/${m.id}">${icon(m.icon)}<strong>${m.plural}</strong><span>${m.summary}</span><small>${e.defs.has(m.id) ? e.list(m.id).length : 0} created</small></a></li>`)}</ul></section>`)}` });
+export const list = (e: Engine, m: ManifestEntry | null, man: ManifestEntry[]): View => {
+  const l = e.list(m?.id);
+  const add = m ? html`<a class="pp-btn pp-primary" href="#/create/${m.id}">${icon('add')}Create</a>` : html`<a class="pp-btn pp-primary" href="#/services">${icon('add')}Create</a>`;
+  return { title: m?.plural ?? 'All resources', body: html`<div class="pp-bar">${add}</div>${l.length ? resTable(e, l, m?.plural ?? 'All resources') : empty(m ? `No ${m.plural.toLowerCase()} yet.` : `No resources yet. ${man.length} types are ready to create.`)}` };
+};
+export const cost = (e: Engine, currency: Safe): View => {
+  const l = [...e.list()].sort((a, b) => e.cost(b) - e.cost(a)), t = e.total();
+  return { title: 'Cost', body: html`<div class="pp-total"><p>Sample price for everything you have running</p><p class="pp-big">${per(t)}</p>${currency}</div>
+    ${l.length ? table(['Resource', 'Sample price', 'What it covers'], l.map((r) => [html`<a class="pp-rl" href="${href(e, r)}">${icon(e.def(r.def).icon)}${r.name}</a>`, html`${per(e.cost(r))}<span class="pp-share" aria-hidden="true"><i style="width:${Math.round((e.cost(r) / (t || 1)) * 100)}%"></i></span>`, e.def(r.def).cost.basis]), 'Sample price by resource') : empty('Nothing is running, so nothing costs anything.')}
+    <p class="pp-note">Sample prices show how choices change a bill. They aren't Azure's prices.</p>` };
+};
+const activityTable = (e: Engine, group?: string, name?: string) => {
+  const l = e.state.activity.filter((a) => (!name || eq(a.target.split('/')[0], name) || (!!group && eq(a.group, group)))).slice(0, 60);
+  return l.length ? table(['Operation', 'Target', 'Status', 'From', 'When'], l.map((a) => [a.op, a.target, html`<span class="${a.ok ? 'pp-ok' : 'pp-bad'}">${a.ok ? 'Succeeded' : `Failed${a.detail ? `: ${a.detail}` : ''}`}</span>`, a.via === 'cli' ? 'Cloud Shell' : 'Portal', when(a.at)]), 'Activity log') : empty('No activity yet.');
+};
+
+/* ---------- Create ---------- */
+export const createTabs = (d: ResourceDef) => [
+  { id: 'basics', label: 'Basics', fields: d.tabs.find((t) => t.id === 'basics')?.fields ?? [] },
+  ...d.tabs.filter((t) => t.id !== 'basics'), { id: 'tags', label: 'Tags', fields: [] as FieldDef[] }, { id: 'review', label: 'Review + create', fields: [] as FieldDef[] },
+];
+const tagRows = (tags: [string, string][]) => html`<div class="pp-tags" data-t="tags">${[...tags, ['', '']].map(([k, v], i) => html`<div class="pp-tagrow"><label class="sr-only" for="tk${i}">Tag ${i + 1} name</label><input id="tk${i}" data-tag="k" value="${k}" placeholder="Name, such as env" autocomplete="off"><label class="sr-only" for="tv${i}">Tag ${i + 1} value</label><input id="tv${i}" data-tag="v" value="${v}" placeholder="Value, such as dev" autocomplete="off"></div>`)}</div>`;
+export function readTags(root: ParentNode): [string, string][] {
+  const k = [...root.querySelectorAll<HTMLInputElement>('[data-tag=k]')], v = [...root.querySelectorAll<HTMLInputElement>('[data-tag=v]')];
+  return k.map((x, i) => [x.value.trim(), v[i].value.trim()] as [string, string]).filter(([a, b]) => a || b);
+}
+const draftCost = (e: Engine, d: ResourceDef, x: Draft) => e.cost({ def: d.id, props: x.props, state: d.states?.initial ?? null } as ResourceState);
+export const summary = (e: Engine, d: ResourceDef, x: Draft) => html`<h2>Your ${d.name.toLowerCase()}</h2><dl>
+  <div><dt>Name</dt><dd>${x.name || '…'}</dd></div>${d.facts.filter((f) => f.value.includes('{name}')).map((f) => html`<div><dt>${f.label}</dt><dd class="pp-mono">${f.value.replaceAll('{name}', x.name || '…')}</dd></div>`)}
+  <div><dt>Sample price</dt><dd class="pp-big">${per(draftCost(e, d, x))}</dd></div></dl><p class="pp-note">${d.cost.basis}</p>`;
+export function create(e: Engine, d: ResourceDef, x: Draft, tab: string, problems: Problem[]): View {
+  const tabs = createTabs(d), i = Math.max(0, tabs.findIndex((t) => t.id === tab)), t = tabs[i], scope = d.nameScope === 'subscription';
+  const msg = (id: string) => (x.touched.includes(id) ? problems.find((p) => p.field === id)?.message : undefined);
+  const tabOf = (p: Problem) => tabs.find((y) => y.fields.some((f) => f.id === p.field)) ?? tabs[0];
+  const basics = html`
+    ${scope ? '' : html`<div class="pp-field" data-t="f-group"><label for="f-group">Resource group<span class="pp-req" aria-hidden="true"> *</span></label>
+      ${x.newGroup ? html`<div class="pp-inline"><input id="f-group" value="${x.group}" placeholder="New group name, such as rg-web" autocomplete="off" spellcheck="false" autocapitalize="none" aria-describedby="f-group-e">${e.groups().length ? html`<button type="button" class="pp-btn" data-do="group-pick">Use existing</button>` : ''}</div>`
+    : html`<div class="pp-inline"><select id="f-group" aria-describedby="f-group-e"><option value="">Choose…</option>${e.groups().map((g) => html`<option ${eq(g.name, x.group) ? html`selected` : ''}>${g.name}</option>`)}</select><button type="button" class="pp-btn" data-do="group-new">${icon('add')}New</button></div>`}
+      <small class="pp-err" id="f-group-e">${msg('group')}</small></div>`}
+    <div class="pp-field" data-t="f-name"><label for="f-name">Name<span class="pp-req" aria-hidden="true"> *</span></label><input id="f-name" value="${x.name}" placeholder="${d.nameExample}" autocomplete="off" spellcheck="false" autocapitalize="none" aria-describedby="f-name-h f-name-e"><small id="f-name-h">${d.nameError.text}${d.nameScope === 'global' ? ' Unique across all of Azure.' : ''}</small><small class="pp-err" id="f-name-e">${msg('name')}</small></div>
+    <div class="pp-field" data-t="f-location"><label for="f-location">Region<span class="pp-req" aria-hidden="true"> *</span></label><select id="f-location">${Object.entries(REGIONS).map(([k, v]) => html`<option value="${k}" ${k === x.location ? html`selected` : ''}>${v}</option>`)}</select></div>`;
+  const fields = t.fields.filter((f) => !f.system && visible(f, x.props)).map((f) => field(f, x.props[f.id], { error: msg(f.id), refs: refOptions(e, f, allFields(d), x.props, x.group) }));
+  const review = html`${problems.length
+    ? html`<div class="pp-msg pp-msg-bad" role="alert"><strong>Validation failed</strong><ul>${problems.map((p) => html`<li><a href="#/create/${d.id}/${tabOf(p).id}">${tabOf(p).label}</a>: ${p.message}${p.code ? html` <code>${p.code}</code>` : ''}</li>`)}</ul></div>`
+    : html`<div class="pp-msg pp-msg-ok" role="status"><strong>Validation passed</strong></div>`}
+    <dl class="pp-facts">${scope ? '' : html`<div><dt>Resource group</dt><dd>${x.group}${x.newGroup && x.group ? ' (new)' : ''}</dd></div>`}<div><dt>Name</dt><dd>${x.name}</dd></div><div><dt>Region</dt><dd>${REGIONS[x.location]}</dd></div>${allFields(d).filter((f) => !f.system && visible(f, x.props)).map((f) => html`<div><dt>${f.label}</dt><dd>${shown(f, x.props[f.id])}</dd></div>`)}${x.tags.map(([k, v]) => html`<div><dt>Tag</dt><dd>${k}: ${v}</dd></div>`)}</dl>`;
+  return { title: `Create ${/^[aeiou]/i.test(d.name) ? 'an' : 'a'} ${d.name.toLowerCase()}`, body: html`
+    <nav class="pp-steps" aria-label="Create steps"><ol>${tabs.map((y, n) => html`<li><a href="#/create/${d.id}/${y.id}" data-t="step-${y.id}" ${n === i ? html`aria-current="step"` : ''}>${y.label}</a></li>`)}</ol></nav>
+    <form class="pp-create" data-form="create" novalidate><div class="pp-form">
+      ${t.id === 'basics' ? html`${basics}${fields}` : t.id === 'tags' ? html`<p>Tags help you find resources and split the bill.</p>${tagRows(x.tags)}` : t.id === 'review' ? review : fields}
+      <div class="pp-foot">${i ? html`<a class="pp-btn" href="#/create/${d.id}/${tabs[i - 1].id}">Previous</a>` : ''}
+        ${t.id === 'review' ? html`<button class="pp-btn pp-primary" data-t="create" ${problems.length ? html`disabled` : ''}>Create</button>`
+    : html`<a class="pp-btn" href="#/create/${d.id}/${tabs[i + 1].id}">Next: ${tabs[i + 1].label}</a>${tabs[i + 1].id === 'review' ? '' : html`<a class="pp-btn pp-primary" href="#/create/${d.id}/review">Review + create</a>`}`}</div>
+    </div><aside class="pp-summary" id="pp-summary" aria-label="Summary">${summary(e, d, x)}</aside></form>` };
+}
+export const deploying = (d: ResourceDef, x: Draft, step: number, done: ResourceState | null, e: Engine, error = '', made: ResourceState[] = []): View => {
+  const steps = ['Validated', ...(x.newGroup && x.group ? [`Resource group ${x.group}`] : []), `${d.name} ${x.name}`];
+  return { title: error ? 'Deployment failed' : done ? 'Deployment complete' : 'Deployment in progress', body: html`
+    <ol class="pp-deploy">${steps.map((s, i) => html`<li data-s="${i < step || done ? 'done' : i === step ? (error ? 'bad' : 'now') : 'wait'}"><span aria-hidden="true">${i < step || done ? icon('check') : ''}</span>${s}<small>${i < step || done ? 'OK' : i === step ? (error ? 'Failed' : 'Creating…') : 'Waiting'}</small></li>`)}</ol>
+    ${error ? html`<div class="pp-msg pp-msg-bad" role="alert">${error}</div><a class="pp-btn" href="#/create/${d.id}/review">Back to the form</a>` : ''}
+    ${done && made.length ? html`<p>Made with it, each one a resource of its own:</p><ul class="pp-made">${made.map((r) => html`<li><a class="pp-rl" href="${href(e, r)}">${icon(e.def(r.def).icon)}${r.name}</a><small>${e.def(r.def).name}</small></li>`)}</ul>` : ''}
+    ${done ? html`<div class="pp-foot"><a class="pp-btn pp-primary" data-t="go" href="${href(e, done)}">Go to resource</a><a class="pp-btn" href="#/create/${d.id}/basics">Create another</a></div>` : ''}` };
+};
+
+/* ---------- One resource ---------- */
+/** Shows where the resource sits and which scope each lock or role comes from: settings flow left to right. */
+const trail = (e: Engine, r: ResourceState, path: string[]) => {
+  const g = e.isScope(r) ? r : e.find(e.scopeDef.id, r.group)!, chip = (x: ResourceState) => html`${x.locks.length ? html`<span class="pp-tl" title="${x.locks.map((l) => `${l.name}: ${l.level}`).join(', ')}">${icon('lock')}${x.locks.some((l) => l.level === 'ReadOnly') ? 'Read-only' : 'Delete'} lock</span>` : ''}`;
+  return html`<nav class="pp-trail" aria-label="Scope"><ol><li><a href="#/all">${icon('sub')}<span><small>Subscription</small>${SUBSCRIPTION.name}</span></a></li>
+    <li data-locked="${g.locks.length > 0}"><a href="${href(e, g)}" ${g === r ? html`aria-current="page"` : ''}>${icon('group')}<span><small>Resource group</small>${g.name}</span>${chip(g)}</a></li>
+    ${g === r ? '' : html`<li data-locked="${e.locksOn(r).length > 0}"><a href="${href(e, r)}" ${path.length ? '' : html`aria-current="page"`}>${icon(e.def(r.def).icon)}<span><small>${e.def(r.def).name}</small>${r.name}</span>${chip(r)}</a></li>`}</ol></nav>`;
+};
+export const blades = (d: ResourceDef) => [
+  { id: 'overview', label: 'Overview' }, ...d.children.map((c) => ({ id: c.id, label: c.plural })), ...(allFields(d).length ? [{ id: 'settings', label: 'Configuration' }] : []), ...d.tests.map((t) => ({ id: `test-${t.id}`, label: t.label })),
+  { id: 'activity', label: 'Activity log' }, { id: 'iam', label: 'Access control (IAM)' }, { id: 'tags', label: 'Tags' }, { id: 'locks', label: 'Locks' }, { id: 'export', label: 'Export template' },
+];
+export const resultCard = (x: Result | null, url = '') => !x ? '' : html`<div class="pp-result" data-ok="${x.ok}" role="status">
+  ${x.data?.status !== undefined ? html`<div class="pp-browser"><p class="pp-url">${url}</p><div class="pp-page">${x.ok ? html`<svg viewBox="0 0 120 70" role="img" aria-label="Picture ${x.data.file}"><rect width="120" height="70" rx="6"/><circle cx="92" cy="20" r="8"/><path d="M0 64l34-34 24 24 16-14 46 30z"/></svg><span>${x.data.file}</span>` : html`<strong>${x.title}</strong><span>${x.text}</span>`}</div></div>` : html`<strong>${x.title}</strong><p>${x.text}</p>`}
+  ${x.data?.why ? html`<p class="pp-why"><strong>Why:</strong> ${x.data.why}</p>` : ''}
+  ${x.rows?.length ? table(Object.keys(x.rows[0]), x.rows.map((r) => Object.values(r).map((v) => html`<code>${v}</code>`)), x.title) : ''}</div>`;
+
+function childView(r: ResourceState, c: ChildDef, parent: ChildState | null, path: string[], adding: boolean, e: Engine): Safe {
+  const items = e.itemsOf(r, c, parent ? path : [], c.builtIn.length > 0), d = e.def(r.def), cols = c.fields.filter((f) => f.column !== false);
+  const link = (x: ChildState) => c.link?.url.replace('{resource}', r.name).replace('{path}', [...path, x.name].map(encodeURIComponent).join('/'));
+  return html`<div class="pp-bar"><button type="button" class="pp-btn pp-primary" data-do="child-add" data-t="new-child" aria-expanded="${adding}">${icon('add')}${c.createLabel ?? `New ${c.name.toLowerCase()}`}</button></div>
+    ${adding ? html`<form class="pp-card pp-form" data-form="child" data-child="${c.id}" novalidate><div class="pp-field"><label for="c-name">Name</label><input id="c-name" placeholder="${c.nameExample}" autocomplete="off" spellcheck="false" autocapitalize="none" aria-describedby="c-name-h c-error"><small id="c-name-h">${c.nameError.text}${c.createLabel === 'Upload' ? ' This is a practice file: nothing is read from your device.' : ''}</small></div>${c.fields.map((f) => field(f, f.default, { pre: 'c-', refs: refOptions(e, f, c.fields, {}, r.group) }))}<small class="pp-err" id="c-error" role="alert"></small><div class="pp-foot"><button class="pp-btn pp-primary">${c.createLabel ?? 'Create'}</button><button type="button" class="pp-btn" data-do="child-add">Cancel</button></div></form>` : ''}
+    ${items.length ? table(['Name', ...cols.map((f) => f.label), ''], items.map((x) => !x.created ? [html`${x.name}<span class="pp-tag">Default</span>`, ...cols.map((f) => shown(f, x.props[f.id])), ''] : [
+      c.children.length || c.fields.length ? html`<a href="${href(e, r, d.children.find((k) => k.id === c.id) ? c.id : d.children[0].id, [...path, x.name])}">${x.name}</a>` : x.name,
+      ...cols.map((f) => refLink(e, f, c.fields, x.props, r.group)),
+      html`<span class="pp-rowact">${link(x) ? html`<button type="button" class="pp-btn pp-sm" data-do="try" data-url="${link(x)}" data-test="${c.link!.test}">${icon('open')}Open URL<span class="sr-only"> of ${x.name}</span></button>` : ''}<button type="button" class="pp-btn pp-sm" data-do="child-del" data-path="${JSON.stringify([...path, x.name])}">${icon('trash')}<span>Delete</span><span class="sr-only"> ${x.name}</span></button></span>`]), c.plural) : empty(`No ${c.plural.toLowerCase()} yet.`)}`;
+}
+export function resource(e: Engine, r: ResourceState, blade: string, path: string[], ui: { adding: boolean; result: Result | null; params: Props }): View {
+  const d = e.def(r.def), scope = e.isScope(r), all = blades(d), b = all.some((x) => x.id === blade) ? blade : 'overview', locks = e.locksOn(r);
+  const top = d.children.find((c) => c.id === b), test = d.tests.find((t) => `test-${t.id}` === b);
+  const fields = allFields(d).filter((f) => !f.createOnly && visible(f, r.props)), main = fields.filter((f) => d.tabs[0].fields.includes(f) || (f.type === 'reference' && f.system)), users = scope ? [] : e.usersOf(r);
+  let body: Safe = html``, sub = all.find((x) => x.id === b)!.label;
+  if (b === 'overview') body = html`
+    <div class="pp-bar">${d.actions.map((a) => html`<button type="button" class="pp-btn" data-do="action" data-action="${a.id}" data-t="act-${a.id}" ${e.canRun(r, a) ? '' : html`disabled`}>${a.label}</button>`)}<button type="button" class="pp-btn pp-danger" data-do="delete" data-t="delete">${icon('trash')}Delete</button></div>
+    ${resultCard(ui.result)}
+    <dl class="pp-facts">${scope ? '' : html`<div><dt>Resource group</dt><dd><a href="${href(e, e.needGroup(r.group))}">${r.group}</a></dd></div>`}<div><dt>Region</dt><dd>${REGIONS[r.location]}</dd></div><div><dt>Status</dt><dd>${r.state ? html`<span class="pp-state" data-tone="${stateOf(d, r)!.tone}">${stateOf(d, r)!.label}</span>` : html`<span class="pp-ok">Available</span>`}</dd></div>${e.factsOf(r).map((f) => html`<div><dt>${f.label}</dt><dd>${f.value}</dd></div>`)}
+      ${d.facts.map((f) => html`<div><dt>${f.label}</dt><dd class="${f.value.includes('{') ? 'pp-mono' : ''}">${f.value.replaceAll('{name}', r.name)}</dd></div>`)}${main.map((f) => html`<div><dt>${f.label}</dt><dd>${refLink(e, f, allFields(d), r.props, r.group)}</dd></div>`)}${users.length ? html`<div><dt>Used by</dt><dd>${users.map((u, i) => html`${i ? ', ' : ''}<a href="${href(e, u.res)}">${u.label}</a>`)}</dd></div>` : ''}
+      <div><dt>Sample price</dt><dd>${per(scope ? e.total(r.name) : e.cost(r))}</dd></div><div><dt>Tags</dt><dd>${Object.entries(r.tags).map(([k, v]) => html`<span class="pp-tag">${k}: ${v}</span>`)}<a href="${href(e, r, 'tags')}">Edit</a></dd></div></dl>
+    ${scope ? html`<h2>Resources</h2>${e.inGroup(r.name).length ? resTable(e, e.inGroup(r.name), 'Resources in this group') : empty('This group is empty.', html`<a class="pp-btn" href="#/services">${icon('add')}Create a resource</a>`)}` : ''}
+    ${d.lessons.length ? html`<p class="pp-note">Learn more: ${d.lessons.map((l, i) => html`${i ? ' · ' : ''}<a href="${l.url}" target="_blank" rel="noopener">${l.title}<span class="sr-only"> (opens in a new tab)</span></a>`)}</p>` : ''}`;
+  else if (top) {
+    const item = path.length ? e.child(r, path) : null;
+    if (path.length && !item) body = empty(`${path.join('/')} doesn't exist any more.`, html`<a class="pp-btn" href="${href(e, r, top.id)}">Back to ${top.plural.toLowerCase()}</a>`);
+    else if (!item) body = childView(r, top, null, [], ui.adding, e);
+    else {
+      const c = e.childDef(d, item.def), up = path.slice(0, -1); sub = item.name;
+      body = html`<p class="pp-back"><a href="${href(e, r, top.id, up)}">← ${up.at(-1) ?? top.plural}</a></p>
+        ${c.fields.length ? html`<form class="pp-card pp-row" data-form="child-edit" data-path="${JSON.stringify(path)}" novalidate>${c.fields.map((f) => field(f, item.props[f.id], { pre: 'e-', refs: refOptions(e, f, c.fields, item.props, r.group) }))}<button class="pp-btn">Save</button><small class="pp-err" id="e-error" role="alert"></small></form>` : ''}
+        ${c.children.map((k) => html`<h3>${k.plural}</h3>${childView(r, k, item, path, ui.adding, e)}`)}`;
+    }
+  } else if (test) body = html`<form class="pp-card pp-form" data-form="test" data-test="${test.id}" novalidate><p>${test.help}</p>${test.fields.map((f) => field(f, ui.params[f.id] ?? f.default, { pre: 't-' }))}<div class="pp-foot"><button class="pp-btn pp-primary">Run test</button></div><small class="pp-err" id="t-error" role="alert"></small></form>${resultCard(ui.result, String(ui.params[test.fields[0].id] ?? ''))}`;
+  else if (b === 'settings') {
+    const can = (f: FieldDef) => f.editable !== false && !f.system, fixed = fields.filter((f) => !can(f));
+    body = html`${fields.some(can) ? html`<form class="pp-form" data-form="settings" novalidate>${d.tabs.filter((t) => t.fields.some((f) => fields.includes(f) && can(f))).map((t) => html`<fieldset><legend>${t.label}</legend>${t.fields.filter((f) => fields.includes(f) && can(f)).map((f) => field(f, r.props[f.id], { refs: refOptions(e, f, allFields(d), r.props, r.group) }))}</fieldset>`)}<small class="pp-err" id="s-error" role="alert"></small><div class="pp-foot"><button class="pp-btn pp-primary">Save</button></div></form>` : ''}
+      ${fixed.length ? html`<h3>Set at creation</h3><dl class="pp-facts">${fixed.map((f) => html`<div><dt>${f.label}</dt><dd>${refLink(e, f, allFields(d), r.props, r.group)}</dd></div>`)}</dl>` : ''}`;
+  }
+  else if (b === 'activity') body = activityTable(e, scope ? r.name : undefined, r.name);
+  else if (b === 'tags') body = html`<form class="pp-form" data-form="tags" novalidate>${tagRows(Object.entries(r.tags))}<small class="pp-err" id="g-error" role="alert"></small><div class="pp-foot"><button class="pp-btn pp-primary">Save</button></div></form>`;
+  else if (b === 'locks') body = html`${locks.length ? table(['Lock', 'Level', 'Set on', ''], locks.map((l) => [l.name, l.level === 'ReadOnly' ? 'Read-only' : 'Delete', l.inherited ? html`${l.from} <span class="pp-tag">Inherited</span>` : 'This resource', l.inherited ? '' : html`<button type="button" class="pp-btn pp-sm" data-do="lock-del" data-name="${l.name}">${icon('trash')}<span>Remove</span><span class="sr-only"> ${l.name}</span></button>`]), 'Locks') : empty('No locks.')}
+    <form class="pp-card pp-row" data-form="lock" novalidate><div class="pp-field"><label for="l-name">Lock name</label><input id="l-name" value="" placeholder="keep" autocomplete="off"></div><div class="pp-field"><label for="l-level">Level</label><select id="l-level"><option value="CanNotDelete">Delete: can change, can't delete</option><option value="ReadOnly">Read-only: can't change or delete</option></select></div><button class="pp-btn pp-primary" data-t="lock-add">Add lock</button><small class="pp-err" id="l-error" role="alert"></small></form>`;
+  else if (b === 'iam') body = html`${table(['Who', 'Role', 'Scope', ''], e.rolesOn(r).map((x) => [x.principal === ME ? `${ME} (you)` : x.principal, x.role, x.inherited ? html`${x.from} <span class="pp-tag">Inherited</span>` : x.from, x.inherited ? '' : html`<button type="button" class="pp-btn pp-sm" data-do="role-del" data-who="${x.principal}" data-role="${x.role}">${icon('trash')}<span>Remove</span><span class="sr-only"> ${x.role} for ${x.principal}</span></button>`]), 'Role assignments')}
+    <form class="pp-card pp-row" data-form="role" novalidate><div class="pp-field"><label for="r-who">Person or group</label><select id="r-who">${PEOPLE.map((p) => html`<option>${p}</option>`)}</select></div><div class="pp-field"><label for="r-role">Role</label><select id="r-role">${ROLES.map((p) => html`<option ${p === 'Reader' ? html`selected` : ''}>${p}</option>`)}</select></div><button class="pp-btn pp-primary">Add</button><small class="pp-err" id="r-error" role="alert"></small></form>`;
+  else if (b === 'export') body = html`<div class="pp-bar"><button type="button" class="pp-btn" data-do="copy">Copy Bicep</button></div><pre class="pp-code" id="pp-bicep" tabindex="0" aria-label="Bicep template">${bicepFor(e, r)}</pre><p class="pp-note">Microsoft Learn: ${d.sourceUrl.slice(0, 1).map((u) => html`<a href="${u}" target="_blank" rel="noopener">${d.armType}</a>`)} (checked ${d.lastChecked})</p>`;
+  return { title: r.name, body: html`${trail(e, r, path)}<div class="pp-res">
+    <nav class="pp-blades" aria-label="${r.name} sections"><ul>${all.map((x) => html`<li><a href="${href(e, r, x.id)}" data-t="b-${x.id}" ${x.id === b ? html`aria-current="page"` : ''}>${x.label}</a></li>`)}</ul></nav>
+    <div class="pp-field pp-bladepick"><label for="pp-blade">Section</label><select id="pp-blade">${all.map((x) => html`<option value="${href(e, r, x.id)}" ${x.id === b ? html`selected` : ''}>${x.label}</option>`)}</select></div>
+    <div class="pp-blade"><h2 class="pp-sub">${sub}</h2>${body}</div></div>` };
+}

@@ -1,0 +1,67 @@
+---
+/**
+ * /portal/ : what the practice portal is, in real HTML. The portal itself is /portal/app/, a separate page so
+ * ads here can never load behind it. Switches for ads, coffee, Nimbus and embeds: MONETIZATION.portal.
+ * TODO after the design review: remove noindex, and add it to the sitemap, menus, simulator list and llms.txt.
+ */
+import Base from '../../layouts/Base.astro';
+import AdSlot from '../../components/monetization/AdSlot.astro';
+import EmbedButton from '../../components/EmbedButton.astro';
+import SupportCoffee from '../../components/SupportCoffee.astro';
+import '../../styles/portal-app.css';
+import { MONETIZATION } from '../../lib/monetization/config';
+import { readPortalData, manifest, labCards, NOTICE } from '../../lib/portal/registry.server';
+import { icon } from '../../lib/portal/ui/html';
+import { MODE } from '../../lib/portal/ui/views';
+
+const { resources, labs } = readPortalData();
+const man = manifest(resources).filter((m) => !m.supporting), cards = labCards(labs), guided = cards.filter((l) => l.mode === 'guided'), on = MONETIZATION.portal, app = '/portal/app/';
+---
+<Base
+  title="Practice Azure portal: free, no account needed"
+  description="Create, use, break and fix Azure resources in your browser with a free practice portal and Cloud Shell. No Azure account and no bill."
+  breadcrumbs={[{ name: 'Home', url: '/' }, { name: 'Practice portal', url: '/portal/' }]}
+  noindex
+  startPopup={false}
+>
+  <div class="mx-auto max-w-6xl px-4 py-10 sm:py-14">
+    <section class="pp-hero"><div>
+    <h1 class="text-3xl font-extrabold tracking-tight sm:text-5xl">Practice Azure portal</h1>
+    <p class="mt-4 max-w-2xl text-lg">Create resources, break them and fix them, by portal or Cloud Shell. Free, in your browser, with no Azure account.</p>
+    <div class="mt-6 flex flex-wrap gap-3">
+      <a class="big-btn" href={`${app}#/home`}>Open the portal</a>
+      {guided[0] && <a class="big-btn big-btn-light" href={`${app}#/lab/${guided[0].id}`}>Start a guided lab</a>}
+    </div>
+    <p class="mt-4 text-sm text-muted">{NOTICE}</p>
+    </div>
+    <div class="pp-mock" aria-hidden="true">
+      <div class="pp-trail"><ol><li><a><Fragment set:html={icon('sub').s} /><span><small>Subscription</small>Practice</span></a></li><li data-locked="true"><a><Fragment set:html={icon('group').s} /><span><small>Resource group</small>rg-web</span><Fragment set:html={icon('lock').s} /></a></li><li data-locked="true"><a><span><small>Storage account</small>stweb0142</span></a></li></ol></div>
+      <div class="pp-mock-row"><Fragment set:html={icon('storage').s} /><span>images / logo.png</span><span class="pp-ok">200 OK</span></div>
+      <div class="pp-mock-row"><Fragment set:html={icon('trash').s} /><span>Delete stweb0142</span><span class="pp-bad">ScopeLocked</span></div>
+      <div class="pp-mock-row"><Fragment set:html={icon('shell').s} /><code>az lock delete -n keep -g rg-web</code></div>
+    </div></section>
+
+    <h2 class="mt-12 text-2xl font-bold">What you can create</h2>
+    <ul class="pp-intro-list">
+      {man.map((m) => <li><a href={`${app}#/create/${m.id}`}><Fragment set:html={icon(m.icon).s} /><strong>{m.name}</strong><span>{m.summary}</span></a></li>)}
+    </ul>
+    {on.ads.afterServices && <AdSlot unit="inArticle" />}
+
+    <h2 class="mt-10 text-2xl font-bold">Labs</h2>
+    <ul class="pp-intro-list">
+      {cards.map((l) => <li><a href={`${app}#/lab/${l.id}`}><Fragment set:html={icon('lab').s} /><strong>{l.title}</strong><span>{MODE[l.mode]} · {l.minutes} min</span></a></li>)}
+    </ul>
+
+    {on.embed && <section aria-labelledby="embed-h">
+      <h2 class="mt-10 text-2xl font-bold" id="embed-h">Use it on your website</h2>
+      <p class="mt-3 max-w-2xl">Copy one line of code into your blog, course or LMS. To share something you've built, open the portal and choose <strong>Embed or share</strong>. Every lab can be embedded the same way. Visitors need no account, and their work stays in their own browser.</p>
+      <ul class="pp-intro-list pp-embeds">
+        <li><strong>Empty practice portal</strong><EmbedButton path="/embed/practice-portal/" title="Practice Azure portal" height={720} /></li>
+        {guided.map((l) => <li><strong>Lab: {l.title}</strong><EmbedButton path={`/embed/practice-portal/#/lab/${l.id}`} title={l.title} height={720} /></li>)}
+      </ul>
+    </section>}
+
+    {on.coffee.intro && <SupportCoffee variant="strip" inPage class="mt-12" />}
+    {on.ads.pageEnd && <AdSlot unit="multiplex" />}
+  </div>
+</Base>

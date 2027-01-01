@@ -1,0 +1,347 @@
+{
+  "schemaVersion": 1,
+  "id": "network-security-group",
+  "name": "Network security group",
+  "plural": "Network security groups",
+  "category": "Networking",
+  "icon": "nsg",
+  "summary": "Allow and deny rules for traffic.",
+  "armType": "Microsoft.Network/networkSecurityGroups",
+  "apiVersion": "2026-05-01",
+  "cliGroup": "network nsg",
+  "parentFlag": "--nsg-name",
+  "cliConfirm": false,
+  "nameRule": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?$",
+  "nameScope": "resourceGroup",
+  "nameError": {
+    "text": "Use 1 to 80 letters, numbers, underscores, periods or hyphens. Start with a letter or number, and end with one or an underscore."
+  },
+  "nameExample": "nsg-web",
+  "tabs": [],
+  "children": [
+    {
+      "id": "rule",
+      "name": "Rule",
+      "plural": "Security rules",
+      "cliGroup": "network nsg rule",
+      "planes": {
+        "create": "control",
+        "update": "control",
+        "delete": "control"
+      },
+      "nameRule": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?$",
+      "nameError": {
+        "text": "Use 1 to 80 letters, numbers, underscores, periods or hyphens. Start with a letter or number, and end with one or an underscore."
+      },
+      "nameExample": "allow-https",
+      "arm": "properties.securityRules",
+      "sortBy": "priority",
+      "about": "Azure reads rules from the lowest number to the highest and stops at the first match. The three default rules in each direction come last and can't be removed.",
+      "guard": "network.ruleGuard",
+      "fields": [
+        {
+          "id": "priority",
+          "label": "Priority",
+          "type": "number",
+          "required": true,
+          "cli": "--priority",
+          "arm": "properties.priority",
+          "validation": {
+            "min": 100,
+            "max": 4096,
+            "message": "Use a number from 100 to 4096."
+          },
+          "help": "100 to 4096. The lowest number is checked first."
+        },
+        {
+          "id": "direction",
+          "label": "Direction",
+          "type": "select",
+          "default": "Inbound",
+          "options": [
+            {
+              "value": "Inbound",
+              "label": "Inbound"
+            },
+            {
+              "value": "Outbound",
+              "label": "Outbound"
+            }
+          ],
+          "cli": "--direction",
+          "arm": "properties.direction"
+        },
+        {
+          "id": "access",
+          "label": "Action",
+          "type": "select",
+          "default": "Allow",
+          "options": [
+            {
+              "value": "Allow",
+              "label": "Allow"
+            },
+            {
+              "value": "Deny",
+              "label": "Deny"
+            }
+          ],
+          "cli": "--access",
+          "arm": "properties.access"
+        },
+        {
+          "id": "source",
+          "label": "Source",
+          "type": "text",
+          "default": "*",
+          "cli": "--source-address-prefixes",
+          "arm": "properties.sourceAddressPrefix",
+          "armMany": "properties.sourceAddressPrefixes",
+          "help": "*, an address, a range, or Internet, VirtualNetwork, AzureLoadBalancer."
+        },
+        {
+          "id": "port",
+          "label": "Destination port",
+          "type": "text",
+          "required": true,
+          "default": "80",
+          "cli": "--destination-port-ranges",
+          "arm": "properties.destinationPortRange",
+          "armMany": "properties.destinationPortRanges",
+          "help": "Such as 443, 8000-8080 or *."
+        },
+        {
+          "id": "protocol",
+          "label": "Protocol",
+          "type": "select",
+          "default": "*",
+          "options": [
+            {
+              "value": "*",
+              "label": "Any"
+            },
+            {
+              "value": "Tcp",
+              "label": "TCP"
+            },
+            {
+              "value": "Udp",
+              "label": "UDP"
+            },
+            {
+              "value": "Icmp",
+              "label": "ICMP"
+            }
+          ],
+          "cli": "--protocol",
+          "arm": "properties.protocol"
+        },
+        {
+          "id": "destination",
+          "label": "Destination",
+          "type": "text",
+          "default": "*",
+          "cli": "--destination-address-prefixes",
+          "arm": "properties.destinationAddressPrefix",
+          "armMany": "properties.destinationAddressPrefixes",
+          "column": false
+        },
+        {
+          "id": "sourcePort",
+          "label": "Source port",
+          "type": "text",
+          "default": "*",
+          "cli": "--source-port-ranges",
+          "arm": "properties.sourcePortRange",
+          "armMany": "properties.sourcePortRanges",
+          "column": false,
+          "help": "Almost always *. The caller's port is random."
+        }
+      ],
+      "builtIn": [
+        {
+          "name": "AllowVnetInBound",
+          "props": {
+            "priority": 65000,
+            "direction": "Inbound",
+            "access": "Allow",
+            "protocol": "*",
+            "source": "VirtualNetwork",
+            "sourcePort": "*",
+            "destination": "VirtualNetwork",
+            "port": "*"
+          }
+        },
+        {
+          "name": "AllowAzureLoadBalancerInBound",
+          "props": {
+            "priority": 65001,
+            "direction": "Inbound",
+            "access": "Allow",
+            "protocol": "*",
+            "source": "AzureLoadBalancer",
+            "sourcePort": "*",
+            "destination": "*",
+            "port": "*"
+          }
+        },
+        {
+          "name": "DenyAllInBound",
+          "props": {
+            "priority": 65500,
+            "direction": "Inbound",
+            "access": "Deny",
+            "protocol": "*",
+            "source": "*",
+            "sourcePort": "*",
+            "destination": "*",
+            "port": "*"
+          }
+        },
+        {
+          "name": "AllowVnetOutBound",
+          "props": {
+            "priority": 65000,
+            "direction": "Outbound",
+            "access": "Allow",
+            "protocol": "*",
+            "source": "VirtualNetwork",
+            "sourcePort": "*",
+            "destination": "VirtualNetwork",
+            "port": "*"
+          }
+        },
+        {
+          "name": "AllowInternetOutBound",
+          "props": {
+            "priority": 65001,
+            "direction": "Outbound",
+            "access": "Allow",
+            "protocol": "*",
+            "source": "*",
+            "sourcePort": "*",
+            "destination": "Internet",
+            "port": "*"
+          }
+        },
+        {
+          "name": "DenyAllOutBound",
+          "props": {
+            "priority": 65500,
+            "direction": "Outbound",
+            "access": "Deny",
+            "protocol": "*",
+            "source": "*",
+            "sourcePort": "*",
+            "destination": "*",
+            "port": "*"
+          }
+        }
+      ]
+    }
+  ],
+  "inUseError": {
+    "code": "InUseNetworkSecurityGroupCannotBeDeleted",
+    "text": "Network security group {name} cannot be deleted because it is in use by {user}."
+  },
+  "tests": [
+    {
+      "id": "traffic",
+      "label": "Check traffic",
+      "help": "Tests one connection against the rules, in order.",
+      "handler": "network.checkTraffic",
+      "fields": [
+        {
+          "id": "direction",
+          "label": "Direction",
+          "type": "select",
+          "default": "Inbound",
+          "options": [
+            {
+              "value": "Inbound",
+              "label": "Inbound"
+            },
+            {
+              "value": "Outbound",
+              "label": "Outbound"
+            }
+          ]
+        },
+        {
+          "id": "source",
+          "label": "Other side's IP address",
+          "type": "text",
+          "required": true,
+          "default": "203.0.113.200",
+          "help": "203.0.113.200 stands for someone on the internet."
+        },
+        {
+          "id": "port",
+          "label": "Destination port",
+          "type": "number",
+          "required": true,
+          "default": 443
+        },
+        {
+          "id": "protocol",
+          "label": "Protocol",
+          "type": "select",
+          "default": "Tcp",
+          "options": [
+            {
+              "value": "Tcp",
+              "label": "TCP"
+            },
+            {
+              "value": "Udp",
+              "label": "UDP"
+            },
+            {
+              "value": "Icmp",
+              "label": "ICMP"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "cost": {
+    "baseUsd": 0,
+    "basis": "Network security groups are free."
+  },
+  "help": [
+    {
+      "code": "InUseNetworkSecurityGroupCannotBeDeleted",
+      "why": "A subnet or a network interface still uses this group.",
+      "fix": "Detach it there first: set their network security group to None.",
+      "section": "overview"
+    }
+  ],
+  "labs": [
+    "portal-nsg-allow-web",
+    "portal-nsg-lock-down-ssh",
+    "portal-nsg-deny-beats-allow",
+    "portal-nsg-exam"
+  ],
+  "lessons": [
+    {
+      "title": "Network security groups (AZ-900)",
+      "url": "/az-900/azure-architecture-and-services/network-security-groups/"
+    },
+    {
+      "title": "NSGs and effective rules (AZ-104)",
+      "url": "/az-104/networking/nsgs-asgs-and-effective-rules/"
+    },
+    {
+      "title": "Troubleshoot connectivity (AZ-104)",
+      "url": "/az-104/networking/troubleshoot-network-connectivity/"
+    }
+  ],
+  "sourceUrl": [
+    "https://learn.microsoft.com/azure/virtual-network/network-security-groups-overview",
+    "https://learn.microsoft.com/azure/virtual-network/network-security-group-how-it-works",
+    "https://learn.microsoft.com/cli/azure/network/nsg/rule",
+    "https://learn.microsoft.com/azure/templates/microsoft.network/networksecuritygroups"
+  ],
+  "lastChecked": "2027-01-01"
+}

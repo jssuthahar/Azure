@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-vm-cut-the-bill",
+  "title": "Cut the VM bill",
+  "mode": "challenge",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 10,
+  "objective": "A test server is far too big, it runs all night and an old disk is still being billed. Bring the cost down without deleting the server.",
+  "wrap": "Right size first, then deallocate when idle, then look for what nobody uses. Unattached disks cost the same as attached ones.",
+  "startState": [
+    "az group create -n rg-test -l centralindia",
+    "az vm create -n vm-test -g rg-test --image Ubuntu2404 --size Standard_D4s_v5",
+    "az disk create -n disk-old-export -g rg-test --size-gb 128"
+  ],
+  "tasks": [
+    {
+      "text": "Resize **vm-test** to **B2ls v2**.",
+      "hint": "Resize is on the VM's overview.",
+      "cli": "az vm resize -n vm-test -g rg-test --size Standard_B2ls_v2",
+      "checks": [
+        {
+          "resource": "virtual-machine",
+          "name": "vm-test",
+          "props": {
+            "size": "Standard_B2ls_v2"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Leave vm-test in a state where **compute isn't billed**.",
+      "hint": "Stopped and deallocated aren't the same.",
+      "cli": "az vm deallocate -n vm-test -g rg-test",
+      "checks": [
+        {
+          "resource": "virtual-machine",
+          "name": "vm-test",
+          "state": "deallocated"
+        }
+      ]
+    },
+    {
+      "text": "Delete the disk **no VM uses**. Keep the VM and its own disk.",
+      "hint": "All resources shows every disk. An attached disk lists its VM.",
+      "cli": "az disk delete -n disk-old-export -g rg-test --yes",
+      "checks": [
+        {
+          "resource": "disk",
+          "name": "disk-old-export",
+          "absent": true
+        },
+        {
+          "resource": "virtual-machine",
+          "name": "vm-test"
+        },
+        {
+          "resource": "disk",
+          "name": "vm-test_OsDisk_1"
+        }
+      ]
+    }
+  ]
+}

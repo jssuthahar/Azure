@@ -1,0 +1,58 @@
+# How to add a new resource to the practice portal
+
+One JSON file gives a resource its create form, overview, settings, Cloud Shell commands, cost, locks, roles, tags, Bicep export and a place in search. You write code only for behaviour that no other resource has.
+
+## 1. Check the facts on Microsoft Learn
+
+Look up the name rule, options, defaults, error codes, the `az` command and the latest API version. Keep each URL. If you can't confirm something:
+
+- leave out the error `code` and use your own wording, or
+- write `TODO-VERIFY` as the API version and tell the owner.
+
+Never add a retired SKU.
+
+## 2. Create `src/data/portal/resources/<id>.json`
+
+Copy the closest file: `storage-account.json` for a service with items inside, `virtual-machine.json` for one that starts and stops, `disk.json` for a simple one. The file name must match `id`. The fields are explained in `src/lib/portal/schema.ts`.
+
+| Part | What it gives you |
+| --- | --- |
+| `nameRule`, `nameScope`, `nameError` | Name checks. `global` means unique across all of Azure |
+| `tabs[].fields` | The form, the settings page and the `az` flags (`cli`) |
+| `arm` on a field | Bicep and JSON output. `[]` in the path means an array |
+| `children` | Items inside, such as subnets or containers, with their own commands |
+| `actions`, `states` | Buttons and `az` verbs that change the state |
+| `tests` | A "try it" form, such as Test connection |
+| `cost` | A sample monthly price: `baseUsd` times each matching multiplier |
+| `inUseError` | Stops a delete while something else uses the resource |
+| `supporting: true` | Keeps small parts, such as a disk, off Home |
+| `help` | What Nimbus says about an error code |
+
+A field that points to another resource has `"type": "reference"` and `ref`. Add `allowNew` if the form may create it too, and `child` to pick an item inside it, such as a subnet.
+
+## 3. Add a handler only if you need one
+
+Put it in `src/lib/portal/handlers/<name>.ts` and name it in the JSON as `"<name>.<function>"`. A handler gets the engine, the resource and the values, and returns a result.
+
+- `guard`: refuse an item, such as two rules with one priority
+- `hooks.check`: refuse a whole form
+- `hooks.create`: make the other resources it needs. If one fails, all of them are undone
+- `hooks.remove`, `hooks.facts`: tidy up after a delete, add lines to the overview
+
+Don't name a resource inside `engine.ts`, `cli.ts` or `ui/`. If the engine has to change, tell the owner why first.
+
+## 4. Add labs in `src/data/portal/labs/`
+
+One file per lab, named `portal-<topic>.json`, listed in the resource's `labs`. Modes: `guided`, `challenge`, `break-fix`, `exam` (needs `timeLimit`). Checks look at the final state, so the portal and Cloud Shell both pass. Every task needs a `cli` solution. Leave it empty only if the command before it already covers the task.
+
+## 5. Test
+
+```bash
+npm run check:portal               # a second: schema, rules, every command, every lab
+npm run dev                        # then open /portal/app/
+npm run build && npm run preview -- --port 4399
+node scripts/qa/portal.mjs         # in another terminal: the browser walk
+npm run verify                     # before you call it done
+```
+
+A new handler file must be added to the `handlers` map at the top of `scripts/qa/portal-unit.ts`. The tests create, use and delete the resource by Cloud Shell and solve each lab for you. Add a short portal walk for it to `scripts/qa/portal.mjs`.

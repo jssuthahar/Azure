@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-vm-first-web-server",
+  "title": "Your first web server",
+  "mode": "guided",
+  "exams": [
+    "AZ-900",
+    "AZ-104"
+  ],
+  "minutes": 12,
+  "objective": "Create a virtual machine, let web traffic reach it, then stop paying for it.",
+  "wrap": "The VM brought a network, a disk, an address and a security group with it. Deallocating stops the compute charge. The disk and the address stay on the bill until you delete them.",
+  "tasks": [
+    {
+      "text": "Create a resource group named **rg-web**.",
+      "hint": "Any region works.",
+      "cli": "az group create -n rg-web -l centralindia",
+      "checks": [
+        {
+          "resource": "resource-group",
+          "name": "rg-web"
+        }
+      ],
+      "show": {
+        "route": "#/create/resource-group",
+        "target": "f-name"
+      }
+    },
+    {
+      "text": "Create a virtual machine named **vm-web** in rg-web. Keep the networking options as they are.",
+      "hint": "Its network, disk, address and security group are made for you.",
+      "cli": "az vm create -n vm-web -g rg-web --image Ubuntu2404 --size Standard_B2ls_v2 --generate-ssh-keys",
+      "checks": [
+        {
+          "resource": "virtual-machine",
+          "name": "vm-web",
+          "group": "rg-web"
+        }
+      ],
+      "show": {
+        "route": "#/create/virtual-machine/basics",
+        "target": "f-name"
+      }
+    },
+    {
+      "text": "In its network security group, add a rule that **allows port 80** from anywhere.",
+      "hint": "Open the security group, then Security rules. Use any free priority, such as 310.",
+      "cli": "az network nsg rule create -g rg-web --nsg-name vm-webNSG -n allow-http --priority 310 --destination-port-ranges 80",
+      "checks": [
+        {
+          "test": "network.checkTraffic",
+          "resource": "network-security-group",
+          "params": {
+            "direction": "Inbound",
+            "source": "203.0.113.200",
+            "port": "80",
+            "protocol": "Tcp"
+          },
+          "expect": {
+            "access": "Allow"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/network-security-group/rule",
+        "target": "new-child"
+      }
+    },
+    {
+      "text": "You're done for today. **Stop (deallocate)** the VM so compute isn't billed.",
+      "hint": "Shut down only would keep the charge running.",
+      "cli": "az vm deallocate -n vm-web -g rg-web",
+      "checks": [
+        {
+          "resource": "virtual-machine",
+          "name": "vm-web",
+          "state": "deallocated"
+        }
+      ],
+      "show": {
+        "route": "#/first/virtual-machine",
+        "target": "act-deallocate"
+      }
+    }
+  ]
+}
