@@ -4,19 +4,20 @@
  * simulation. Embeds carry "Powered by MSDEVBUILD", which links back here.
  */
 import { SITE } from '../config';
-interface Props { path: string; title: string; height?: number; /** Rows that already show Preview and the intro (the /embed/ list). */ bare?: boolean }
-const { path, title, height = 760, bare = false } = Astro.props;
+interface Props { path: string; title: string; height?: number; /** Rows that already show Preview and the intro (the /embed/ list). */ bare?: boolean; /** Page to open, for a Copy link button. */ link?: string; label?: string }
+const { path, title, height = 760, bare = false, link, label = 'Embed' } = Astro.props;
 const src = new URL(path, SITE.url).href;
 const code = `<iframe src="${src}" title="${title.replace(/"/g, '&quot;')} (MSDEVBUILD simulation)" width="100%" height="${height}" style="border:0;border-radius:12px;max-width:900px" loading="lazy" allow="fullscreen"></iframe>`;
 ---
 <details class="embed-btn">
-  <summary title="Embed this simulation on your site">&lt;/&gt; Embed</summary>
+  <summary title="Embed this simulation on your site">&lt;/&gt; {label}<span class="sr-only"> {title}</span></summary>
   <div class="embed-pop">
-    <p class="font-semibold">Embed this simulation</p>
+    <p class="font-semibold">{link ? 'Share or embed this lab' : 'Embed this simulation'}</p>
     {!bare && <p class="text-sm text-muted">Free for trainers, teachers and bloggers. Paste this into your page:</p>}
     <textarea readonly rows="4" aria-label="Embed code">{code}</textarea>
     <div class="flex flex-wrap gap-2">
       <button type="button" class="embed-copy">📋 Copy code</button>
+      {link && <button type="button" class="embed-copy" data-copy={new URL(link, SITE.url).href}>🔗 Copy link</button>}
       {!bare && <Fragment>
       <a href={src} target="_blank" rel="noopener" class="embed-open">Preview ↗</a>
       <a href="/embed/" target="_blank" rel="noopener" class="embed-open">All embeddable sims ↗</a>
@@ -41,8 +42,9 @@ const code = `<iframe src="${src}" title="${title.replace(/"/g, '&quot;')} (MSDE
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('.embed-copy');
     if (!b) return;
     const box = b.closest('.embed-pop')!.querySelector('textarea')!;
-    try { await navigator.clipboard.writeText(box.value); b.textContent = '✅ Copied'; }
+    const was = b.textContent;
+    try { await navigator.clipboard.writeText(b.dataset.copy ?? box.value); b.textContent = '✅ Copied'; }
     catch { box.select(); b.textContent = 'Press Ctrl/⌘+C'; }
-    setTimeout(() => (b.textContent = '📋 Copy code'), 2000);
+    setTimeout(() => (b.textContent = was), 2000);
   });
 </script>

@@ -96,6 +96,10 @@ const childBase = z.object({
   nameRule: regex, nameError: errorText, nameExample: z.string().optional(),
   /** One line Nimbus uses to explain this screen. */
   about: z.string().optional(),
+  /** The real portal's menu: the group heading, and the item's name where it differs from `plural`. */
+  menu: z.string().default('Settings'), menuLabel: z.string().optional(),
+  /** One menu item per value of a field, such as inbound and outbound rules. */
+  views: z.object({ field: z.string(), list: z.array(z.object({ value: z.string(), label: z.string() }).strict()).min(2) }).strict().optional(),
   fields: z.array(fieldSchema).default([]),
   guard: handlerName.optional(),
   /** Shown when something still uses this item: {name} and {user} are filled in. */
@@ -125,7 +129,10 @@ export const resourceSchema = z.object({
   nameRule: regex, nameScope: z.enum(['global', 'subscription', 'resourceGroup', 'parent']), nameError: errorText,
   /** Names other customers already hold, so learners meet the "taken" error. */
   takenNames: z.array(z.string()).default([]), takenError: errorText.optional(), nameExample: z.string().optional(),
-  tabs: z.array(z.object({ id: z.string(), label: z.string(), fields: z.array(fieldSchema) }).strict()),
+  /** What the real create form calls the name. */
+  nameLabel: z.string().default('Name'),
+  /** `menu`: where these settings live once the resource exists. Without it they sit under Settings > Configuration. */
+  tabs: z.array(z.object({ id: z.string(), label: z.string(), menu: z.object({ group: z.string(), label: z.string() }).strict().optional(), fields: z.array(fieldSchema) }).strict()),
   children: z.array(childSchema).default([]),
   /** Fixed values every Bicep export needs, by property path. */
   armFixed: z.record(z.union([z.string(), z.boolean()])).default({}), armNote: z.string().optional(),

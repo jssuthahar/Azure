@@ -106,14 +106,16 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     $('#pp-nimbus').hidden = !open; $('#pp-nimbusbtn').setAttribute('aria-expanded', String(open)); helper(); if (open) $('#pp-nimbus-h').focus(); else $('#pp-nimbusbtn').focus();
   }
   /* ---------- embed and share ---------- */
-  async function embedDialog() {
+  /** `only`: a lab id when someone shares one lab, so there is nothing to choose. */
+  async function embedDialog(only = '') {
     const d = $<HTMLDialogElement>('#pp-dialog'), mine = engine.state.resources.length > 0, from = document.activeElement as HTMLElement | null;
-    d.innerHTML = html`<form method="dialog"><h2 id="pp-dt">Embed or share</h2>
-      <div class="pp-field"><label for="em-what">What to share</label><select id="em-what">${mine ? html`<option value="mine">What I've built here</option>` : ''}<option value="">Empty practice portal</option>${labs.map((l) => html`<option value="${l.id}" ${l.id === lab?.id ? html`selected` : ''}>Lab: ${l.title}</option>`)}</select></div>
+    d.innerHTML = html`<form method="dialog"><h2 id="pp-dt">${only ? `Share lab: ${labs.find((l) => l.id === only)?.title}` : 'Embed or share'}</h2>
+      <div class="pp-field" ${only ? html`hidden` : ''}><label for="em-what">What to share</label><select id="em-what">${mine ? html`<option value="mine">What I've built here</option>` : ''}<option value="">Empty practice portal</option>${labs.map((l) => html`<option value="${l.id}" ${l.id === (only || lab?.id) ? html`selected` : ''}>Lab: ${l.title}</option>`)}</select></div>
       <div class="pp-field" id="em-namebox"><label for="em-name">Name it</label><input id="em-name" maxlength="60" placeholder="Week 3: storage" autocomplete="off"></div>
+      <div class="pp-field"><label for="em-link">Link</label><div class="pp-inline"><input id="em-link" readonly><button type="button" class="pp-btn pp-primary" data-do="em-copy" data-of="em-link">Copy link</button></div></div>
+      <div class="pp-rowact"><a class="pp-btn" id="em-wa" target="_blank" rel="noopener">WhatsApp<span class="sr-only"> (opens in a new tab)</span></a><a class="pp-btn" id="em-mail">Email</a>${'share' in navigator ? html`<button type="button" class="pp-btn" data-do="em-native">More…</button>` : ''}</div>
       <div class="pp-field"><label for="em-code">Code for your website</label><textarea id="em-code" rows="4" readonly></textarea></div>
-      <div class="pp-rowact"><button type="button" class="pp-btn pp-primary" data-do="em-copy" data-of="em-code">Copy code</button><a class="pp-btn" id="em-view" target="_blank" rel="noopener">Preview<span class="sr-only"> (opens in a new tab)</span></a></div>
-      <div class="pp-field"><label for="em-link">Or share a link</label><div class="pp-inline"><input id="em-link" readonly><button type="button" class="pp-btn" data-do="em-copy" data-of="em-link">Copy link</button></div></div>
+      <div class="pp-rowact"><button type="button" class="pp-btn" data-do="em-copy" data-of="em-code">Copy code</button><a class="pp-btn" id="em-view" target="_blank" rel="noopener">Preview<span class="sr-only"> (opens in a new tab)</span></a></div>
       <p class="pp-note" id="em-note" role="status"></p><div class="pp-foot"><button class="pp-btn">Done</button></div></form>`.s;
     const fill = async () => {
       const what = d.querySelector<HTMLSelectElement>('#em-what')!.value, name = d.querySelector<HTMLInputElement>('#em-name')!.value.trim(), q = (i: string) => d.querySelector<HTMLInputElement>(`#${i}`)!;
@@ -122,7 +124,9 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
       if (what === 'mine') try { hash = `#/setup/${await pack(engine.state, name)}`; note = `Visitors start from your setup and can restart it any time. The link holds resource names and settings, so keep private details out of them. ${note}`; } catch (e) { if (!(e instanceof PortalError)) throw e; q('em-note').textContent = e.message; return; }
       const src = `${opt.site}/embed/practice-portal/${hash}`, title = `${what === 'mine' ? name || 'Practice Azure portal' : labs.find((l) => l.id === what)?.title ?? 'Practice Azure portal'} (MSDEVBUILD simulation)`;
       q('em-code').value = html`<iframe src="${src}" title="${title}" width="100%" height="720" style="border:0;border-radius:12px" loading="lazy" allow="clipboard-write; fullscreen"></iframe>`.s;
-      q('em-link').value = `${opt.site}/portal/app/${hash}`; (q('em-view') as unknown as HTMLAnchorElement).href = `/embed/practice-portal/${hash}`; q('em-note').textContent = note;
+      const link = `${opt.site}/portal/app/${hash}`, a = (i: string, href: string) => { (q(i) as unknown as HTMLAnchorElement).href = href; };
+      a('em-wa', `https://wa.me/?text=${encodeURIComponent(`${title}\n${link}`)}`); a('em-mail', `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(link)}`); d.dataset.title = title;
+      q('em-link').value = link; (q('em-view') as unknown as HTMLAnchorElement).href = `/embed/practice-portal/${hash}`; q('em-note').textContent = note;
     };
     d.oninput = (e) => { if (/^em-(what|name)$/.test((e.target as HTMLElement).id)) void fill(); };
     d.onclose = () => { d.oninput = null; if (from?.isConnected) from.focus(); };
@@ -171,7 +175,7 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
       <div class="pp-labbar" aria-hidden="true"><i style="width:${exam ? run?.score ?? 0 : (done / tasks.length) * 100}%"></i></div>
       <div class="pp-labbody" ${labOpen ? '' : html`hidden`}>${exam ? examPanel(lab) : html`${all ? html`<div class="pp-msg pp-msg-ok"><strong>Lab complete</strong><p>${lab.wrap}</p></div>${thanks()}` : guided ? html`<p>${lab.objective}</p>` : goalPanel(lab, now)}
       ${guided || all ? html`<ol>${lab.tasks.map((t, i) => html`<li data-s="${tasks[i] ? 'done' : i === now ? 'now' : 'wait'}"><span class="pp-tick" aria-hidden="true">${tasks[i] ? icon('check') : i + 1}</span><div><p>${md(t.text)}${tasks[i] ? html`<span class="sr-only"> Done.</span>` : ''}</p>${i === now ? html`${t.hint ? html`<small>${t.hint}</small>` : ''}<div class="pp-rowact">${t.show ? html`<button type="button" id="pp-show" class="pp-btn pp-sm pp-primary" data-do="show" data-i="${i}">Show me</button>` : ''}<details><summary>With Cloud Shell</summary><code>${t.cli}</code></details></div>` : ''}</div></li>`)}</ol>` : ''}`}
-      <p><a href="#/leave-lab">Leave lab</a></p></div>`.s;
+      <div class="pp-rowact"><a href="#/leave-lab">Leave lab</a>${opt.embed ? html`<button type="button" class="pp-btn pp-sm" data-do="embed" data-lab="${lab.id}">${icon('code')}Share this lab</button>` : ''}</div></div>`.s;
     if (f && box.querySelector(`[id="${f}"]`)) box.querySelector<HTMLElement>(`[id="${f}"]`)!.focus();
   }
 
@@ -197,13 +201,14 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     if (fresh) { ui.adding = false; if (!keepResult) { ui.result = null; ui.params = {}; } keepResult = false; deploying = false; }
     if (entry) await ensure([entry.id]);
     let v: V.View;
-    if (page === 'services') v = V.services(man, engine, soon);
-    else if (page === 'labs') v = V.labsView(labs, doneLabs(), soon);
+    if (page === 'create' && !entry) v = V.createAny(man);
+    else if (page === 'services') v = V.services(man, engine, soon);
+    else if (page === 'labs') v = V.labsView(labs, doneLabs(), soon, opt.embed);
     else if (page === 'all' || (page === 'list' && entry)) v = V.list(engine, page === 'all' ? null : entry, man);
     else if (page === 'cost') v = V.cost(engine, html`<label class="pp-field"><span>Currency</span><select id="pp-currency">${new Safe(currencyOptions())}</select></label>`);
     else if (page === 'create' && entry) { const d = defs.get(a)!, x = draft(d); if (b === 'review') x.touched = ['name', 'group', ...allFields(d).map((f) => f.id)]; v = V.create(engine, d, x, b ?? 'basics', check(d, x)); }
     else if (page === 'res' && entry) { const r = current(); v = r ? V.resource(engine, r, blade, path, ui) : { title: 'Not found', body: html`<div class="pp-empty"><p>${c} doesn't exist here. It may have been deleted.</p><a class="pp-btn" href="#/all">All resources</a></div>` }; }
-    else { v = V.home(engine, man, labs, doneLabs(), !!lab); v.body = html`${v.body}${opt.profile.home && !lab && canInvite() ? invite(opt.profile.url) : ''}${opt.embed ? html`<div class="pp-bar pp-homebar"><button type="button" class="pp-btn" data-do="embed">${icon('code')}Embed or share</button>${setup ? html`<a class="pp-btn" href="#/leave-setup">Back to my sandbox</a>` : ''}</div>` : ''}${opt.coffee.home ? coffee('This portal is free for everyone.') : ''}`; }
+    else { v = V.home(engine, man, labs, doneLabs(), !!lab, opt.embed); v.body = html`${v.body}${opt.profile.home && !lab && canInvite() ? invite(opt.profile.url) : ''}${opt.embed ? html`<div class="pp-bar pp-homebar"><button type="button" class="pp-btn" data-do="embed">${icon('code')}Embed or share</button>${setup ? html`<a class="pp-btn" href="#/leave-setup">Back to my sandbox</a>` : ''}</div>` : ''}${opt.coffee.home ? coffee('This portal is free for everyone.') : ''}`; }
     paint(v, fresh);
   }
   function paint(v: V.View, fresh: boolean) {
@@ -325,7 +330,8 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     if (act === 'shell') void toggleShell();
     if (act === 'lab-toggle') { labOpen = !labOpen; labPanel(); }
     if (act === 'show') { const s = lab!.tasks[Number(b.dataset.i)].show!; showTarget = s.target; if (innerWidth < 900) { labOpen = false; labPanel(); } if (location.hash === s.route) glow(); else go(s.route); }
-    if (act === 'embed') void embedDialog();
+    if (act === 'embed') void embedDialog(b.dataset.lab);
+    if (act === 'em-native') { const d = $<HTMLDialogElement>('#pp-dialog'); navigator.share({ title: d.dataset.title, url: d.querySelector<HTMLInputElement>('#em-link')!.value }).catch(() => { /* closed without sharing */ }); }
     if (act === 'em-copy') { const el = $<HTMLInputElement>(`#${b.dataset.of}`), was = b.textContent!; el.select(); void navigator.clipboard.writeText(el.value).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = was; }, 2000); }, () => { b.textContent = 'Press Ctrl/⌘ + C'; }); }
     if (act === 'invite-close') { closeInvite(); root.querySelectorAll('.pp-invite').forEach((x) => x.remove()); $('#pp-h').focus(); }
     if (act === 'nimbus') toggleNimbus();

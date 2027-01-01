@@ -49,7 +49,7 @@ export function readPortalData(): { resources: ResourceDef[]; labs: LabDef[]; so
   if (errors.length) throw new Error(`Practice portal data is not valid:\n  ${errors.join('\n  ')}`);
   return { resources, labs, soon };
 }
-export const NOTICE = 'Practice portal. Nothing is created in Azure. Not affiliated with Microsoft.';
+export const NOTICE = 'Practice portal, for education only. Nothing is created in Azure. Not affiliated with Microsoft.';
 const ORDER = ['guided', 'challenge', 'break-fix', 'exam'];
 /** Easiest kind first. */
 export const labCards = (labs: LabDef[]) => [...labs].sort((a, b) => ORDER.indexOf(a.mode) - ORDER.indexOf(b.mode)).map(({ id, title, mode, minutes, exams, objective }) => ({ id, title, mode, minutes, exams, objective }));

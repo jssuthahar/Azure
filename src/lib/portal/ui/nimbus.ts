@@ -21,8 +21,8 @@ export interface Ask { engine: Engine; page: string; def?: ResourceDef; res?: Re
 export function nimbus(a: Ask): Safe {
   const last = a.engine.state.activity[0], code = a.result && !a.result.ok ? a.result.code : last && !last.ok ? last.detail : undefined;
   const scope = a.engine.scopeDef, h = code ? [...(a.def?.help ?? []), ...scope.help, ...[...a.engine.defs.values()].flatMap((d) => d.help)].find((x) => x.code === code) : undefined;
-  const child = a.def?.children.find((c) => c.id === a.blade), test = a.def?.tests.find((t) => `test-${t.id}` === a.blade);
-  const about = a.page === 'res' ? child?.about ?? test?.help ?? SCREENS[a.blade || 'overview'] : a.page === 'list' ? a.def?.summary : SCREENS[a.page] ?? SCREENS.home;
+  const child = a.def?.children.find((c) => a.blade === c.id || a.blade.startsWith(`${c.id}-`)), test = a.def?.tests.find((t) => `test-${t.id}` === a.blade);
+  const about = a.page === 'res' ? child?.about ?? test?.help ?? SCREENS[(a.blade || 'overview').split('-')[0]] : a.page === 'list' ? a.def?.summary : SCREENS[a.page] ?? SCREENS.home;
   const task = a.lab && a.lab.mode !== 'exam' ? a.lab.tasks[a.now] : undefined, can = h?.section && a.res && (h.section === 'locks' || a.def?.children.some((c) => c.id === h.section) || a.def?.tabs.length);
   // A lock set on the group is removed on the group, so link to the scope that holds it.
   const holder = a.res && h?.section === 'locks' && !a.res.locks.length ? a.engine.find(scope.id, a.res.group) ?? a.res : a.res;

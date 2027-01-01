@@ -33,5 +33,11 @@ await go.goto(`${BASE}/portal/key-vault/`);
 await go.click('.pg .big-btn');
 await go.waitForFunction(() => /create a key vault|key vault/i.test(document.querySelector('main h1, #pp-main h1, h1')?.textContent ?? ''), null, { timeout: 15000 }).catch(() => fail.push('key vault page: the button does not open its create form'));
 if (!go.url().includes('#/create/key-vault')) fail.push(`key vault page opened ${go.url()}`);
+for (const u of ['/portal/app/', '/embed/practice-portal/']) for (const width of [320, 1280]) {
+  await go.setViewportSize({ width, height: 800 });
+  await go.goto(BASE + u, { waitUntil: 'load' });
+  if (!(await go.evaluate(() => { const i = document.querySelector('.pp-brand img'); return i?.naturalWidth > 0 && i.getBoundingClientRect().width >= 32; }))) fail.push(`${u} at ${width}px: the logo is missing`);
+  if (!(await go.evaluate(() => { const r = document.querySelector('.pp-sim').getBoundingClientRect(); return r.width > 20 && r.left >= 0 && r.right <= innerWidth && /for education only/.test(document.querySelector('.pp-legal').innerText); }))) fail.push(`${u} at ${width}px: it does not say it is a simulation for education only`);
+}
 await browser.close();
 finish(`${paths.length} portal service and error pages`, fail);

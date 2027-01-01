@@ -10,6 +10,7 @@ import { emptyState, parseState } from '../../src/lib/portal/store';
 import { taskStates } from '../../src/lib/portal/checks';
 import { bicepFor } from '../../src/lib/portal/bicep';
 import { readPortalData } from '../../src/lib/portal/registry.server';
+import { blades } from '../../src/lib/portal/ui/views';
 import { resourceSchema } from '../../src/lib/portal/schema';
 import { pack, readPacked, rebuild } from '../../src/lib/portal/share';
 import * as storage from '../../src/lib/portal/handlers/storage';
@@ -164,7 +165,14 @@ for (const lab of labs) test(`lab ${lab.id}: fails at the start, passes after th
 });
 
 test('every help entry points to a real section', () => {
-  for (const r of resources) for (const h of r.help) if (h.section) assert.ok(['locks', 'iam', 'settings', 'overview', ...r.children.map((c) => c.id)].includes(h.section), `${r.id} ${h.code}`);
+  for (const r of resources) for (const h of r.help) if (h.section) assert.ok(blades(r).some((b) => b.id === h.section), `${r.id} ${h.code}`);
+});
+test('resource menus follow the real portal: common pages, groups, Settings, Automation, then our own tools', () => {
+  const menu = (id: string) => blades(resources.find((r) => r.id === id)!).map((b) => (b.group ? `${b.group} > ${b.label}` : b.label)).join(' | '), top = 'Overview | Activity log | Access control (IAM) | Tags | ';
+  for (const r of resources) { assert.ok(menu(r.id).startsWith(top), r.id); const ids = blades(r).map((b) => b.id); assert.equal(new Set(ids).size, ids.length, `${r.id}: repeated page`); }
+  assert.equal(menu('storage-account'), `${top}Data storage > Containers | Data management > Redundancy | Security + networking > Networking | Settings > Configuration | Settings > Locks | Automation > Export template | Practice tools > Open a blob URL`);
+  assert.match(menu('network-security-group'), /Settings > Inbound security rules \| Settings > Outbound security rules \| Settings > Locks/);
+  assert.match(menu('web-app'), /Deployment > Deployment slots \| Settings > Environment variables/);
 });
 test('a shared setup comes back the same, and bad links are refused', async () => {
   const { e, r, g } = withAccount({ allowBlobAnonymous: true });
