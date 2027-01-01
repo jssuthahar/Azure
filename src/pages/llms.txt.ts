@@ -1,6 +1,7 @@
 import { ERROR_PAGES, SERVICE_PAGES } from '../data/portal-pages';
 import { LAB_PAGES } from '../data/portal-lab-pages';
 import { ORG_PAGES } from '../data/portal-orgs';
+import { REAL_ANSWER } from '../data/portal-seo';
 import type { APIRoute } from 'astro';
 import { getCollection } from 'astro:content';
 import { getNav } from '../lib/learn';
@@ -46,7 +47,7 @@ export const GET: APIRoute = async () => {
   for (const c of exam.comparisons) lines.push(`- [${c.title}](${u(`/${exam.slug}/compare/${c.slug}/`)}): ${plain(c.answer)}`);
   lines.push('', '## Azure service reference (each service in 60 seconds)', '');
   for (const s of exam.services) lines.push(`- [${s.name}](${u(`/${exam.slug}/services/${s.slug}/`)}): ${plain(s.what)} AWS equivalent: ${s.aws}.`);
-  lines.push('', '## Practice Azure portal', '', `- [Practice Azure portal](${u('/portal/')}): a free portal and Cloud Shell that run in the browser. Create, use, break and fix virtual machines, networks, storage accounts, App Service apps, key vaults and load balancers, with guided, challenge, break-fix and exam labs. No Azure account. Nothing is created in Azure, and it isn't affiliated with Microsoft.`);
+  lines.push('', '## Practice Azure portal', '', `- [Practice Azure portal](${u('/portal/')}): a free portal and Cloud Shell that run in the browser. Create, use, break and fix virtual machines, networks, storage accounts, App Service apps, key vaults and load balancers, with guided, challenge, break-fix and exam labs. No Azure account. Nothing is created in Azure, and it isn't affiliated with Microsoft.`, `- [Turn a practice design into Bicep](${u('/portal/#real-azure')}): ${REAL_ANSWER}`);
   for (const p of SERVICE_PAGES) lines.push(`- [${p.h1}](${u(p.path)}): ${p.answer}`);
   for (const p of ORG_PAGES) lines.push(`- [${p.h1}](${u(p.path)}): ${p.answer}`);
   lines.push('', '## Practice portal labs (free, no Azure account)', '');

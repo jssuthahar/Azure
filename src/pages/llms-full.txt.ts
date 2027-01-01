@@ -1,7 +1,7 @@
 import { ERROR_PAGES, SERVICE_PAGES } from '../data/portal-pages';
 import { LAB_PAGES } from '../data/portal-lab-pages';
 import { ORG_PAGES } from '../data/portal-orgs';
-import { PORTAL_ANSWER, PORTAL_FAQ, PORTAL_VERIFIED, SOURCES, WAYS } from '../data/portal-seo';
+import { PORTAL_ANSWER, PORTAL_FAQ, PORTAL_VERIFIED, REAL_ANSWER, REAL_SOURCES, REAL_STEPS, REAL_VERIFIED, SOURCES, WAYS } from '../data/portal-seo';
 import type { APIRoute } from 'astro';
 import { getCollection } from 'astro:content';
 import { getNav } from '../lib/learn';
@@ -57,7 +57,7 @@ export const GET: APIRoute = async () => {
   for (const s of exam.services) {
     out.push(`## ${s.name}`, `URL: ${u(`/${exam.slug}/services/${s.slug}/`)}`, `Category: ${s.cat} · Model: ${s.model} · AWS equivalent: ${s.aws}`, '', plain(s.what), '', `Use it when: ${s.use.join('; ')}.`, `Not the best fit when: ${s.avoid.join('; ')}.`, `Price feel (illustrative): ${plain(s.price)}`, '');
   }
-  out.push('# Practice Azure for free (practice portal)', `URL: ${u('/portal/')}`, `Checked on ${PORTAL_VERIFIED}. Sources: ${SOURCES.map((s) => s.u).join(' ')}`, '', PORTAL_ANSWER, '', '| Option | Credit card | Cost | Best for |', '| --- | --- | --- | --- |', ...WAYS.map((w) => `| ${w.join(' | ')} |`), '', ...PORTAL_FAQ.map((f) => `- Q: ${f.q} A: ${f.a}`), '');
+  out.push('# Practice Azure for free (practice portal)', `URL: ${u('/portal/')}`, `Checked on ${PORTAL_VERIFIED}. Sources: ${SOURCES.map((s) => s.u).join(' ')}`, '', PORTAL_ANSWER, '', '| Option | Credit card | Cost | Best for |', '| --- | --- | --- | --- |', ...WAYS.map((w) => `| ${w.join(' | ')} |`), '', '## Turn a practice design into Bicep', `URL: ${u('/portal/#real-azure')}`, `Checked on ${REAL_VERIFIED}. Sources: ${REAL_SOURCES.map((s) => s.u).join(' ')}`, '', REAL_ANSWER, '', ...REAL_STEPS.map(([t, d], i) => `${i + 1}. ${t}: ${d}`), '', '## Questions', '', ...PORTAL_FAQ.map((f) => `- Q: ${f.q} A: ${f.a}`), '');
   for (const p of SERVICE_PAGES) out.push(`## ${p.h1}`, `URL: ${u(p.path)}`, '', p.answer, '', ...p.facts.map(([k, v]) => `- ${k}: ${v}`), '', ...p.cli.map((c) => `    ${c}`), '', ...p.faqs.map((f) => `- Q: ${f.q} A: ${f.a}`), '');
   for (const p of ORG_PAGES) out.push(`## ${p.h1}`, `URL: ${u(p.path)}`, '', p.answer, '', ...p.steps.map((s, i) => `${i + 1}. ${s}`), '', ...p.limits.map((s) => `- Limit: ${s}`), '', ...p.faqs.map((f) => `- Q: ${f.q} A: ${f.a}`), '');
   for (const p of LAB_PAGES) out.push(`## ${p.h1}`, `URL: ${u(p.path)}`, '', p.answer, '', ...p.mistakes.map((m) => `- Common mistake: ${m}`), '', ...p.faqs.map((f) => `- Q: ${f.q} A: ${f.a}`), '');
