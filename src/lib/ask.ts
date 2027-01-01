@@ -124,7 +124,7 @@ export interface Hit { e: AskEntry; score: number; /** 0..1: how much of the que
 
 /** Below these the best match is usually off-topic. Tuned in scripts/qa/ask-unit.ts on real and junk questions. */
 export const MIN_SCORE = 12;
-export const MIN_COVER = 0.5;
+export const MIN_COVER = 0.517;
 
 export function ask(r: Ranker, question: string, limit = 3): Hit[] {
   const own = [...new Set(tokens(question))];
