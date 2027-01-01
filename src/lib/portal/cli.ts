@@ -3,7 +3,7 @@
  * fields, children, actions), so a new resource file brings its commands with it.
  * Anything the simulator can't do says so. It never pretends to succeed.
  */
-import { parse, one, has, table, type Parsed } from '../sim/admin/kit';
+import { ALIAS, parse, one, has, table, type Parsed } from '../sim/admin/kit';
 import { Engine, PortalError, REGIONS, SUBSCRIPTION, ME, allFields, eq, regionName, type Result } from './engine';
 import { armJson } from './bicep';
 import { query } from './query';
@@ -12,14 +12,12 @@ import type { ChildState, Props, ResourceState } from './store';
 
 export interface ShellResult { /** A remark by the simulator, kept apart from the command's own output. */ note?: string; out?: string; error?: string; clear?: boolean; confirm?: { question: string; then: () => ShellResult } }
 type Row = Record<string, unknown>;
-interface Cmd { /** Required switches that may stand alone, without "true". */ bare?: string[]; help: string; required: string[]; optional: string[]; ignored?: string[]; example: string; run: (p: Parsed) => ShellResult }
+interface Cmd { simplified?: string; /** Where this service differs from SHORT. "" means the real command has no short form. */ short?: Record<string, string>; /** Required switches that may stand alone, without "true". */ bare?: string[]; help: string; required: string[]; optional: string[]; ignored?: string[]; example: string; run: (p: Parsed) => ShellResult }
 
+/** The short form of a flag. Which long flag -d stands for depends on the command: see `shorts`. */
 const SHORT: Record<string, string> = { '--account-name': '-a', '--database-name': '-d', '--server': '-s', '--partition-key-path': '-p', '--resource-group': '-g', '--name': '-n', '--location': '-l', '--output': '-o', '--yes': '-y', '--container-name': '-c', '--file': '-f', '--lock-type': '-t', '--plan': '-p', '--slot': '-s', '--show-details': '-d' };
-const EXTRA = { '-t': '--lock-type', '-p': '--plan', '-s': '--slot', '-a': '--account-name', '-d': '--database-name' };
-/** Azure uses some short flags for more than one thing. */
-const ALSO: Record<string, string[]> = { '--slot': ['--server'], '--plan': ['--partition-key-path'], '--database-name': ['--show-details'] };
 const COMMON = ['--output', '--query', '--help'];
-const label = (f: string) => (SHORT[f] ? `${f}/${SHORT[f]}` : f);
+const label = (f: string, c?: Cmd) => { const s = c?.short?.[f] ?? SHORT[f]; return s ? `${f}/${s}` : f; };
 const NOPE = "isn't supported in this simulator.";
 
 /** Like a shell: A="b c" is one word and the quotes go away. */
@@ -61,7 +59,17 @@ const tagsFrom = (p: Parsed) => Object.fromEntries((p.flags['--tags'] ?? []).map
 
 export class Shell {
   private cmds = new Map<string, Cmd>();
-  constructor(private e: Engine) { for (const d of e.defs.values()) this.addResource(d); this.addShared(); }
+  constructor(private e: Engine) {
+    for (const d of e.defs.values()) { const had = new Set(this.cmds.keys()); this.addResource(d); for (const [k, c] of this.cmds) if (!had.has(k)) c.short = d.cliShort; }
+    this.addShared();
+  }
+  private known(c: Cmd) { return [...c.required, ...c.optional, ...(c.ignored ?? []), ...COMMON]; }
+  /** What each short option means for ONE command, built from the flags that command has. */
+  private shorts(c: Cmd) {
+    const m: Record<string, string> = Object.fromEntries(Object.keys(ALIAS).map((k) => [k, k])); m['-h'] = '--help';
+    for (const f of this.known(c)) { const x = c.short?.[f] ?? SHORT[f]; if (x && (m[x] ?? x) === x) m[x] = f; }
+    return m;
+  }
 
   /* ---------- JSON shapes ---------- */
   /** With --show-details: the extra values, under the names the real command gives them. */
@@ -128,7 +136,7 @@ export class Shell {
     put('delete', { help: scope ? `Delete a ${low} and everything in it.` : `Delete a ${low}.`, required: need, optional: d.cliConfirm ? ['--yes'] : [], example: `az ${g} delete ${eg}${d.cliConfirm ? ' --yes' : ''}`, run: (p) => { const r = get(p), go = () => e.remove(r, 'cli')?.text ?? ''; return d.cliConfirm ? this.ask(p, go) : { out: go() }; } });
     for (const a of d.actions) if (a.cli) {
       const nm = d.parentFlag ?? '--name', self = a.resourceFlag ?? '--name', global = d.nameScope === 'global', own = a.fields.filter(must);
-      this.cmds.set(`${g} ${a.cli}`, { help: a.help, required: [...(global ? [] : where), self, ...flags(own)], optional: [...(global ? where : []), ...flags(a.fields.filter((x) => !own.includes(x)))], ignored: [...(nm !== '--name' ? [nm] : []), ...a.ignoredFlags], example: `az ${g} ${a.cli} ${eg.replace('-n ', self === '--name' ? '-n ' : `${self} `)}${sample(a.fields)}`, run: (p) => {
+      this.cmds.set(`${g} ${a.cli}`, { simplified: a.simplified, help: a.help, required: [...(global ? [] : where), self, ...flags(own)], optional: [...(global ? where : []), ...flags(a.fields.filter((x) => !own.includes(x)))], ignored: [...(nm !== '--name' ? [nm] : []), ...a.ignoredFlags], example: `az ${g} ${a.cli} ${eg.replace('-n ', self === '--name' ? '-n ' : `${self} `)}${sample(a.fields)}`, run: (p) => {
         const r = self === uses ? get(p) : e.need(d.id, one(p, self)!, one(p, '--resource-group')), out = e.runAction(r, a, propsFrom(a.fields, p), 'cli');
         return show(p, out.rows ?? { name: r.name, result: out.text }, out.rows ?? [{ Name: r.name, Result: out.text }]);
       } });
@@ -141,7 +149,7 @@ export class Shell {
     const grouped = c.grouped ?? d.nameScope !== 'global', parents = [...(grouped ? ['--resource-group'] : []), resFlag, ...above.map((a) => a.parentFlag!)], ignored = c.ignoredFlags;
     const res = (p: Parsed) => e.need(d.id, one(p, resFlag)!, grouped ? one(p, '--resource-group') : undefined);
     const path = (p: Parsed) => above.map((a) => one(p, a.parentFlag!)!);
-    const eg = [...(grouped ? ['-g rg-practice'] : []), `${resFlag} ${d.nameExample}`, ...above.map((a) => `${SHORT[a.parentFlag!] ?? a.parentFlag} ${a.nameExample}`)].join(' ');
+    const eg = [...(grouped ? ['-g rg-practice'] : []), `${resFlag} ${d.nameExample}`, ...above.map((a) => `${(d.cliShort[a.parentFlag!] ?? SHORT[a.parentFlag!]) || a.parentFlag} ${a.nameExample}`)].join(' ');
     if (c.pairs) return this.addPairs(c, g, parents, res, eg);
     // A person is added by object ID, as the real command wants it. A name works here too.
     const call = (p: Parsed) => { const n = one(p, self)!; return c.nameFrom === 'people' ? e.people().find((x) => eq(x, n) || e.principalId(x) === n.toLowerCase()) ?? n : n; };
@@ -219,7 +227,7 @@ export class Shell {
   /* ---------- help ---------- */
   help(path: string): string | null {
     const c = this.cmds.get(path);
-    if (c) return [`Command\n    az ${path} : ${c.help}`, '\nArguments', ...c.required.map((f) => `    ${label(f).padEnd(34)}[Required]`), ...[...c.optional, ...(c.ignored ?? []), ...COMMON].map((f) => `    ${label(f)}`), `\nExample\n    ${c.example}`].join('\n');
+    if (c) return [`Command\n    az ${path} : ${c.help}`, '\nArguments', ...c.required.map((f) => `    ${label(f, c).padEnd(34)}[Required]`), ...[...c.optional, ...(c.ignored ?? []), ...COMMON].map((f) => `    ${label(f, c)}`), ...(c.simplified ? [`\nSimplified\n    ${c.simplified}`] : []), `\nExample\n    ${c.example}`].join('\n');
     const pre = path ? `${path} ` : '', under = [...this.cmds.keys()].filter((k) => k.startsWith(pre));
     if (!under.length) return null;
     const subs = new Map<string, string>();
@@ -259,34 +267,50 @@ export class Shell {
     }
   }
   private az(tokens: string[]): ShellResult {
-    const p = parse(tokens, EXTRA), path = this.match(p.words), words = p.words.join(' ');
+    // The words come before the first flag, so the command is known before its short options are read.
+    const first = parse(tokens).words, path = this.match(first), words = first.join(' '), c = this.cmds.get(path), p = parse(tokens, c ? this.shorts(c) : {});
     if (!p.words.length) return { out: this.help('')! };
     if (has(p, '--help')) return { out: this.help(words) ?? `'az ${words}' ${NOPE} Type az --help to see what is.` };
-    const c = this.cmds.get(path);
     if (!c || path !== words) { const h = !c && this.help(words); return h ? { out: h } : { error: `'az ${words}' ${NOPE} Nothing was changed. Type az --help to see what is.` }; }
-    const known = [...c.required, ...c.optional, ...(c.ignored ?? []), ...COMMON];
-    for (const [f, others] of Object.entries(ALSO)) for (const other of others) if (has(p, f) && !known.includes(f) && known.includes(other) && !tokens.includes(f) && !has(p, other)) { p.flags[other] = p.flags[f]; delete p.flags[f]; }
+    const known = this.known(c);
     // Like the real az, accept the start of a flag when only one flag fits.
     for (const f of Object.keys(p.flags)) if (f.startsWith('--') && !known.includes(f)) { const hit = known.filter((k) => k.startsWith(f)); if (hit.length === 1 && !has(p, hit[0])) { p.flags[hit[0]] = p.flags[f]; delete p.flags[f]; } }
-    // Name the flag the way it was typed: -d, not the long name some other command gives it.
-    const odd = Object.keys(p.flags).filter((f) => !known.includes(f)).map((f) => (tokens.some((t) => t === f || t.startsWith(`${f}=`)) ? f : SHORT[f] && tokens.includes(SHORT[f]) ? SHORT[f] : f));
+    const odd = Object.keys(p.flags).filter((f) => !known.includes(f));
     if (odd.length) return { error: `${odd.join(', ')} ${odd.length > 1 ? "aren't" : "isn't"} supported in this simulator for 'az ${path}'. Nothing was changed. Try az ${path} --help` };
     const missing = c.required.filter((f) => !p.flags[f]?.length && !(has(p, f) && c.bare?.includes(f)));
-    if (missing.length) return { error: `the following arguments are required: ${missing.map(label).join(', ')}\n\nExample\n    ${c.example}` };
+    if (missing.length) return { error: `the following arguments are required: ${missing.map((f) => label(f, c)).join(', ')}\n\nExample\n    ${c.example}` };
     return c.run(p);
   }
   /** curl and friends: a resource can offer one of its tests as a shell tool. */
   private tool(t: string[]): ShellResult {
-    let known = false;
-    for (const d of this.e.defs.values()) for (const x of d.tests) if (x.shell === t[0]) {
-      const words = t.filter((a, i) => i && !a.startsWith('-')), arg = words.find((a) => /[.:/]/.test(a)) ?? words[0];
-      if (!arg) return { error: `${t[0]}: add a URL, such as https://${d.nameExample}.blob.core.windows.net/images/logo.png` };
-      if (x.match && !new RegExp(x.match, 'i').test(arg)) { known = true; continue; }
-      const r: Result = this.e.handler(x.handler)({ engine: this.e, res: this.e.list(d.id)[0], params: { [x.fields[0].id]: arg } }) as Result;
-      if (r.data?.raw) return r.ok ? { out: r.text } : { error: r.text };
-      return r.ok ? { out: `HTTP ${r.title}\n${r.text}` } : { error: `HTTP ${r.title}\n${r.text}` };
-    }
-    if (known) return { error: `${t[0]}: that address ${NOPE} It opens the addresses of VMs, load balancers, storage, web apps, functions and container apps you made here.` };
-    return { error: `${t[0]}: command not found here. This practice shell runs az and curl. Type help.` };
+    const offers = [...this.e.defs.values()].flatMap((d) => d.tests.filter((x) => x.shell === t[0]).map((x) => ({ d, x })));
+    if (!offers.length) return { error: `${t[0]}: command not found here. This practice shell runs az and curl. Type help.` };
+    const { urls, head, include, odd } = curlOptions(t.slice(1));
+    if (odd) return { error: `${t[0]}: the option ${odd} ${NOPE} Nothing was sent. Use -i to see the status with the page, or -I for the status alone.` };
+    if (!urls.length) return { error: `${t[0]}: add an address, such as https://${offers[0].d.nameExample}.blob.core.windows.net/images/logo.png` };
+    if (urls.length > 1) return { error: `${t[0]}: one address at a time. Nothing was sent.` };
+    const hit = offers.find(({ x }) => !x.match || new RegExp(x.match, 'i').test(urls[0]));
+    if (!hit) return { error: `${t[0]}: that address ${NOPE} It opens the addresses of VMs, load balancers, storage, web apps, functions and container apps you made here.` };
+    const { d, x } = hit, r = this.e.handler(x.handler)({ engine: this.e, res: this.e.list(d.id)[0], params: { [x.fields[0].id]: urls[0] } }) as Result;
+    const status = Number(r.data?.status ?? 0), raw = !!r.data?.raw, body = typeof r.data?.raw === 'string' ? r.data.raw : r.text, line = `HTTP/1.1 ${status} ${REASON[status] ?? ''}`.trim();
+    // No status means that nothing answered. curl prints its own error then, whatever the options are.
+    if (raw && !status) return { error: r.text, note: `Why: ${r.data!.why}` };
+    if (status && (head || include)) return { out: head ? line : `${line}\n\n${body}` };
+    if (raw) return { out: body, note: `Status ${status} ${REASON[status]}. Add -i to see it in the answer.` };
+    return r.ok ? { out: `HTTP ${r.title}\n${r.text}` } : { error: `HTTP ${r.title}\n${r.text}` };
   }
+}
+const REASON: Record<number, string> = { 200: 'OK', 403: 'Forbidden', 404: 'Not Found', 409: 'Conflict', 500: 'Internal Server Error' };
+/** The curl options that make sense here. The first one that doesn't is named, and nothing is sent. */
+function curlOptions(args: string[]) {
+  const urls: string[] = []; let head = false, include = false, odd = '';
+  for (let i = 0; i < args.length && !odd; i++) {
+    const a = args[i];
+    if (/^(-m|--max-time|--connect-timeout)$/.test(a)) { if (!/^\d+(\.\d+)?$/.test(args[++i] ?? '')) odd = `${a} without a number of seconds`; }
+    else if (a === '--head') head = true; else if (a === '--include') include = true;
+    else if (/^--(silent|show-error|location)$/.test(a)) continue;
+    else if (/^-[sSLiI]+$/.test(a)) { head ||= a.includes('I'); include ||= a.includes('i'); }
+    else if (a.startsWith('-')) odd = a; else urls.push(a);
+  }
+  return { urls, head, include, odd };
 }

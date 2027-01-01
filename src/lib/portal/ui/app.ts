@@ -391,7 +391,7 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
   function runAction(r: ResourceState, a: ActionDef) {
     const run = (p = {}) => { try { ui.result = engine.runAction(r, a, p, 'portal'); say(`${ui.result.title}. ${ui.result.text}`); void refresh(); } catch (e) { fail(`${a.label} failed`, e); } };
     if (!a.fields.length) return run();
-    dialog({ title: a.label, body: html`<p>${a.help}</p>${a.fields.map((f) => V.field(f, r.props[f.id] ?? f.default, { pre: 'a-', refs: V.refOptions(engine, f, a.fields, {}, r.group, r) }))}`, ok: a.label }, (dlg) => run(V.readFields(dlg, a.fields, 'a-')));
+    dialog({ title: a.label, body: html`<p>${a.help}</p>${V.simplified(a.simplified)}${a.fields.map((f) => V.field(f, r.props[f.id] ?? f.default, { pre: 'a-', refs: V.refOptions(engine, f, a.fields, {}, r.group, r) }))}`, ok: a.label }, (dlg) => run(V.readFields(dlg, a.fields, 'a-')));
   }
 
   /* ---------- search ---------- */

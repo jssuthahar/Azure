@@ -9,7 +9,7 @@ const handlerFiles = import.meta.glob<Record<string, Handler>>('/src/lib/portal/
 /** The build already validated the file, so this only fills the optional lists the validator would add. */
 function withDefaults(raw: any): ResourceDef {
   const child = (c: any): any => ({ createVerb: 'create', updateVerb: 'update', deleteVerb: 'delete', upsert: false, menu: 'Settings', ignoredFlags: [], fields: [], builtIn: [], ...c, children: (c.children ?? []).map(child), ...(c.cost ? { cost: { multiply: {}, ...c.cost } } : {}) });
-  return { nameLabel: 'Name', takenNames: [], armFixed: {}, facts: [], tests: [], labs: [], help: [], lessons: [], roles: [], ignoredFlags: [], hooks: {}, supporting: false, cliConfirm: true, cliParts: [], cliDetails: {}, updateTags: true, ...raw,
+  return { nameLabel: 'Name', takenNames: [], armFixed: {}, facts: [], tests: [], labs: [], help: [], lessons: [], roles: [], ignoredFlags: [], hooks: {}, supporting: false, cliConfirm: true, cliParts: [], cliDetails: {}, cliShort: {}, updateTags: true, ...raw,
     states: raw.states ? { ...raw.states, list: raw.states.list.map((s: any) => ({ tone: 'ok', ...s })) } : null,
     actions: (raw.actions ?? []).map((a: any) => ({ fields: [], ignoredFlags: [], ...a })), cost: { multiply: {}, ...raw.cost }, children: (raw.children ?? []).map(child) };
 }

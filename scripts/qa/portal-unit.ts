@@ -176,6 +176,27 @@ test('progress file: saves, merges, and refuses anything odd', () => {
   const full = box({ [P]: { done: {}, xp: 1 } }), was = full.getItem(P); let n = 0; const set = full.setItem; full.setItem = (k, v) => { if (++n === 2) throw new Error('quota'); set(k, v); };
   assert.equal(applyFile(file, full), false); assert.equal(full.getItem(P), was, 'all or nothing');
 });
+test('each command reads its own short options', () => {
+  const { sh } = fresh(); ok(sh, 'az group create -n rg-s -l centralindia'); ok(sh, 'az cosmosdb create -n cosmos-s-0042 -g rg-s'); ok(sh, 'az storage account create -n sts0042 -g rg-s');
+  ok(sh, 'az cosmosdb sql database create -a cosmos-s-0042 -g rg-s -n shop'); ok(sh, 'az cosmosdb sql container create -a cosmos-s-0042 -g rg-s -d shop -n orders -p /city');
+  assert.match(sh.run('az cosmosdb sql container create -a cosmos-s-0042 -g rg-s -n x -p /city').error!, /--database-name\/-d/);
+  ok(sh, 'az vm list -d'); assert.match(ok(sh, 'az vm list --help'), /--show-details\/-d/);
+  for (const [l, flag] of [['az group list -d', '-d'], ['az vm list -p x', '-p'], ['az vm list -s', '-s'], ['az storage container list -a sts0042', '-a'], ['az group list -z', '-z']]) assert.match(sh.run(l).error!, new RegExp(`^${flag} isn't supported`), l);
+  assert.doesNotMatch(ok(sh, 'az storage container list --help'), /--account-name\/-a/); assert.match(ok(sh, 'az vm run-command invoke --help'), /Simplified/);
+  // No command may have two flags behind one short option: the second could never be typed.
+  const all = sh as unknown as { cmds: Map<string, object>; known(c: object): string[]; shorts(c: object): Record<string, string> };
+  for (const [name, c] of all.cmds) { const seen = new Set<string>(); for (const line of sh.help(name)!.matchAll(/^ {4}--[a-z-]+\/(-\w)\b/gm)) { assert.ok(!seen.has(line[1]), `${name}: ${line[1]} twice`); seen.add(line[1]); } }
+});
+test('curl: status on request, unknown options refused', () => {
+  const { sh } = fresh(), U = 'http://203.0.113.10'; for (const c of ['az group create -n rg-web -l centralindia', 'az vm create -g rg-web -n vm-web --image Ubuntu2404 --size Standard_B2ls_v2', 'az vm open-port -g rg-web -n vm-web --port 80']) ok(sh, c);
+  assert.match(sh.run(`curl -I ${U}`).error!, /^curl: \(7\)/, 'no status when nothing answers'); assert.match(sh.run(`curl ${U}`).note!, /Run command/);
+  ok(sh, 'az vm run-command invoke -g rg-web -n vm-web --command-id RunShellScript --scripts "sudo apt-get install -y nginx"');
+  const plain = sh.run(`curl ${U}`); assert.match(plain.out!, /^<title>Welcome to nginx!/); assert.match(plain.note!, /200 OK/);
+  assert.equal(sh.run(`curl -I ${U}`).out, 'HTTP/1.1 200 OK'); assert.match(sh.run(`curl -si ${U}`).out!, /^HTTP\/1\.1 200 OK\n\n<title>/); assert.ok(sh.run(`curl -m 5 ${U}`).out); assert.ok(sh.run(`curl --max-time 5 ${U}`).out);
+  for (const o of ['-X POST', '-k', '-H x', '-m', '--data a=b', '-o file']) assert.match(sh.run(`curl ${o} ${U}`).error!, /Nothing was sent/, o);
+  ok(sh, 'az storage account create -n stcurl42 -g rg-web --allow-blob-public-access true'); assert.equal(sh.run('curl -I https://stcurl42.blob.core.windows.net/a/b.png').out, 'HTTP/1.1 404 Not Found');
+  assert.match(sh.run('curl https://example.com').error!, /isn't supported/); assert.match(sh.run('wget x').error!, /not found/);
+});
 test('labs follow the learning order', () => assert.deepEqual(labs.filter((l) => l.mode === 'guided').slice(0, 3).map((l) => l.id), ['portal-rg-project', 'portal-storage-publish-image', 'portal-vm-first-web-server']));
 test('a web server: closed, refused, then a real page', () => {
   const { sh } = fresh(), URL = 'curl http://203.0.113.10', RUN = 'az vm run-command invoke -g rg-web -n vm-web --command-id RunShellScript --scripts', NGINX = `${RUN} "sudo apt-get update && sudo apt-get install -y nginx"`;

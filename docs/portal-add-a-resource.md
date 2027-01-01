@@ -52,6 +52,8 @@ More options for items and fields (all general, all described in `schema.ts`):
 | `cliDetails` | `list` and `show` have `--show-details` (`-d`): the real value names, and the overview line each one comes from |
 | `cliNote` on a field | The command's default may surprise, such as a dearer VM size. Cloud Shell prints the note when the flag is left out |
 | `cliOnly` on an action | A command-line shortcut that the portal has no button for, such as `az vm open-port` |
+| `cliShort` | A short option differs from the usual one. `""` means the real command has none. Each command only knows the short options of its own flags |
+| `simplified` on an action or test | One sentence on what Azure does and this simulator doesn't. Shown with a Simplified label and in `--help` |
 
 `--query` works on every command that prints data (`src/lib/portal/query.ts`). It knows the common parts of JMESPath and refuses the rest.
 

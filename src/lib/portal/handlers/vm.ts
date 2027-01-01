@@ -124,16 +124,18 @@ export const browse: Handler = ({ engine: e, params }) => {
   const url = String(params.url ?? '').trim(), m = /^(?:(https?):\/\/)?(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{1,5}))?(?:\/\S*)?$/i.exec(url);
   if (!m) throw new PortalError('Enter http:// and a public IP address, such as http://203.0.113.10.', undefined, 'url');
   const ip = m[2], port = Number(m[3] ?? (/^https$/i.test(m[1] ?? '') ? 443 : 80));
-  const fail = (code: 7 | 28, why: string): Result => ({ ok: false, title: code === 7 ? 'Connection refused' : 'Connection timed out', text: `curl: (${code}) Failed to connect to ${ip} port ${port}: ${code === 7 ? 'Connection refused' : 'Connection timed out'}\n${why}`, data: { raw: true, why } });
+  const fail = (code: 7 | 28, why: string): Result => ({ ok: false, title: code === 7 ? 'Connection refused' : 'Connection timed out', text: `curl: (${code}) Failed to connect to ${ip} port ${port}: ${code === 7 ? 'Connection refused' : 'Connection timed out'}`, data: { raw: true, why } });
+  /** `html` is what curl prints. The portal draws the page instead. */
+  const page = (name: string, text: string, html: string, why: string): Result => ({ ok: true, title: '200 OK', text, data: { raw: html, status: 200, page: name, why } });
   const pip = e.list('public-ip').find((p) => publicAddress(p) === ip);
   if (!pip) return fail(28, 'No resource here has that address.');
   const lb = e.list('load-balancer').find((x) => x.props.publicIp === pip.name);
-  if (lb) { const out = e.handler('lb.send')({ engine: e, res: lb, params: { port, source: VISITOR } }) as Result; return out.ok ? { ...out, data: { ...out.data, raw: true } } : fail(28, out.text); }
+  if (lb) { const out = e.handler('lb.send')({ engine: e, res: lb, params: { port, source: VISITOR } }) as Result; const from = out.rows?.find((r) => Number(r.Visitors) > 0)?.Server; return out.ok ? page(`Hello from ${from}`, 'The load balancer picked this server.', `<h1>Hello from ${from}</h1>`, String(out.data?.why ?? '')) : fail(28, String(out.data?.why ?? out.text)); }
   const vm = e.list('virtual-machine').find((v) => { const n = nicOf(e, v); return n && publicIpOf(e, n) === pip; });
   if (!vm) return fail(28, `${pip.name} isn't attached to a VM.`);
   const net = connect({ engine: e, res: vm, params: { source: VISITOR, port, protocol: 'Tcp' } }) as Result;
   if (!net.ok) return fail(28, String(net.data?.why ?? ''));
   const web = String(vm.props.webServer ?? '');
   if (port !== 80 || !web || vm.meta.webOff) return fail(7, web && port === 80 ? `${web} is installed but stopped.` : port === 80 ? `The network lets you in, but no web server listens on ${vm.name}. Install one with Run command.` : `Nothing listens on port ${port}.${web ? ` ${web} listens on port 80.` : ''}`);
-  return { ok: true, title: '200 OK', text: `<title>${PAGES[web]}</title>\n<h1>${PAGES[web]}</h1>`, data: { raw: true, why: `${web} on ${vm.name} answered.` } };
+  return page(PAGES[web], `The start page of ${web}.`, `<title>${PAGES[web]}</title>\n<h1>${PAGES[web]}</h1>`, `${web} on ${vm.name} answered.`);
 };

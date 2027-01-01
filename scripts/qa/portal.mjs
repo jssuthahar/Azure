@@ -188,10 +188,18 @@ const PARTS = {
   await sh(p, IP); await sees(p.locator('#pp-log'), /\(28\).*timed out/, 'curl should time out while port 80 is closed'); await shell();
   await p.click('#pp-show'); await p.waitForSelector('.pp-glow[data-t=act-run-command]'); await p.click('[data-t=act-run-command]'); await a11y(p, 'run command'); await shot(p, 'run-command'); await p.click('#pp-dialog [value=ok]'); await sees(p.locator('#pp-lab'), /3 of 5/, 'nginx is not counted');
   ok(await p.locator('[data-t=act-open-port]').count() === 0, 'a command-line shortcut became a portal button');
+  // Refresh in the middle: the steps, the server and the next curl all carry on from where they were.
+  await p.reload(); await p.waitForSelector('#portal-app[data-ready]'); await sees(p.locator('#pp-lab'), /3 of 5/, 'a refresh lost the lab'); await sh(p, IP); await sees(p.locator('#pp-log'), /\(28\)/, 'a refresh changed the network');
   await sh(p, 'az vm open-port -g rg-web -n vm-web --port 80'); await sees(p.locator('#pp-lab'), /4 of 5/, 'open-port is not counted'); await sh(p, IP); await sees(p.locator('#pp-log'), /Welcome to nginx!/, 'no page after the rule'); await shot(p, 'web-server');
   await sh(p, 'az vm list -d -o table'); await sees(p.locator('#pp-log'), /PublicIps/, 'az vm list -d'); await sh(p, 'az vm list --query "[].name" -o tsv'); ok(!/isn't supported/.test(await p.locator('#pp-log').innerText()), '--query is refused');
   await sh(p, 'az vm deallocate -g rg-web -n vm-web'); await sees(p.locator('#pp-lab'), /Lab complete/, 'the web server lab does not finish'); await shell();
   await go(p, '#/create/virtual-machine/basics'); await p.selectOption('#f-image', 'Win2022AzureEditionCore'); ok(await p.inputValue('#f-zone') === '1', 'the form does not start in zone 1'); await shot(p, 'vm-windows'); await p.context().close();
+ },
+ shared: async () => {
+  /* ---- a shared link to one lab, opened on a phone by someone new ---- */
+  const p = await open({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true }, '#/lab/portal-vm-first-web-server'); await sees(p.locator('#pp-lab'), /0 of 5/, 'the shared lab does not open'); await p.click('#pp-labtoggle').catch(() => {});
+  for (const l of LABS.find((x) => x.id === 'portal-vm-first-web-server').tasks.slice(0, 4)) await sh(p, l.cli); await sh(p, 'curl -i http://203.0.113.10'); await sees(p.locator('#pp-log'), /HTTP\/1\.1 200 OK/, 'no 200 on a phone'); await fits(p, 'shared lab on a phone'); await shot(p, 'phone-web-server');
+  await p.click('#pp-shellbtn'); await go(p, '#/res/virtual-machine/rg-web/vm-web/test-browse'); await p.fill('#t-url', 'http://203.0.113.10'); await p.press('#t-url', 'Enter'); await sees(p.locator('.pp-page'), /Welcome to nginx!/, 'the portal test shows no page'); ok(!/<h1>/.test(await p.locator('.pp-page').innerText()), 'the portal page shows HTML tags'); ok(await p.locator('.pp-simple').isVisible(), 'no Simplified label'); await fits(p, 'browse on a phone'); await shot(p, 'phone-browse'); await a11y(p, 'browse on a phone'); await p.context().close();
  },
  file: async () => {
   /* ---- progress to another computer, as a file ---- */

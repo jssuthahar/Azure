@@ -5,6 +5,8 @@
  */
 import { z } from 'astro/zod';
 
+/** One sentence on what the real service does that this one doesn't. Shown with a Simplified label. */
+const simplified = z.string().optional();
 const handlerName = z.string().regex(/^[a-z]+\.[A-Za-z]+$/, 'handler names look like "storage.openUrl"');
 const regex = z.string().refine((s) => { try { new RegExp(s); return true; } catch { return false; } }, 'not a valid regular expression');
 /** `code` is a real Azure error code. Leave it out when the wording is the simulator's own. */
@@ -162,6 +164,8 @@ export const resourceSchema = z.object({
   updateTags: z.boolean().default(true),
   /** One flag of the create command that fills several fields, such as --condition "avg Percentage CPU > 80". */
   cliParts: z.array(z.object({ flag: z.string().startsWith('--'), pattern: regex, into: z.array(z.string()).min(1), example: z.string(), error: z.string(), required: z.boolean().default(false) }).strict()).default([]),
+  /** Short options where this service differs from the usual ones. "" means the real command has none. */
+  cliShort: z.record(z.string()).default({}),
   /** What --show-details adds to list and show: the real name of each value, and the line on the overview it comes from. */
   cliDetails: z.record(z.string()).default({}),
   /** Whether the real `az … delete` asks "are you sure". */
@@ -172,14 +176,14 @@ export const resourceSchema = z.object({
   facts: z.array(z.object({ label: z.string(), value: z.string() }).strict()).default([]),
   actions: z.array(z.object({
     id: z.string(), label: z.string(), cli: z.string().optional(), /** The flag that names the resource when --name means something else. */ resourceFlag: z.string().startsWith('--').optional(), help: z.string(), handler: handlerName, plane,
-    /** A shortcut that only the command line has. */ cliOnly: z.boolean().default(false),
+    /** A shortcut that only the command line has. */ cliOnly: z.boolean().default(false), simplified,
     kind: z.enum(['read', 'change']), fields: z.array(fieldSchema).default([]), ignoredFlags: z.array(z.string()).default([]),
   }).strict()).default([]),
   states: z.object({
     initial: z.string(), list: z.array(z.object({ id: z.string(), label: z.string(), cli: z.string().optional(), tone: z.enum(['ok', 'warn', 'off']).default('ok') }).strict()),
     changes: z.array(z.object({ action: z.string(), from: z.array(z.string()), to: z.string() }).strict()),
   }).strict().nullable().default(null),
-  tests: z.array(z.object({ id: z.string(), label: z.string(), help: z.string(), handler: handlerName, shell: z.string().optional(), /** The URLs this tool understands. */ match: regex.optional(), fields: z.array(fieldSchema) }).strict()).default([]),
+  tests: z.array(z.object({ id: z.string(), label: z.string(), help: z.string(), simplified, handler: handlerName, shell: z.string().optional(), /** The URLs this tool understands. */ match: regex.optional(), fields: z.array(fieldSchema) }).strict()).default([]),
   cost: z.object({ ...price, basis: z.string() }).strict(),
   labs: z.array(z.string()).default([]),
   /** What Nimbus says about an error code. `section` links to that section of the resource. */
