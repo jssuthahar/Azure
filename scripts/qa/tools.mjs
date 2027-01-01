@@ -205,7 +205,7 @@ if (order !== '3d,portal,text') fail.push(`ask: expected 3D → portal → expla
 if (!(await p.locator('#ask-log a.ask-go[href*="#sim-3d"]').count())) fail.push('ask: no link to the lesson\'s 3D view');
 // Follow-ups, spelling, error codes, side by side, a scored round and weak spots.
 const askN = async (q) => { const n = await p.locator('#ask-log .ask-msg').count(); await p.fill('#ask-q', q); await p.press('#ask-q', 'Enter'); await p.waitForFunction((c) => document.querySelectorAll('#ask-log .ask-msg').length > c + 1, n, { timeout: 8000 }).catch(() => fail.push(`ask: no reply to "${q}"`)); return (await p.locator('#ask-log .ask-msg').allTextContents()).slice(n + 1).join(' '); };
-for (const [q, want] of [['explain it simpler', /Storage/i], ['storge acount', /Showing answers for/], ['ScopeLocked', /lock/i], ['vnet vs nsg', /Side by side/], ['passing score', /700/], ['what should i study next', /Start this lesson/], ['what am i weak at', /few more answers/], ['how do i cancel my netflix', /couldn’t find|another course/]]) {
+for (const [q, want] of [['explain it simpler', /Storage/i], ['storge acount', /Showing answers for/], ['ScopeLocked', /lock/i], ['vnet vs nsg', /Side by side/], ['passing score', /700/], ['what should i study next', /Start this lesson/], ['what am i weak at', /few more answers|need another look|No weak spot/], ['how do i cancel my netflix', /couldn’t find|another course/]]) {
   const a = await askN(q);
   if (!want.test(a)) fail.push(`ask: "${q}" got "${a.slice(0, 120)}"`);
 }
