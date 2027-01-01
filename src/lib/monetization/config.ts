@@ -66,14 +66,14 @@ export const MONETIZATION = {
       size: '300 × 600 (responsive vertical)',
     },
     portalSmall: {
-      // One small banner at the end of three practice portal screens (see portal.ads.insideApp below).
-      // TODO: in AdSense create a Display unit "Practice portal small" and paste its slot id here. Until then nothing shows.
-      slot: 'SLOT_ID_PORTAL_SMALL',
+      // AdSense unit "Practice portal small": one tall ad on the right of three practice portal screens
+      // (see portal.ads.insideApp below). Fixed size, so it can never grow over the portal.
+      slot: '9649812503',
       attrs: {},
-      style: 'display:inline-block;width:728px;height:90px',
-      minHeight: { desktop: 90, mobile: 0 },
-      minViewport: 1024,
-      size: '728 × 90',
+      style: 'display:inline-block;width:160px;height:600px',
+      minHeight: { desktop: 600, mobile: 0 },
+      minViewport: 1360,
+      size: '160 × 600',
     },
   } satisfies Record<UnitKey, AdUnit>,
 
@@ -96,8 +96,8 @@ export const MONETIZATION = {
   /**
    * Practice portal (/portal/). One switch per spot: true = on, false = off.
    * The coffee spots also follow "Buy-me-a-coffee" in admin.msdevbuild.com, which turns all of them off at once.
-   * insideApp (owner's request, 1 Jan 2027): one small banner at the very end of the Home, All services and Labs
-   * screens, on computers only. Never in a lab, exam, form, resource page, embed or on a phone. Keep /portal/app in
+   * insideApp (owner's request, 1 Jan 2027; vertical since 2 Jan 2027): one tall ad on the right of the Home, All services
+   * and Labs screens, in windows 1360px or wider, 150px from any control. Never in a lab, exam, form, resource page, embed or on a phone. Keep /portal/app in
    * the AdSense URL exclusions, so Google's own Auto ads never open over the portal.
    */
   portal: {

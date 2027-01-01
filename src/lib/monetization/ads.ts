@@ -39,7 +39,6 @@ function allowed(host: HTMLElement, { ignoreCap = false } = {}): boolean {
   // hidden by CSS (container query, view mode, results screen not shown yet)
   if (!host.getClientRects().length) return false;
   if (unitOf(host) === 'leaderboard' && host.clientWidth < 970) return false;
-  if (unitOf(host) === 'portalSmall' && host.clientWidth < 728) return false;
   if (!ignoreCap && counts(unitOf(host)) && inContent >= M.maxInContentAdsPerPage) return false;
   return true;
 }

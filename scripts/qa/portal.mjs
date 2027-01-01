@@ -69,7 +69,7 @@ const PARTS = {
   /* ---- Cloud Shell on the same state ---- */
   ok(/stdemo0142/.test(await sh(p, 'az storage account list -o table')), 'Cloud Shell does not see the portal resource');
   await p.fill('#pp-cmd', 'az sto'); await p.press('#pp-cmd', 'Tab'); ok((await p.inputValue('#pp-cmd')) === 'az storage ', 'Tab did not complete');
-  ok(/supported in this simulator/.test(await sh(p, 'az functionapp create -n app1 -g rg-demo')), 'unsupported command not refused');
+  ok(/supported in this simulator/.test(await sh(p, 'az redis create -n app1 -g rg-demo')), 'unsupported command not refused');
   await sh(p, 'az storage account create -n stcli0001 -g rg-demo --sku Standard_LRS'); await go(p, '#/all'); await sees(p.locator('#pp-main'), /stcli0001/, 'portal does not see the Cloud Shell resource');
   await shot(p, 'shell');
   await sh(p, 'az lock delete -n keep -g rg-demo'); await sh(p, 'az storage account delete -n stcli0001 -g rg-demo'); await sh(p, 'y'); ok(!/stcli0001/.test(await p.locator('#pp-main').innerText()), 'delete by Cloud Shell did not reach the portal');

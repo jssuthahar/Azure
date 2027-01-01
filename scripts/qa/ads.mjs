@@ -74,9 +74,9 @@ const count = (p) => p.evaluate(() => ({
   await ctx.close();
 }
 
-// 1b · practice portal: one small ad at the end of Home, All services and Labs, on computers only, 150px from any control.
+// 1b · practice portal: one tall ad on the right of Home, All services and Labs, in wide windows only, 150px from any control.
 // Never in a lab, an exam, a form, a resource list, or an embed. Showing it again never asks for a new ad.
-for (const w of [1360, 390]) {
+for (const w of [1920, 1360, 1280, 390]) {
   const { ctx, p } = await open(w);
   await p.goto(BASE + '/portal/app/?ads=debug#/home', { waitUntil: 'domcontentloaded' });
   await p.waitForSelector('#portal-app[data-ready]'); await ready(p);
@@ -85,10 +85,10 @@ for (const w of [1360, 390]) {
     await p.evaluate(() => { const m = document.querySelector('#pp-main'); m.scrollTop = m.scrollHeight; }); await p.waitForTimeout(500);
     const r = await p.evaluate(() => {
       const ads = [...document.querySelectorAll('.ad-wrap')], a = ads.find((x) => x.getClientRects().length), q = a?.getBoundingClientRect();
-      const gap = !q ? 0 : Math.min(...[...document.querySelectorAll('#pp-main :is(a, button, input, select)')].map((e) => e.getBoundingClientRect()).filter((e) => e.width).map((e) => Math.max(q.top - e.bottom, e.top - q.bottom)));
-      return { n: a ? 1 : 0, total: ads.length, gap, script: !!document.querySelector('script[src*="googlesyndication"]') };
+      const gap = !q ? 0 : Math.min(...[...document.querySelectorAll('#pp-main :is(a, button, input, select)')].map((e) => e.getBoundingClientRect()).filter((e) => e.width).map((e) => Math.max(q.top - e.bottom, e.top - q.bottom, q.left - e.right, e.left - q.right)));
+      const m = document.querySelector('#pp-main'); return { over: m.scrollWidth - m.clientWidth, tall: !q || q.height > q.width * 3, n: a ? 1 : 0, total: ads.length, gap, script: !!document.querySelector('script[src*="googlesyndication"]') };
     });
-    check(r.n === (w > 1000 ? want : 0), `portal ${h} @${w}: ${r.n} ad(s)`); check(r.total <= 1, `portal ${h} @${w}: the ad was requested again`); check(!r.n || r.gap >= 149, `portal ${h} @${w}: a control is ${Math.round(r.gap)}px from the ad`); check(!r.script, 'portal: AdSense loaded in debug mode');
+    check(r.over <= 0, `portal ${h} @${w}: scrolls sideways by ${r.over}px`); check(r.tall, `portal ${h} @${w}: the ad is not vertical`); check(r.n === (w >= 1360 ? want : 0), `portal ${h} @${w}: ${r.n} ad(s)`); check(r.total <= 1, `portal ${h} @${w}: the ad was requested again`); check(!r.n || r.gap >= 149, `portal ${h} @${w}: a control is ${Math.round(r.gap)}px from the ad`); check(!r.script, 'portal: AdSense loaded in debug mode');
   }
   await p.goto(BASE + '/embed/practice-portal/?ads=debug#/home'); await p.waitForSelector('#portal-app[data-ready]'); check(await p.locator('.ad-host').count() === 0, 'the embed has an ad slot');
   await ctx.close();

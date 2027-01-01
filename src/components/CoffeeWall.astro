@@ -1,0 +1,64 @@
+---
+/**
+ * The coffee ask with the thank-you wall. Home shows the latest three, /supporters/ shows everyone.
+ * People come from src/data/supporters.ts (real supporters only). With nobody listed there is no wall and no number.
+ * `coffee-card--page` tells the shared footer card to step aside, so a page never asks twice.
+ */
+import { SUPPORT } from '../config';
+import { SUPPORTERS, money, totals } from '../data/supporters';
+interface Props { limit?: number; class?: string }
+const { limit, class: cls = '' } = Astro.props;
+const people = limit ? SUPPORTERS.slice(0, limit) : SUPPORTERS;
+const sum = totals();
+const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+---
+<section data-msdb-feature="supportCoffee" class:list={['cw coffee-card--page not-prose', cls]} aria-labelledby="cw-h">
+  <div class="cw-ask">
+    <div>
+      <p class="cw-eye">Enjoying the free labs?</p>
+      <h2 id="cw-h">One coffee builds a new way to learn</h2>
+      <p class="cw-text">Here you learn Azure by doing it: build it, break it, fix it. No bill, no paywall. Your coffee goes into making more of that, and into helping underprivileged children get a good education too.</p>
+    </div>
+    <div class="cw-act">
+      <a class="cw-btn" href={SUPPORT.url} target="_blank" rel="noopener"><span aria-hidden="true">☕</span> {SUPPORT.label}<span class="sr-only"> (opens in a new tab)</span></a>
+      <p>Any amount helps. Everything stays free either way.</p>
+    </div>
+  </div>
+  {people.length > 0 && <div class="cw-wall">
+    <h3>Thank you to everyone who bought a coffee</h3>
+    {sum.length > 0 && <p class="cw-sum"><strong>{sum.join(' + ')}</strong> from our supporters so far, going into this new way of education.</p>}
+    <ul>{people.map((s) => <li>
+      <p class="cw-who"><strong>{s.name}</strong>{s.amount && <span>{money(s.amount, s.currency!)}</span>}</p>
+      {s.message && <blockquote>{s.message}</blockquote>}
+      <time datetime={s.date}>{day(s.date)}</time>
+    </li>)}</ul>
+  </div>}
+  {limit && <a class="cw-more" href="/supporters/">{SUPPORTERS.length > limit ? `See all ${SUPPORTERS.length} supporters` : 'See the coffee wall'} <span aria-hidden="true">→</span></a>}
+</section>
+
+<style>
+  .cw { --c-line: #f3cf8f; --c-text: #3b2410; --c-muted: #6b4a2b; --c-tile: rgb(255 255 255 / .75);
+    padding: clamp(1.25rem, 4vw, 2.5rem); border: 1px solid var(--c-line); border-radius: 1.5rem; color: var(--c-text);
+    background: linear-gradient(135deg, #fff8e6, #ffeccc 55%, #ffe1b8); box-shadow: 0 12px 30px -12px rgb(160 90 20 / .35); }
+  :global([data-theme='dark']) .cw { --c-line: #6b4a22; --c-text: #fbeedd; --c-muted: #e0c6a6; --c-tile: rgb(0 0 0 / .25); background: linear-gradient(135deg, #2a1d10, #33220f 55%, #3d2810); }
+  .cw-ask { display: grid; gap: 1.5rem 3rem; align-items: center; }
+  @media (min-width: 900px) { .cw-ask { grid-template-columns: minmax(0, 1fr) auto; } .cw-act { text-align: center; } }
+  .cw-eye { font-weight: 700; color: var(--c-muted); }
+  .cw h2 { margin-top: .25rem; font-size: clamp(1.5rem, 3.4vw, 2.1rem); font-weight: 800; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
+  .cw-text { margin-top: .75rem; max-width: 42rem; line-height: 1.6; }
+  .cw-act p { margin-top: .9rem; font-size: .875rem; color: var(--c-muted); max-width: 17rem; }
+  .cw-btn { display: inline-flex; align-items: center; gap: .5rem; min-height: 52px; padding: .75rem 1.6rem; border: 2px solid #1b1205; border-radius: 999px; background: #ffdd00; color: #1b1205; font-size: 1.1rem; font-weight: 700; box-shadow: 4px 4px 0 #1b1205; transition: transform .15s, box-shadow .15s; }
+  .cw-btn:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 #1b1205; }
+  .cw-btn:focus-visible, .cw-more:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+  .cw-wall { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--c-line); }
+  .cw h3 { font-size: 1.1rem; font-weight: 700; }
+  .cw-sum { margin-top: .25rem; } .cw-sum strong { font-size: 1.25rem; }
+  .cw ul { display: grid; gap: .75rem; margin-top: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); }
+  .cw li { padding: 1rem; border: 1px solid var(--c-line); border-radius: .9rem; background: var(--c-tile); overflow-wrap: anywhere; }
+  .cw-who { display: flex; justify-content: space-between; gap: .75rem; } .cw-who span { flex: none; font-weight: 700; }
+  .cw blockquote { margin: .4rem 0 0; line-height: 1.5; }
+  .cw time { display: block; margin-top: .5rem; font-size: .8rem; color: var(--c-muted); }
+  .cw-more { display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; margin-top: 1rem; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
+  @media (prefers-reduced-motion: reduce) { .cw-btn { transition: none; } }
+  @media print { .cw { display: none; } }
+</style>
