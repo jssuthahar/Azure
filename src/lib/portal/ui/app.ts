@@ -1,6 +1,6 @@
 /** The practice portal app: routing, events, Cloud Shell panel and lab panel. Loaded only when the learner opens the portal. */
 import { Engine, PortalError, allFields, defaults, eq, type Handler, type Result } from '../engine';
-import { clearState, labKey, loadState, saveState, SANDBOX_KEY, type Props, type ResourceState } from '../store';
+import { clearState, labKey, loadState, saveState, SANDBOX_KEY, type Props, type ResourceState, type State } from '../store';
 import type { Soon } from '../schema';
 import type { ActionDef, LabDef, ManifestEntry, ResourceDef } from '../schema';
 import type { Shell, ShellResult } from '../cli';
@@ -196,6 +196,18 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     const at = labs.findIndex((l) => l.id === lab!.id), done = doneLabs(), n = [...labs.slice(at + 1), ...labs.slice(0, at)].find((l) => !done.has(l.id));
     return n ? html`<a id="pp-next" class="pp-btn pp-primary" href="#/lab/${n.id}">Next lab: ${n.title}</a>` : html`<a id="pp-next" class="pp-btn pp-primary" href="#/labs">All labs done. See the list</a>`;
   }
+  /** The lab this person worked on last and didn't finish. Exams are left out: their clock has its own rules. */
+  async function unfinished(): Promise<V.Going | null> {
+    const done = doneLabs(), at = (s: State) => Math.max(0, ...s.activity.map((x) => x.at));
+    const last = labs.filter((l) => l.mode !== 'exam' && !done.has(l.id)).map((l) => ({ l, s: loadState(labKey(l.id), known).state })).filter((x) => at(x.s)).sort((a, b) => at(b.s) - at(a.s))[0];
+    try {
+      const def = last && await loadLab(last.l.id); if (!def) return null;
+      await ensure([...new Set([scopeId, ...last.s.resources.map((r) => r.def), ...def.tasks.flatMap((t) => t.checks.map((c) => ('child' in c ? c.of : c.resource)))])]);
+      // A copy of the saved lab with no save function: looking at it changes nothing.
+      const left = taskStates(new Engine(defs, handlers, last.s), def).findIndex((t) => !t);
+      return left < 0 ? null : { lab: last.l, step: left + 1, of: def.tasks.length };
+    } catch { return null; } // Home must open even when a lab file can't be loaded.
+  }
   /** Where a lab opens: the resource group its first task is about, so the learner starts at the work and still finds the cause alone. */
   function labStart() {
     const c = lab?.tasks[0].checks[0], id = c && ('child' in c ? c.of : c.resource), name = c && !('child' in c) ? c.name : undefined, r = id ? engine.list(id).find((x) => !name || eq(x.name, name)) : undefined;
@@ -259,7 +271,7 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     else if (page === 'real' && (canTake() || (!lab && opt.kind === '' && !opt.embedded))) { const m = await import('./real'); if (location.hash !== h) return; v = m.real(engine, key, opt.brand); }
     else if (page === 'create' && entry) { const d = defs.get(a)!, x = draft(d); if (b === 'review') x.touched = ['name', 'group', ...allFields(d).map((f) => f.id)]; v = V.create(engine, d, x, b ?? 'basics', check(d, x)); }
     else if (page === 'res' && entry) { const r = current(); v = r ? V.resource(engine, r, blade, path, ui) : { title: 'Not found', body: html`<div class="pp-empty"><p>${c} doesn't exist here. It may have been deleted.</p><a class="pp-btn" href="#/all">All resources</a></div>` }; }
-    else { v = V.home(engine, man, labs, doneLabs(), !!lab, opt.embed, lab ? '' : takeBtn()); v.body = html`${v.body}${opt.profile.home && !lab && canInvite() ? invite(opt.profile.url) : ''}${opt.embed ? html`<div class="pp-bar pp-homebar"><button type="button" class="pp-btn" data-do="embed">${icon('code')}Embed or share</button>${setup ? html`<a class="pp-btn" href="#/leave-setup">Back to my sandbox</a>` : ''}</div>` : ''}${opt.coffee.home ? coffee('This portal is free for everyone.') : ''}`; }
+    else { const going = lab || opt.kind ? null : await unfinished(); if (location.hash !== h) return; v = V.home(engine, man, labs, doneLabs(), !!lab, opt.embed, lab ? '' : takeBtn(), going); v.body = html`${v.body}${opt.profile.home && !lab && canInvite() ? invite(opt.profile.url) : ''}${opt.embed ? html`<div class="pp-bar pp-homebar" ${setup ? '' : html`data-narrow`}><button type="button" class="pp-btn" data-do="embed">${icon('code')}Embed or share</button>${setup ? html`<a class="pp-btn" href="#/leave-setup">Back to my sandbox</a>` : ''}</div>` : ''}${opt.coffee.home ? coffee('This portal is free for everyone.') : ''}`; }
     paint(v, fresh);
   }
   function paint(v: V.View, fresh: boolean) {
@@ -416,11 +428,15 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
   }
   function search(q: string) {
     const s = q.trim().toLowerCase(), box = $('#pp-found');
+    const found = s ? V.findServices(man, s) : [], service = (x: (typeof found)[number]) => ({ h: `#/list/${x.m.id}`, i: x.m.icon, t: x.m.plural, k: 'Service' });
+    const exact = found.filter((x) => x.rank === 0), topics = new Set(exact.map((x) => x.m.plural));
     const hits = !s ? [] : [
+      // "vm" means the service, even when a resource of yours has vm in its name.
+      ...exact.map(service),
       ...engine.state.resources.filter((r) => r.name.toLowerCase().includes(s)).map((r) => ({ h: V.href(engine, r), i: defs.get(r.def)!.icon, t: r.name, k: defs.get(r.def)!.name })),
-      // Name first, then anything whose description fits.
-      ...man.filter((m) => `${m.plural} ${m.category} ${m.summary}`.toLowerCase().includes(s)).sort((a, b) => Number(b.plural.toLowerCase().includes(s)) - Number(a.plural.toLowerCase().includes(s))).map((m) => ({ h: `#/list/${m.id}`, i: m.icon, t: m.plural, k: 'Service' })),
-      ...(klass ? [] : labs).filter((l) => l.title.toLowerCase().includes(s)).map((l) => ({ h: `#/lab/${l.id}`, i: 'lab', t: l.title, k: 'Lab' })),
+      ...found.filter((x) => x.rank > 0 && x.rank < 4).map(service),
+      ...(klass ? [] : labs).filter((l) => l.title.toLowerCase().includes(s) || topics.has(l.topic ?? '')).map((l) => ({ h: `#/lab/${l.id}`, i: 'lab', t: l.title, k: 'Lab' })),
+      ...found.filter((x) => x.rank === 4).map(service),
       ...soon.filter((x) => !x.resource && x.name.toLowerCase().includes(s)).map((x) => ({ h: '#/labs', i: x.icon, t: x.name, k: 'Coming soon' })),
     ].slice(0, 8);
     box.hidden = !s;

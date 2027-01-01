@@ -6,7 +6,7 @@ import { resourceSchema, labSchema, soonSchema, type Soon, type ChildDef, type L
 const ROOT = join(process.cwd(), 'src/data/portal');
 const files = (dir: string) => readdirSync(join(ROOT, dir)).filter((f) => f.endsWith('.json')).sort();
 
-export function readPortalData(): { resources: ResourceDef[]; labs: LabDef[]; soon: Soon[] } {
+export function readPortalData(): { resources: ResourceDef[]; labs: LabDef[]; soon: Soon[]; path: string[] } {
   const errors: string[] = [];
   const read = <T>(dir: string, schema: { safeParse: (v: unknown) => any }): T[] => files(dir).flatMap((f) => {
     const at = `src/data/portal/${dir}/${f}`;
@@ -53,10 +53,10 @@ export function readPortalData(): { resources: ResourceDef[]; labs: LabDef[]; so
   for (const l of labs) if (place(l) < 0) errors.push(`lab-path.json: no service in the list has the lab ${l.id}`);
   labs.sort((a, b) => place(a) - place(b));
   if (errors.length) throw new Error(`Practice portal data is not valid:\n  ${errors.join('\n  ')}`);
-  return { resources, labs, soon };
+  return { resources, labs, soon, path };
 }
 export const NOTICE = 'Practice portal, for education only. Nothing is created in Azure. Not affiliated with Microsoft.';
 const ORDER = ['guided', 'challenge', 'break-fix', 'exam'];
 /** Easiest kind first, then the learning order from lab-path.json. With the resources, each card also says which service it belongs to. */
 export const labCards = (labs: LabDef[], of: ResourceDef[] = []) => [...labs].sort((a, b) => ORDER.indexOf(a.mode) - ORDER.indexOf(b.mode)).map(({ id, title, mode, minutes, exams, objective }) => ({ id, title, mode, minutes, exams, objective, topic: [...of].sort((a, b) => Number(a.supporting) - Number(b.supporting)).find((r) => r.labs.includes(id))?.plural ?? '' }));
-export const manifest = (r: ResourceDef[]): ManifestEntry[] => r.map(({ id, name, plural, category, icon, summary, armType, nameScope, supporting, directory }) => ({ id, name, plural, category, icon, summary, armType, scope: nameScope === 'subscription', supporting, directory: !!directory }));
+export const manifest = (r: ResourceDef[], path: string[] = []): ManifestEntry[] => r.map(({ id, name, plural, category, icon, summary, armType, nameScope, supporting, directory, search, tileName }) => ({ id, name, plural, category, icon, summary, armType, scope: nameScope === 'subscription', supporting, directory: !!directory, search, tileName, order: path.includes(id) ? path.indexOf(id) : path.length }));

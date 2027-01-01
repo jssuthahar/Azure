@@ -104,7 +104,7 @@ export const MONETIZATION = {
     /** How the portal looks. 'azure' = close to the real portal, always labelled Simulation (owner's request, 1 Jan 2027). 'glass' = the earlier floating glass design. */
     look: 'azure' as 'azure' | 'glass',
     ads: { afterServices: true, pageEnd: true, insideApp: true },
-    coffee: { intro: true, home: true, labComplete: true, footer: true, embeds: true },
+    coffee: { intro: true, home: false, labComplete: true, footer: true, embeds: true },
     /** "Take a short break" card with the coffee ask. Never in labs, exams or embeds. Never an ad: AdSense forbids ads in pop-ups. */
     breaks: { on: true, everyMinutes: 20, maxPerDay: 3 },
     /** "Create your free community profile", for signed-out visitors: portal home, lab complete, and every second break card. */

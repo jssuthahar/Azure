@@ -57,21 +57,42 @@ const resTable = (e: Engine, list: ResourceState[], cap: string) => table(['Name
 /* ---------- Home, services, lists, cost, activity ---------- */
 const shareLab = (l: LabCard) => html`<button type="button" class="pp-btn pp-sm pp-labshare" data-do="embed" data-lab="${l.id}">${icon('code')}Share<span class="sr-only"> or embed the lab ${l.title}</span></button>`;
 const labCards = (labs: LabCard[], done: Set<string>, share: boolean) => html`<ul class="pp-labs">${labs.map((l) => html`<li><a href="#/lab/${l.id}"><span class="pp-mode">${MODE[l.mode]}</span><strong>${l.title}</strong><span>${l.objective}</span><small>${l.minutes} min · ${l.exams.join(', ')}${done.has(l.id) ? ' · Done ✓' : ''}</small></a>${share ? shareLab(l) : ''}</li>`)}</ul>`;
-export const home = (e: Engine, man: ManifestEntry[], labs: LabCard[], done: Set<string>, inLab: boolean, share = false, take: unknown = ''): View => {
+/** A lab that was opened and not finished. `step` is the first open task. */
+export interface Going { lab: LabCard; step: number; of: number }
+/** Everyday services first, in the learning order. */
+const creatable = (man: ManifestEntry[]) => man.filter((m) => !m.supporting).sort((a, b) => a.order - b.order);
+const createTiles = (man: ManifestEntry[]) => html`<ul class="pp-tiles">${creatable(man).map((m) => html`<li><a href="#/create/${m.id}">${icon(m.icon)}<strong>${m.tileName ?? m.name}</strong><span>${m.summary}</span></a></li>`)}</ul>`;
+const QUICK = 8;
+export const home = (e: Engine, man: ManifestEntry[], labs: LabCard[], done: Set<string>, inLab: boolean, share = false, take: unknown = '', going: Going | null = null): View => {
   const recent = [...e.list()].sort((a, b) => b.created - a.created).slice(0, 6);
-  const open = labs.filter((l) => !done.has(l.id)), next = open.length ? open : labs;
-  const locks = e.state.resources.reduce((n, r) => n + r.locks.length, 0);
+  const open = labs.filter((l) => !done.has(l.id)), top = going?.lab ?? open[0], rest = (open.length ? open : labs).filter((l) => l.id !== top?.id);
+  const locks = e.state.resources.reduce((n, r) => n + r.locks.length, 0), count = labs.length - open.length;
+  const label = going ? 'Continue' : count ? 'Next lab' : 'Start here';
+  // In a lab every service stays on Home, because the next step may need any of them.
   return { title: 'Home', body: html`
-    <div class="pp-stats"><a href="#/all"><small>Resources</small><strong>${e.list().length}</strong></a><a href="#/cost"><small>Sample price a month</small><strong>${money(e.total())}</strong></a><a href="#/list/${e.scopeDef.id}"><small>Groups · locks</small><strong>${e.groups().length} · ${locks}</strong></a></div>
-    <section aria-labelledby="h-new"><h2 id="h-new">Create</h2><ul class="pp-tiles">${man.filter((m) => !m.supporting).map((m) => html`<li><a href="#/create/${m.id}">${icon(m.icon)}<strong>${m.name}</strong><span>${m.summary}</span></a></li>`)}</ul></section>
+    ${inLab || !labs.length ? '' : html`<section class="pp-start" aria-labelledby="h-start"><div><h2 id="h-start">${top ? label : 'All labs done'}</h2>${top ? html`<strong>${top.title}</strong><p>${top.objective}</p>` : html`<p>Build anything you like in your sandbox, or repeat a lab.</p>`}<small>${going ? `Step ${going.step} of ${going.of} · ` : top ? `${MODE[top.mode]} · ${top.minutes} min · ` : ''}${count} of ${labs.length} labs done</small></div>${top ? html`<a class="pp-btn pp-primary" id="pp-start" href="#/lab/${top.id}">${going ? 'Continue lab' : 'Start lab'}</a>` : html`<a class="pp-btn" href="#/labs">All labs</a>`}</section>`}
+    ${e.state.resources.length ? html`<div class="pp-stats"><a href="#/all"><small>Resources</small><strong>${e.list().length}</strong></a><a href="#/cost"><small>Sample price a month</small><strong>${money(e.total())}</strong></a><a href="#/list/${e.scopeDef.id}"><small>Groups · locks</small><strong>${e.groups().length} · ${locks}</strong></a></div>` : ''}
+    <section aria-labelledby="h-new"><h2 id="h-new">Create</h2>${inLab ? createTiles(man) : html`<ul class="pp-quick">${creatable(man).slice(0, QUICK).map((m) => html`<li><a href="#/create/${m.id}" title="${m.summary}">${icon(m.icon)}<span>${m.tileName ?? m.name}</span></a></li>`)}<li><a href="#/services">${icon('grid')}<span>All services</span></a></li></ul>`}</section>
     <section aria-labelledby="h-rec"><h2 id="h-rec">Recent resources</h2>${recent.length ? resTable(e, recent, 'Recent resources') : empty('Nothing here yet. Create a resource, or let a lab guide you.')}${take ? html`<p class="pp-take">${take}</p>` : ''}</section>
-    ${inLab ? '' : html`<section aria-labelledby="h-lab"><h2 id="h-lab">Labs</h2>${labCards(next.slice(0, 4), done, share)}<p><a class="pp-btn" href="#/labs">All labs</a></p></section>`}` };
+    ${inLab || !rest.length ? '' : html`<section aria-labelledby="h-lab"><h2 id="h-lab">${top ? 'More labs' : 'Labs'}</h2>${labCards(rest.slice(0, 4), done, share)}<p class="pp-alllabs"><a class="pp-btn" href="#/labs">All labs</a></p></section>`}` };
 };
+/** What the search box finds among services: short names and names first, then descriptions. */
+export function findServices(man: ManifestEntry[], q: string): { m: ManifestEntry; rank: number }[] {
+  const rank = (m: ManifestEntry) => {
+    const names = [m.plural, m.name, m.tileName ?? ''].map((x) => x.toLowerCase());
+    if (names.includes(q) || m.search.includes(q)) return 0;
+    if (names.some((n) => n.startsWith(q))) return 1;
+    if (names.some((n) => n.includes(q))) return 2;
+    if (q.length > 1 && m.search.some((w) => w.startsWith(q) || w.split(' ').some((x) => x.startsWith(q)) || q === `${w}s`)) return 3;
+    return `${m.category} ${m.summary}`.toLowerCase().includes(q) ? 4 : 9;
+  };
+  return man.map((m) => ({ m, rank: rank(m) })).filter((x) => x.rank < 9).sort((a, b) => a.rank - b.rank || Number(a.m.supporting) - Number(b.m.supporting) || a.m.order - b.m.order);
+}
 const SOON = html`<span class="pp-tag pp-soon">Coming soon</span>`;
 /** Planned labs, by service. Not links: there is nothing to open yet. Also used by the intro page. */
 export const soonLabs = (soon: Soon[]) => html`<ul class="pp-tiles pp-planned">${soon.filter((s) => s.labs.length).map((s) => html`<li><div>${icon(s.icon)}<strong>${s.name}</strong>${SOON}<ul>${s.labs.map((l) => html`<li><small>${MODE[l.mode]}</small>${l.title}</li>`)}</ul></div></li>`)}</ul>`;
 export const labsView = (labs: LabCard[], done: Set<string>, soon: Soon[], share = false): View => ({ title: 'Labs', body: html`<p>Each lab has its own environment. Your sandbox stays as it is.</p>${[...new Set(labs.map((l) => l.topic ?? ''))].map((t) => { const l = labs.filter((x) => (x.topic ?? '') === t); return html`<section class="pp-labtopic"><h2>${t || 'Labs'} <small>${l.filter((x) => done.has(x.id)).length} of ${l.length} done</small></h2>${labCards(l, done, share)}</section>`; })}${soon.length ? html`<section aria-labelledby="h-soon"><h2 id="h-soon">Coming soon</h2>${soonLabs(soon)}</section>` : ''}` });
-export const createAny = (man: ManifestEntry[]): View => ({ title: 'Create a resource', body: html`<ul class="pp-tiles">${man.filter((m) => !m.supporting).map((m) => html`<li><a href="#/create/${m.id}">${icon(m.icon)}<strong>${m.name}</strong><span>${m.summary}</span></a></li>`)}</ul>` });
+export const createAny = (man: ManifestEntry[]): View => ({ title: 'Create a resource', body: createTiles(man) });
 export const services = (man: ManifestEntry[], e: Engine, soon: Soon[]): View => ({ title: 'All services', body: html`${[...new Set(man.map((m) => m.category))].sort().map((c) => html`<section><h2>${c}</h2><ul class="pp-tiles">${man.filter((m) => m.category === c).map((m) => html`<li><a href="#/list/${m.id}">${icon(m.icon)}<strong>${m.plural}</strong><span>${m.summary}</span><small>${e.defs.has(m.id) ? e.list(m.id).length : 0} created</small></a></li>`)}</ul></section>`)}${soon.some((s) => !s.resource) ? html`<section><h2>Coming soon</h2><ul class="pp-tiles pp-planned">${soon.filter((s) => !s.resource).map((s) => html`<li><div>${icon(s.icon)}<strong>${s.name}</strong>${SOON}<span>${s.summary}</span></div></li>`)}</ul></section>` : ''}` });
 export const list = (e: Engine, m: ManifestEntry | null, man: ManifestEntry[]): View => {
   const l = e.list(m?.id);

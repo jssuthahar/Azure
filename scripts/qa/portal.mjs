@@ -88,7 +88,7 @@ const PARTS = {
   /* Share one lab: the button on a lab card gives that lab's own link and code */
   await go(p, '#/labs'); await p.click('.pp-labshare >> nth=0'); const one = (await p.getAttribute('.pp-labs a >> nth=0', 'href')).slice(1);
   ok((await p.inputValue('#em-link')).endsWith(`/portal/app/#${one}`) && (await p.inputValue('#em-code')).includes(`/embed/practice-portal/#${one}"`), 'the share window has the wrong lab'); ok((await p.getAttribute('#em-wa', 'href')).includes(encodeURIComponent(`#${one}`)), 'WhatsApp link has no lab'); ok(!(await p.locator('#em-what').isVisible()), 'one lab should not offer a choice'); await shot(p, 'share-lab'); await a11y(p, 'share lab'); await p.click('#pp-dialog .pp-foot button');
-  await go(p, '#/home'); await p.click('.pp-homebar [data-do=embed]'); await p.fill('#em-name', 'Week 3'); await p.waitForTimeout(200);
+  await go(p, '#/home'); await p.click('.pp-rail [data-do=embed]'); await p.fill('#em-name', 'Week 3'); await p.waitForTimeout(200);
   const code = (await p.inputValue('#em-code')).replace('https://azure.msdevbuild.com', BASE); ok(/<iframe src="[^"]+#\/setup\//.test(code), 'embed code has no setup'); await shot(p, 'embed-dialog'); await a11y(p, 'embed dialog'); await p.click('#pp-dialog .pp-foot button');
   { const ctx = await b.newContext({ viewport: { width: 1000, height: 900 } }), q = await ctx.newPage(); watch(q, errs); q.setDefaultTimeout(8000);
     // Someone else's site: 127.0.0.1 counts as a different site from localhost, so the frame gets its own storage.
@@ -103,6 +103,24 @@ const PARTS = {
   ok(await p.locator('.ad-wrap').count() === 0 && !await p.locator('#pp-ad .ad-host').isVisible(), 'ad slot inside the portal');
   await p.click('#pp-gobtn'); await p.click('#pp-go a[href="/portal/"]'); await p.waitForURL('**/portal/'); ok(await p.locator('.ad-host').count() === 2, 'intro should have 2 ad places'); ok(await p.locator('.coffee-strip').first().isVisible(), 'no coffee strip on the intro');
   await p.context().close();
+ },
+ home: async () => {
+  /* ---- Home: where to start, what to continue, and the short service row ---- */
+  const p = await open(), start = p.locator('.pp-start');
+  await sees(start, /Start here[\s\S]*Set up a project resource group[\s\S]*0 of \d+ labs done/, 'home does not say where to start');
+  ok(await p.locator('.pp-stats').count() === 0, 'home shows zeros before anything exists'); ok(await p.locator('.pp-quick a').count() === 9, 'the service row should have 8 services and All services');
+  ok((await p.locator('.pp-quick a').first().innerText()) === 'Resource group', 'the service row is not in the learning order');
+  ok(!(await p.locator('.pp-homebar').isVisible()), 'Embed or share is twice on a wide screen'); ok(await p.locator('#portal-app a[href*="buymeacoffee"]:visible').count() === 1, 'the coffee link should be on home once');
+  await go(p, '#/create'); await sees(p.locator('#pp-view'), /Entra user/, 'Create does not say Entra user');
+  await go(p, '#/home'); await p.click('#pp-start'); await p.waitForSelector('#pp-lab:not([hidden])'); ok(await p.locator('.pp-start').count() === 0 && await p.locator('.pp-tiles a').count() >= 15, 'Home in a lab should list every service and no other lab');
+  const lab = LABS.find((l) => l.id === 'portal-rg-project'), key = 'msdb-portal-lab-v1-portal-rg-project'; await sh(p, lab.tasks[0].cli); await p.waitForTimeout(150); const before = await p.evaluate((k) => localStorage.getItem(k), key);
+  await go(p, '#/leave-lab'); await go(p, '#/home'); await sees(start, new RegExp(`Continue[\\s\\S]*${lab.title}[\\s\\S]*Step 2 of ${lab.tasks.length}`), 'home does not offer the unfinished lab'); ok(before && before === await p.evaluate((k) => localStorage.getItem(k), key), 'showing Continue changed the saved lab'); await shot(p, 'home-continue');
+  await p.click('#pp-start'); await p.waitForSelector('#pp-lab:not([hidden])'); for (const t of lab.tasks.slice(1)) if (t.cli) await sh(p, t.cli); await sees(p.locator('#pp-lab'), /Lab complete/, 'the lab did not finish after Continue');
+  await go(p, '#/leave-lab'); await go(p, '#/home'); await sees(start, /Next lab[\s\S]*1 of \d+ labs done/, 'home does not move to the next lab'); ok(!(await start.innerText()).includes(lab.title), 'home offers a finished lab');
+  /* ---- search: short names find the service first ---- */
+  for (const [q, want] of [['vm', 'Virtual machines'], ['nsg', 'Network security groups'], ['vnet', 'Virtual networks'], ['rbac', 'Resource groups'], ['serverless', 'Function apps'], ['active directory', 'Users'], ['database', 'SQL servers'], ['VMs', 'Virtual machines']]) { await p.fill('#pp-q', q); const first = await p.locator('#pp-found a').first().innerText({ timeout: 2000 }).catch(() => ''); ok(first.includes(want), `search "${q}" gives "${first.replace(/\s+/g, ' ')}" first, not ${want}`); }
+  await p.fill('#pp-q', 'vm'); await p.press('#pp-q', 'Enter'); await sees(p.locator('#pp-h'), /Virtual machines/, 'Enter on "vm" does not open Virtual machines'); await p.context().close();
+  const s = await open({ viewport: { width: 360, height: 740 }, hasTouch: true }); await fits(s, 'home 360'); await a11y(s, 'home 360'); ok(await s.locator('.pp-homebar').isVisible(), 'no Embed or share on a phone'); ok(await s.evaluate(() => document.querySelector('#h-rec').getBoundingClientRect().top < innerHeight * 1.5), 'the phone home is long again'); await shot(s, 'home-360'); await s.context().close();
  },
  vm: async () => {
   let p;

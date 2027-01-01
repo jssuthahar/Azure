@@ -26,6 +26,8 @@ Copy the closest file: `storage-account.json` for a service with items inside, `
 | `cost` | A sample monthly price: `baseUsd` times each matching multiplier |
 | `inUseError` | Stops a delete while something else uses the resource |
 | `supporting: true` | Keeps small parts, such as a disk, off Home |
+| `search` | Other words people type in the search box: `vm`, `nsg`, an older name. An exact match comes first |
+| `tileName` | A clearer name on Home and Create a resource, such as Entra user |
 | `help` | What Nimbus says about an error code |
 
 A field that points to another resource has `"type": "reference"` and `ref`. Add `allowNew` if the form may create it too, and `child` to pick an item inside it, such as a subnet.

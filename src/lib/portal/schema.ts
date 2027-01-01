@@ -140,6 +140,10 @@ export const resourceSchema = z.object({
   schemaVersion: z.literal(1),
   id: z.string().regex(/^[a-z][a-z0-9-]*$/), name: z.string(), plural: z.string(), category: z.string(), icon: z.string(),
   summary: z.string().max(90),
+  /** Other words people search for, in small letters: short names (vm), older names, what it is for. */
+  search: z.array(z.string().regex(/^[a-z0-9 ]+$/)).default([]),
+  /** The name on Home and Create a resource, when the real one is unclear beside the others. */
+  tileName: z.string().optional(),
   /** A supporting piece: listed under All services, not on Home. */
   supporting: z.boolean().default(false),
   armType: z.string().regex(/^Microsoft\.\w+\/\w+/), apiVersion: z.string().regex(/^(\d{4}-\d\d-\d\d|v1\.0|TODO-VERIFY)$/),
@@ -231,7 +235,7 @@ export type CheckDef = z.output<typeof check>;
 export type ActionDef = ResourceDef['actions'][number];
 export type TestDef = ResourceDef['tests'][number];
 /** What the page needs before any resource file is loaded. */
-export interface ManifestEntry { id: string; name: string; plural: string; category: string; icon: string; summary: string; armType: string; /** The type that holds others: the resource group. */ scope: boolean; supporting: boolean; directory: boolean }
+export interface ManifestEntry { id: string; name: string; plural: string; category: string; icon: string; summary: string; armType: string; /** The type that holds others: the resource group. */ scope: boolean; supporting: boolean; directory: boolean; search: string[]; tileName?: string; /** Its place in lab-path.json: everyday services first. */ order: number }
 
 /** src/data/portal/coming-soon.json: services and labs that are planned, shown as "Coming soon". Delete a lab here when its file exists. */
 export const soonSchema = z.array(z.object({
