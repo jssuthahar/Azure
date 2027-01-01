@@ -267,3 +267,9 @@ test('a shared VM setup comes back with its addresses, state and links', async (
   assert.equal(plain(back.state), plain(e.state)); assert.equal(v.state, 'deallocated');
   const e2 = new Engine(e.defs, e.handlers, back.state); assert.deepEqual(e2.factsOf(e2.need(VM, 'vm1')), e.factsOf(v));
 });
+
+test('planned labs are listed once and never repeat a finished lab', () => {
+  const { soon } = readPortalData(); assert.ok(soon.length);
+  for (const s of soon) assert.ok(s.labs.length, `${s.name} has no planned lab, so remove it`);
+  const titles = [...labs.map((l) => l.title), ...soon.flatMap((s) => s.labs.map((l) => l.title))]; assert.equal(new Set(titles).size, titles.length);
+});

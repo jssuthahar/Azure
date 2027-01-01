@@ -154,3 +154,12 @@ export type ActionDef = ResourceDef['actions'][number];
 export type TestDef = ResourceDef['tests'][number];
 /** What the page needs before any resource file is loaded. */
 export interface ManifestEntry { id: string; name: string; plural: string; category: string; icon: string; summary: string; armType: string; /** The type that holds others: the resource group. */ scope: boolean; supporting: boolean }
+
+/** src/data/portal/coming-soon.json: services and labs that are planned, shown as "Coming soon". Delete a lab here when its file exists. */
+export const soonSchema = z.array(z.object({
+  name: z.string(), icon: z.string(), summary: z.string(),
+  /** Set when the resource already works and only its labs are missing. */
+  resource: z.string().optional(),
+  labs: z.array(z.object({ title: z.string(), mode: z.enum(['guided', 'challenge', 'break-fix', 'exam']) }).strict()),
+}).strict());
+export type Soon = z.infer<typeof soonSchema>[number];

@@ -45,7 +45,11 @@ Don't name a resource inside `engine.ts`, `cli.ts` or `ui/`. If the engine has t
 
 One file per lab, named `portal-<topic>.json`, listed in the resource's `labs`. Modes: `guided`, `challenge`, `break-fix`, `exam` (needs `timeLimit`). Checks look at the final state, so the portal and Cloud Shell both pass. Every task needs a `cli` solution. Leave it empty only if the command before it already covers the task.
 
-## 5. Test
+## 5. Take it off "Coming soon"
+
+`src/data/portal/coming-soon.json` lists the services and labs that are planned. Remove each lab there once its file exists, and the whole entry when nothing is left. The check fails if a finished lab or service is still listed.
+
+## 6. Test
 
 ```bash
 npm run check:portal               # a second: schema, rules, every command, every lab

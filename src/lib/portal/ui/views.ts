@@ -1,7 +1,7 @@
 /** Screens of the practice portal. Each returns markup from the engine's state and the resource JSON; nothing here names a resource. */
 import { html, icon, type Safe } from './html';
 import { allFields, visible, eq, ME, NEW, PEOPLE, REGIONS, ROLES, SUBSCRIPTION, type Engine, type Problem, type Result } from '../engine';
-import type { ChildDef, FieldDef, ManifestEntry, ResourceDef } from '../schema';
+import type { ChildDef, FieldDef, ManifestEntry, ResourceDef, Soon } from '../schema';
 import type { ChildState, Props, ResourceState } from '../store';
 import { bicepFor } from '../bicep';
 import { money } from '../../currency';
@@ -59,10 +59,13 @@ export const home = (e: Engine, man: ManifestEntry[], labs: LabCard[], done: Set
     <div class="pp-stats"><a href="#/all"><small>Resources</small><strong>${e.list().length}</strong></a><a href="#/cost"><small>Sample price a month</small><strong>${money(e.total())}</strong></a><a href="#/list/${e.scopeDef.id}"><small>Groups · locks</small><strong>${e.groups().length} · ${locks}</strong></a></div>
     <section aria-labelledby="h-new"><h2 id="h-new">Create</h2><ul class="pp-tiles">${man.filter((m) => !m.supporting).map((m) => html`<li><a href="#/create/${m.id}">${icon(m.icon)}<strong>${m.name}</strong><span>${m.summary}</span></a></li>`)}</ul></section>
     <section aria-labelledby="h-rec"><h2 id="h-rec">Recent resources</h2>${recent.length ? resTable(e, recent, 'Recent resources') : empty('Nothing here yet. Create a resource, or let a lab guide you.')}</section>
-    ${inLab ? '' : html`<section aria-labelledby="h-lab"><h2 id="h-lab">Labs</h2>${labCards(next.slice(0, 4), done)}<p><a class="pp-btn" href="#/labs">All ${labs.length} labs</a></p></section>`}` };
+    ${inLab ? '' : html`<section aria-labelledby="h-lab"><h2 id="h-lab">Labs</h2>${labCards(next.slice(0, 4), done)}<p><a class="pp-btn" href="#/labs">All labs</a></p></section>`}` };
 };
-export const labsView = (labs: LabCard[], done: Set<string>): View => ({ title: 'Labs', body: html`<p>Each lab has its own environment. Your sandbox stays as it is.</p>${labCards(labs, done)}` });
-export const services = (man: ManifestEntry[], e: Engine): View => ({ title: 'All services', body: html`${[...new Set(man.map((m) => m.category))].map((c) => html`<section><h2>${c}</h2><ul class="pp-tiles">${man.filter((m) => m.category === c).map((m) => html`<li><a href="#/list/${m.id}">${icon(m.icon)}<strong>${m.plural}</strong><span>${m.summary}</span><small>${e.defs.has(m.id) ? e.list(m.id).length : 0} created</small></a></li>`)}</ul></section>`)}` });
+const SOON = html`<span class="pp-tag pp-soon">Coming soon</span>`;
+/** Planned labs, by service. Not links: there is nothing to open yet. Also used by the intro page. */
+export const soonLabs = (soon: Soon[]) => html`<ul class="pp-tiles pp-planned">${soon.filter((s) => s.labs.length).map((s) => html`<li><div>${icon(s.icon)}<strong>${s.name}</strong>${SOON}<ul>${s.labs.map((l) => html`<li><small>${MODE[l.mode]}</small>${l.title}</li>`)}</ul></div></li>`)}</ul>`;
+export const labsView = (labs: LabCard[], done: Set<string>, soon: Soon[]): View => ({ title: 'Labs', body: html`<p>Each lab has its own environment. Your sandbox stays as it is.</p><section aria-labelledby="h-ready"><h2 id="h-ready">Ready now</h2>${labCards(labs, done)}</section>${soon.length ? html`<section aria-labelledby="h-soon"><h2 id="h-soon">Coming soon</h2>${soonLabs(soon)}</section>` : ''}` });
+export const services = (man: ManifestEntry[], e: Engine, soon: Soon[]): View => ({ title: 'All services', body: html`${[...new Set(man.map((m) => m.category))].map((c) => html`<section><h2>${c}</h2><ul class="pp-tiles">${man.filter((m) => m.category === c).map((m) => html`<li><a href="#/list/${m.id}">${icon(m.icon)}<strong>${m.plural}</strong><span>${m.summary}</span><small>${e.defs.has(m.id) ? e.list(m.id).length : 0} created</small></a></li>`)}</ul></section>`)}${soon.some((s) => !s.resource) ? html`<section><h2>Coming soon</h2><ul class="pp-tiles pp-planned">${soon.filter((s) => !s.resource).map((s) => html`<li><div>${icon(s.icon)}<strong>${s.name}</strong>${SOON}<span>${s.summary}</span></div></li>`)}</ul></section>` : ''}` });
 export const list = (e: Engine, m: ManifestEntry | null, man: ManifestEntry[]): View => {
   const l = e.list(m?.id);
   const add = m ? html`<a class="pp-btn pp-primary" href="#/create/${m.id}">${icon('add')}Create</a>` : html`<a class="pp-btn pp-primary" href="#/services">${icon('add')}Create</a>`;

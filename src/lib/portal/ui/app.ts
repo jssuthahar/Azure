@@ -1,6 +1,7 @@
 /** The practice portal app: routing, events, Cloud Shell panel and lab panel. Loaded only when the learner opens the portal. */
 import { Engine, PortalError, allFields, defaults, eq, type Handler, type Result } from '../engine';
 import { clearState, labKey, loadState, saveState, SANDBOX_KEY, type Props, type ResourceState } from '../store';
+import type { Soon } from '../schema';
 import type { ActionDef, LabDef, ManifestEntry, ResourceDef } from '../schema';
 import type { Shell, ShellResult } from '../cli';
 import { taskStates } from '../checks';
@@ -20,7 +21,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export interface Options { site: string; embedded: boolean; embed: boolean; breaks: { everyMinutes: number; maxPerDay: number } | null; profile: { url: string; home: boolean; labComplete: boolean; breakCard: boolean }; coffee: { url: string; label: string; home: boolean; labComplete: boolean } }
 
-export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.LabCard[], opt: Options) {
+export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.LabCard[], soon: Soon[], opt: Options) {
   const $ = <T extends HTMLElement = HTMLElement>(s: string) => root.querySelector<T>(s)!;
   const defs = new Map<string, ResourceDef>(), handlers = new Map<string, Handler>(), known = man.map((m) => m.id);
   const ensure = (ids: string[]) => Promise.all(ids.map((id) => loadResource(id, defs, handlers)));
@@ -196,8 +197,8 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     if (fresh) { ui.adding = false; if (!keepResult) { ui.result = null; ui.params = {}; } keepResult = false; deploying = false; }
     if (entry) await ensure([entry.id]);
     let v: V.View;
-    if (page === 'services') v = V.services(man, engine);
-    else if (page === 'labs') v = V.labsView(labs, doneLabs());
+    if (page === 'services') v = V.services(man, engine, soon);
+    else if (page === 'labs') v = V.labsView(labs, doneLabs(), soon);
     else if (page === 'all' || (page === 'list' && entry)) v = V.list(engine, page === 'all' ? null : entry, man);
     else if (page === 'cost') v = V.cost(engine, html`<label class="pp-field"><span>Currency</span><select id="pp-currency">${new Safe(currencyOptions())}</select></label>`);
     else if (page === 'create' && entry) { const d = defs.get(a)!, x = draft(d); if (b === 'review') x.touched = ['name', 'group', ...allFields(d).map((f) => f.id)]; v = V.create(engine, d, x, b ?? 'basics', check(d, x)); }
@@ -347,6 +348,7 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
       // Name first, then anything whose description fits.
       ...man.filter((m) => `${m.plural} ${m.category} ${m.summary}`.toLowerCase().includes(s)).sort((a, b) => Number(b.plural.toLowerCase().includes(s)) - Number(a.plural.toLowerCase().includes(s))).map((m) => ({ h: `#/list/${m.id}`, i: m.icon, t: m.plural, k: 'Service' })),
       ...labs.filter((l) => l.title.toLowerCase().includes(s)).map((l) => ({ h: `#/lab/${l.id}`, i: 'lab', t: l.title, k: 'Lab' })),
+      ...soon.filter((x) => !x.resource && x.name.toLowerCase().includes(s)).map((x) => ({ h: '#/labs', i: x.icon, t: x.name, k: 'Coming soon' })),
     ].slice(0, 8);
     box.hidden = !s;
     box.innerHTML = (hits.length ? html`<ul>${hits.map((x) => html`<li><a href="${x.h}">${icon(x.i)}<span>${x.t}</span><small>${x.k}</small></a></li>`)}</ul>` : html`<p>No match for "${q}". This portal has ${man.filter((m) => !m.supporting).map((m) => m.plural.toLowerCase()).join(', ')} so far.</p>`).s;

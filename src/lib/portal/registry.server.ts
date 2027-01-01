@@ -1,12 +1,12 @@
 /** Build-time registry: reads and validates every practice portal JSON file. Any mistake fails the build. */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { resourceSchema, labSchema, type ChildDef, type LabDef, type ManifestEntry, type ResourceDef } from './schema';
+import { resourceSchema, labSchema, soonSchema, type Soon, type ChildDef, type LabDef, type ManifestEntry, type ResourceDef } from './schema';
 
 const ROOT = join(process.cwd(), 'src/data/portal');
 const files = (dir: string) => readdirSync(join(ROOT, dir)).filter((f) => f.endsWith('.json')).sort();
 
-export function readPortalData(): { resources: ResourceDef[]; labs: LabDef[] } {
+export function readPortalData(): { resources: ResourceDef[]; labs: LabDef[]; soon: Soon[] } {
   const errors: string[] = [];
   const read = <T>(dir: string, schema: { safeParse: (v: unknown) => any }): T[] => files(dir).flatMap((f) => {
     const at = `src/data/portal/${dir}/${f}`;
@@ -33,8 +33,15 @@ export function readPortalData(): { resources: ResourceDef[]; labs: LabDef[] } {
   }
   if (resources.filter((r) => r.nameScope === 'subscription').length !== 1) errors.push('exactly one resource must have nameScope "subscription" (the resource group)');
   for (const l of labs) for (const c of l.tasks.flatMap((t) => t.checks)) { const t = 'child' in c ? c.of : c.resource; if (!ids.has(t)) errors.push(`${l.id}: check uses unknown resource "${t}"`); }
+  const planned = soonSchema.safeParse(JSON.parse(readFileSync(join(ROOT, 'coming-soon.json'), 'utf8'))), soon: Soon[] = planned.success ? planned.data : [];
+  if (!planned.success) for (const i of planned.error.issues) errors.push(`coming-soon.json: ${i.path.join('.')}: ${i.message}`);
+  for (const s of soon) {
+    if (s.resource && !ids.has(s.resource)) errors.push(`coming-soon.json: ${s.name} names unknown resource "${s.resource}"`);
+    if (!s.resource && resources.some((r) => [r.name, r.plural].some((n) => n.toLowerCase() === s.name.toLowerCase()))) errors.push(`coming-soon.json: ${s.name} is built, so set "resource" or remove it`);
+    for (const l of s.labs) if (labs.some((x) => x.title.toLowerCase() === l.title.toLowerCase())) errors.push(`coming-soon.json: lab "${l.title}" is built, so remove it`);
+  }
   if (errors.length) throw new Error(`Practice portal data is not valid:\n  ${errors.join('\n  ')}`);
-  return { resources, labs };
+  return { resources, labs, soon };
 }
 export const NOTICE = 'Practice portal. Nothing is created in Azure. Not affiliated with Microsoft.';
 const ORDER = ['guided', 'challenge', 'break-fix', 'exam'];
