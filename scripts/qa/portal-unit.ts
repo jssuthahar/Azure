@@ -4,9 +4,9 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Engine, PortalError, type Handler } from '../../src/lib/portal/engine';
+import { Engine, PortalError } from '../../src/lib/portal/engine';
 import { Shell } from '../../src/lib/portal/cli';
-import { emptyState, parseState } from '../../src/lib/portal/store';
+import { parseState } from '../../src/lib/portal/store';
 import { taskStates } from '../../src/lib/portal/checks';
 import { missing, nameToCopy, snapshot } from '../../src/lib/portal/near';
 import { bicepFor } from '../../src/lib/portal/bicep';
@@ -14,18 +14,8 @@ import { readPortalData } from '../../src/lib/portal/registry.server';
 import { blades } from '../../src/lib/portal/ui/views';
 import { resourceSchema } from '../../src/lib/portal/schema';
 import { pack, readPacked, rebuild } from '../../src/lib/portal/share';
-import * as storage from '../../src/lib/portal/handlers/storage';
-import * as network from '../../src/lib/portal/handlers/network';
-import * as vault from '../../src/lib/portal/handlers/vault';
-import * as app from '../../src/lib/portal/handlers/app';
-import * as lb from '../../src/lib/portal/handlers/lb';
+import { fresh, handlers, labs, ok, resources, solve } from './portal-kit';
 import * as functions from '../../src/lib/portal/handlers/functions';
-import * as sql from '../../src/lib/portal/handlers/sql';
-import * as cosmos from '../../src/lib/portal/handlers/cosmos';
-import * as entra from '../../src/lib/portal/handlers/entra';
-import * as monitor from '../../src/lib/portal/handlers/monitor';
-import * as containers from '../../src/lib/portal/handlers/containers';
-import * as vm from '../../src/lib/portal/handlers/vm';
 import { ERROR_PAGES, SERVICE_PAGES } from '../../src/data/portal-pages';
 import { LAB_PAGES } from '../../src/data/portal-lab-pages';
 import { ORG_PAGES } from '../../src/data/portal-orgs';
@@ -35,11 +25,7 @@ import { labsForExam } from '../../src/lib/sim/labs';
 import { cidr, contains, evaluate, inCidr, overlaps, validAddress, validPorts, type Rule } from '../../src/lib/portal/net';
 import { applyFile, makeFile, readFile } from '../../src/lib/progress-file';
 
-const { resources, labs } = readPortalData();
-const handlers = new Map<string, Handler>(Object.entries({ storage, network, vm, vault, app, lb, functions, sql, cosmos, entra, monitor, containers }).flatMap(([p, m]) => Object.entries(m).map(([k, h]) => [`${p}.${k}`, h as Handler] as const)));
-const fresh = () => { const e = new Engine(new Map(resources.map((d) => [d.id, d])), handlers, emptyState()); return { e, sh: new Shell(e) }; };
 const code = (fn: () => unknown) => { try { fn(); } catch (x) { return (x as PortalError).code; } return 'no error'; };
-const ok = (sh: Shell, line: string) => { const r = sh.run(line); assert.equal(r.error, undefined, `${line}\n${r.error}`); return r.out ?? ''; };
 const SA = 'storage-account', RG = 'resource-group';
 const withAccount = (props = {}) => { const x = fresh(); x.e.create({ def: RG, name: 'rg1', location: 'eastus' }, 'portal'); const r = x.e.create({ def: SA, name: 'stone01', group: 'rg1', location: 'eastus', props }, 'portal'); return { ...x, r, g: x.e.needGroup('rg1') }; };
 
@@ -247,11 +233,12 @@ test('Bicep export uses the real type and property names', () => {
   assert.equal(bicepFor(e, g), bicepFor(e, r));
 });
 for (const lab of labs) test(`lab ${lab.id}: fails at the start, passes after the solution`, () => {
-  const { e, sh } = fresh();
-  for (const c of lab.startState) ok(sh, c);
-  assert.ok(taskStates(e, lab).some((x) => !x), 'already solved at the start');
-  assert.ok(taskStates(e, lab).every((x) => !x), 'a task passes at the start');
-  lab.tasks.forEach((t, i) => { if (t.portalOnly) { const o = t.portalOnly; assert.equal(taskStates(e, lab)[i], false, `task ${i + 1} passes before it is done`); e.addChild(e.need(o.resource, o.name), o.item, o.path.slice(0, -1), o.path.at(-1)!, o.props, 'portal'); } else if (t.cli) { assert.equal(taskStates(e, lab)[i], false, `task ${i + 1} passes before it is done`); ok(sh, t.cli); } assert.ok(taskStates(e, lab)[i], `task ${i + 1}`); });
+  let started = false;
+  const { e } = solve(lab, (x, i, done) => {
+    if (!started) { started = true; assert.ok(taskStates(x.e, lab).every((t) => !t), 'a task passes at the start'); }
+    assert.equal(taskStates(x.e, lab)[i], done, done ? `task ${i + 1}` : `task ${i + 1} passes before it is done`);
+  });
+  assert.ok(started);
   assert.ok(taskStates(e, lab).every(Boolean));
 });
 

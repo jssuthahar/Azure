@@ -14,7 +14,7 @@ interface Props { embedded?: boolean; kind?: 'present' | 'assignment' }
 const { embedded: framed = false, kind } = Astro.props, embedded = framed || !!kind;
 const on = MONETIZATION.portal, { resources, labs, soon } = readPortalData(), man = manifest(resources), cards = labCards(labs, resources);
 const coffee = on.coffee, footerCoffee = !kind && (embedded ? coffee.embeds : coffee.footer);
-const options = { kind: kind ?? (framed ? 'embed' : ''), site: SITE.url, embedded: framed, embed: on.embed && !embedded, breaks: on.breaks.on && !embedded ? { everyMinutes: on.breaks.everyMinutes, maxPerDay: on.breaks.maxPerDay } : null, profile: { url: BRAND.myProfile, home: on.profile.home && !embedded, labComplete: on.profile.labComplete && !embedded, breakCard: on.profile.breakCard }, coffee: { url: SUPPORT.url, label: SUPPORT.label, home: coffee.home && !embedded, labComplete: coffee.labComplete && !kind && (!embedded || coffee.embeds) } };
+const options = { kind: kind ?? (framed ? 'embed' : ''), site: SITE.url, brand: SITE.brandLine, embedded: framed, embed: on.embed && !embedded, signIn: embedded ? null : { ...on.signIn, profile: BRAND.myProfile }, breaks: on.breaks.on && !embedded ? { everyMinutes: on.breaks.everyMinutes, maxPerDay: on.breaks.maxPerDay } : null, profile: { url: BRAND.myProfile, home: on.profile.home && !embedded, labComplete: on.profile.labComplete && !embedded, breakCard: on.profile.breakCard }, coffee: { url: SUPPORT.url, label: SUPPORT.label, home: coffee.home && !embedded, labComplete: coffee.labComplete && !kind && (!embedded || coffee.embeds) } };
 const rail = [['#/create', 'add', 'Create a resource', 'Create'], ['#/home', 'home', 'Home', 'Home'], ['#/services', 'grid', 'All services', 'Services'], ['#/all', 'list', 'All resources', 'Resources'], [`#/list/${man.find((m) => m.scope)!.id}`, 'group', 'Resource groups', 'Groups'], ['#/cost', 'cost', 'Cost Management', 'Cost'], ['#/labs', 'lab', 'Labs', 'Labs']];
 if (kind === 'assignment') rail.pop();
 const mainHome = NETWORK.find((n) => n.id === 'home')!.href;
@@ -38,6 +38,7 @@ const places = [['#/home', 'grid', 'Portal home'], [mainHome, 'home', 'MSDEVBUIL
       ? <a class="pp-ib" href={`${SITE.url}/portal/?utm_source=embed`} target="_blank" rel="noopener" aria-label="Open on MSDEVBUILD in a new tab" title="Open full page"><Fragment set:html={icon('open').s} /></a>
       : <div class="pp-pop pp-gowrap"><button type="button" class="pp-ib" id="pp-gobtn" data-do="goto" aria-expanded="false" aria-controls="pp-go" aria-label="Go to" title="Go to"><Fragment set:html={icon('exit').s} /></button>
         <nav id="pp-go" class="pp-panel" aria-label="Go to" hidden>{places.map(([h, i, t]) => <a href={h}><Fragment set:html={icon(i).s} />{t}</a>)}</nav></div>}
+    {!embedded && <div class="pp-pop pp-acctwrap"><button type="button" class="pp-ib" id="pp-acct" data-do="account" aria-expanded="false" aria-controls="pp-acctmenu" aria-label="Sign in or open your profile"><Fragment set:html={icon('user').s} /></button><div id="pp-acctmenu" class="pp-panel" hidden></div></div>}
     {on.nimbus && <button type="button" class="pp-ib pp-nimbusbtn" id="pp-nimbusbtn" data-do="nimbus" aria-expanded="false" aria-controls="pp-nimbus" aria-label="Ask Nimbus" title="Ask Nimbus"><NimbusBot size={34} react /></button>}
   </header>
   <nav class="pp-rail" aria-label="Portal">
@@ -60,6 +61,7 @@ const places = [['#/home', 'grid', 'Portal home'], [mainHome, 'home', 'MSDEVBUIL
     {framed ? <a class="pp-by" href={`${SITE.url}/portal/?utm_source=embed`} target="_blank" rel="noopener">Powered by {SITE.brandLine}</a> : <span class="pp-by"><BrandLine variant="inline" /></span>}</footer>
   {on.nimbus && <aside class="pp-nimbus" id="pp-nimbus" aria-labelledby="pp-nimbus-h" hidden><div class="pp-nhead"><NimbusBot size={44} /><h2 id="pp-nimbus-h" tabindex="-1">Ask Nimbus</h2><button type="button" class="pp-ib" data-do="nimbus" aria-label="Close Nimbus"><Fragment set:html={icon('close').s} /></button></div><div id="pp-nimbus-b" aria-live="polite"></div></aside>}
   <dialog class="pp-dialog" id="pp-dialog" aria-labelledby="pp-dt"></dialog>
+  {!embedded && <dialog class="pp-dialog" id="pp-ask" aria-labelledby="pp-ask-h"></dialog>}
   <div class="pp-toasts" id="pp-toasts" aria-hidden="true"></div>
   <p class="sr-only" id="pp-live" aria-live="polite"></p>
 </div>
@@ -68,7 +70,7 @@ const places = [['#/home', 'grid', 'Portal home'], [mainHome, 'home', 'MSDEVBUIL
   const app = document.getElementById('portal-app')!;
   document.body.append(app); // a direct child of <body>, so everything behind it can be made inert
   document.documentElement.classList.add('pp-open');
-  for (const x of document.body.children) if (x !== app && x.id !== 'xp-toasts' && x instanceof HTMLElement && !(x instanceof HTMLScriptElement)) x.inert = true;
+  for (const x of document.body.children) if (x !== app && x.id !== 'xp-toasts' && x.id !== 'signin-dlg' && x instanceof HTMLElement && !(x instanceof HTMLScriptElement)) x.inert = true;
   app.querySelector('[data-skip]')?.addEventListener('click', (e) => { e.preventDefault(); document.getElementById('pp-h')?.focus(); });
   if (!location.hash.startsWith('#/')) history.replaceState(null, '', '#/home');
   const d = app.dataset;

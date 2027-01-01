@@ -57,14 +57,14 @@ const resTable = (e: Engine, list: ResourceState[], cap: string) => table(['Name
 /* ---------- Home, services, lists, cost, activity ---------- */
 const shareLab = (l: LabCard) => html`<button type="button" class="pp-btn pp-sm pp-labshare" data-do="embed" data-lab="${l.id}">${icon('code')}Share<span class="sr-only"> or embed the lab ${l.title}</span></button>`;
 const labCards = (labs: LabCard[], done: Set<string>, share: boolean) => html`<ul class="pp-labs">${labs.map((l) => html`<li><a href="#/lab/${l.id}"><span class="pp-mode">${MODE[l.mode]}</span><strong>${l.title}</strong><span>${l.objective}</span><small>${l.minutes} min · ${l.exams.join(', ')}${done.has(l.id) ? ' · Done ✓' : ''}</small></a>${share ? shareLab(l) : ''}</li>`)}</ul>`;
-export const home = (e: Engine, man: ManifestEntry[], labs: LabCard[], done: Set<string>, inLab: boolean, share = false): View => {
+export const home = (e: Engine, man: ManifestEntry[], labs: LabCard[], done: Set<string>, inLab: boolean, share = false, take: unknown = ''): View => {
   const recent = [...e.list()].sort((a, b) => b.created - a.created).slice(0, 6);
   const open = labs.filter((l) => !done.has(l.id)), next = open.length ? open : labs;
   const locks = e.state.resources.reduce((n, r) => n + r.locks.length, 0);
   return { title: 'Home', body: html`
     <div class="pp-stats"><a href="#/all"><small>Resources</small><strong>${e.list().length}</strong></a><a href="#/cost"><small>Sample price a month</small><strong>${money(e.total())}</strong></a><a href="#/list/${e.scopeDef.id}"><small>Groups · locks</small><strong>${e.groups().length} · ${locks}</strong></a></div>
     <section aria-labelledby="h-new"><h2 id="h-new">Create</h2><ul class="pp-tiles">${man.filter((m) => !m.supporting).map((m) => html`<li><a href="#/create/${m.id}">${icon(m.icon)}<strong>${m.name}</strong><span>${m.summary}</span></a></li>`)}</ul></section>
-    <section aria-labelledby="h-rec"><h2 id="h-rec">Recent resources</h2>${recent.length ? resTable(e, recent, 'Recent resources') : empty('Nothing here yet. Create a resource, or let a lab guide you.')}</section>
+    <section aria-labelledby="h-rec"><h2 id="h-rec">Recent resources</h2>${recent.length ? resTable(e, recent, 'Recent resources') : empty('Nothing here yet. Create a resource, or let a lab guide you.')}${take ? html`<p class="pp-take">${take}</p>` : ''}</section>
     ${inLab ? '' : html`<section aria-labelledby="h-lab"><h2 id="h-lab">Labs</h2>${labCards(next.slice(0, 4), done, share)}<p><a class="pp-btn" href="#/labs">All labs</a></p></section>`}` };
 };
 const SOON = html`<span class="pp-tag pp-soon">Coming soon</span>`;

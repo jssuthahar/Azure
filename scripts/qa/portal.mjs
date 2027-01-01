@@ -4,7 +4,10 @@
  */
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
-import { readdirSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { launch, BASE, SHOTS, watch, finish } from './lib.mjs';
 /** The labs as they are in the repo. */
 const LABS = readdirSync('src/data/portal/labs').map((f) => JSON.parse(readFileSync(`src/data/portal/labs/${f}`, 'utf8')));
@@ -236,6 +239,38 @@ const PARTS = {
     if (t.portalOnly) { await q.click('[data-t=new-child]'); await q.fill('#c-name', t.portalOnly.path.at(-1)); for (const [k, v] of Object.entries(t.portalOnly.props)) await q.fill(`#c-${k}`, v); await q.locator('[data-form=child] button.pp-primary').click(); } else if (t.cli) await sh(q, t.cli); await q.waitForTimeout(200); } await sees(q.locator('#pp-lab'), /Lab complete/, `${lab.id} does not finish`); }
   await q.context().close();
  }])),
+ signin: async () => {
+  /* ---- sign in and profile in the top bar, and one question after 5 minutes of use ---- */
+  const person = { uid: 'qa', name: 'Asha Long-Name Example', email: 'asha@example.com', photo: '' };
+  const auth = (q, who) => q.evaluate((d) => window.dispatchEvent(new CustomEvent('msdb-auth', { detail: d })), who);
+  const use = async (q, min) => { for (let i = 0; i < min; i++) { await q.evaluate(() => document.getElementById('portal-app').dispatchEvent(new Event('wheel'))); await q.clock.runFor(60_000); } };
+  const start = async (width, height, { hash = '#/home', required = false, theme = 'light', path = '/portal/app/' } = {}) => {
+    const ctx = await b.newContext({ viewport: { width, height }, reducedMotion: 'reduce' }); await ctx.addInitScript((t) => localStorage.setItem('theme', t), theme); const q = await ctx.newPage(); watch(q, errs); q.setDefaultTimeout(8000); await q.clock.install();
+    if (required) await q.route(/\/portal\/app\/$/, async (r) => { const res = await r.fetch(), body = await res.text(), next = body.replace(/(&#34;|&quot;|")required\1:false/, '$1required$1:true'); ok(next !== body, 'the test could not switch "required" on'); await r.fulfill({ response: res, body: next }); });
+    await q.goto(`${BASE}${path}${hash}`); await q.waitForSelector('#portal-app[data-ready]'); await q.waitForTimeout(300); return q;
+  };
+  await Promise.all([[320, 640], [360, 740], [1360, 850]].map(async ([w, h]) => {
+    const q = await start(w, h, { theme: w === 360 ? 'dark' : 'light' }), ask = q.locator('#pp-ask'), menu = q.locator('#pp-acctmenu'), dlg = q.locator('#signin-dlg');
+    ok(await q.locator('.pp-top').evaluate((e) => e.getBoundingClientRect().height) < 125, `${w}: top bar is too high`);
+    await q.click('#pp-acct'); await sees(menu, /not signed in/, 'account menu is empty'); ok(await menu.evaluate((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }), `${w}: account menu runs off the screen`);
+    ok(await menu.locator('a', { hasText: 'Open profile' }).getAttribute('href') === 'https://www.msdevbuild.com/profile/', 'no profile link'); await shot(q, `account-${w}`); await a11y(q, `account ${w}`); await fits(q, `account ${w}`);
+    await q.click('#pp-gobtn'); ok(await menu.isHidden(), 'two menus open at once'); await q.keyboard.press('Escape'); await q.click('#pp-acct'); await q.keyboard.press('Escape'); ok(await menu.isHidden() && await q.evaluate(() => document.activeElement.id) === 'pp-acct', 'Escape does not close the account menu');
+    await q.click('#pp-acct'); await menu.locator('[data-account-signin]').click(); ok(await dlg.isVisible() && await dlg.locator('[data-provider=google]').evaluate((e) => !e.closest('[inert]')), `${w}: the sign-in window does not open in the portal`); ok(await dlg.locator('[data-provider]:visible').count() === 1, 'the portal shows sign-in options that do not work'); await shot(q, `signin-${w}`); await dlg.locator('.sid-x').click(); ok(await dlg.isHidden(), 'the sign-in window does not close');
+    await use(q, 4); ok(!(await ask.isVisible()), 'asked to sign in too early'); await q.focus('#pp-q'); await q.keyboard.type('a'); await use(q, 2); await q.clock.runFor(10_000);
+    ok(await ask.isVisible(), `${w}: no sign-in question after 5 minutes`); await shot(q, `ask-${w}`); await a11y(q, `ask ${w}`); await fits(q, `ask ${w}`);
+    await ask.locator('[data-account-signin]').click(); ok(await dlg.isVisible() && !(await ask.isVisible()), 'the question does not lead to sign-in'); await q.keyboard.press('Escape'); await use(q, 3); ok(!(await ask.isVisible()), 'asked twice in a day');
+    await q.reload(); await q.waitForSelector('#portal-app[data-ready]'); await use(q, 2); ok(!(await ask.isVisible()), 'asked again after a reload');
+    await auth(q, person); await q.click('#pp-acct'); await sees(menu, /Asha/, 'name not shown after sign-in'); ok(await menu.locator('[data-account-signout]').isVisible() && await menu.locator('a', { hasText: 'Open my profile' }).count() === 1, 'signed-in menu is incomplete'); await shot(q, `account-in-${w}`); await a11y(q, `account in ${w}`); await fits(q, `account in ${w}`);
+    await q.context().close();
+  }));
+  /* Signed in: never asked. Exam lab: never interrupted. Someone else's page: no account at all. */
+  await Promise.all([
+    (async () => { const q = await start(1360, 850); await auth(q, person); await use(q, 8); ok(!(await q.locator('#pp-ask').isVisible()), 'a signed-in person is asked'); await q.context().close(); })(),
+    (async () => { const q = await start(360, 740, { required: true }), ask = q.locator('#pp-ask'); await use(q, 6); await q.clock.runFor(10_000); ok(await ask.isVisible() && await ask.locator('[value=later]').count() === 0, 'required sign-in does not wait'); await shot(q, 'ask-required'); await q.keyboard.press('Escape'); await q.keyboard.press('Escape'); await q.clock.runFor(10_000); ok(await ask.isVisible(), 'required sign-in can be closed'); await auth(q, person); await q.clock.runFor(10_000); ok(!(await ask.isVisible()), 'still asks after sign-in'); await q.context().close(); })(),
+    (async () => { const q = await start(1360, 850, { path: '/embed/practice-portal/' }); ok(await q.locator('#pp-acct, #pp-ask').count() === 0, 'an embed has sign-in'); await q.context().close(); })(),
+    (async () => { const q = await start(1360, 850, { hash: '#/lab/portal-nsg-exam' }); await q.click('#pp-lab [data-do=exam-start] >> nth=0'); await q.clock.runFor(1500); ok(await q.locator('#pp-clock').isVisible(), 'the exam did not start'); await use(q, 7); ok(!(await q.locator('#pp-ask').isVisible()), 'an exam lab was interrupted'); await q.context().close(); })(),
+  ]);
+ },
  breaks: async () => {
   /* ---- break card: on time, not while busy, never in a lab, quiet for a week after a coffee ---- */
   await Promise.all([['phone', 360, 740], ['desktop', 1360, 850]].map(async ([n, width, height]) => {
@@ -243,7 +278,7 @@ const PARTS = {
     await ctx.route(/buymeacoffee/, (r) => r.fulfill({ body: 'ok' }));
     await q.goto(`${BASE}/portal/app/#/home`); await q.waitForSelector('#portal-app[data-ready]'); await q.waitForTimeout(300);
     const use = async (min) => { for (let i = 0; i < min; i++) { await q.evaluate(() => document.getElementById('portal-app').dispatchEvent(new Event('wheel'))); await q.clock.runFor(60_000); } };
-    await use(19); ok(await card.count() === 0, 'break card too early'); await q.focus('#pp-q'); await use(3); ok(await card.count() === 0, 'break card while typing');
+    await use(6); await q.clock.runFor(10_000); await q.locator('#pp-ask [value=later]').click(); await use(13); ok(await card.count() === 0, 'break card too early'); await q.focus('#pp-q'); await use(3); ok(await card.count() === 0, 'break card while typing');
     await q.evaluate(() => document.activeElement.blur()); await use(1); ok(await card.isVisible(), 'no break card'); ok(await card.locator('.ad-host, ins').count() === 0, 'ad in the break card'); await shot(q, `break-${n}`); await a11y(q, `break ${n}`); await fits(q, `break ${n}`);
     await card.locator('[data-coffee]').click(); ok(await card.count() === 0, 'break card stays'); await use(21); ok(await card.isVisible() && await card.locator('[data-coffee]').count() === 0, 'asks again right after a coffee'); ok(await card.locator('[data-profile]').isVisible(), 'second break should invite to a profile'); await shot(q, `break2-${n}`); await q.keyboard.press('Escape'); ok(await card.count() === 0, 'Esc does not close the break card');
     await go(q, '#/lab/portal-storage-publish-image').catch(() => {}); await q.clock.runFor(1000); await use(25); ok(await card.count() === 0, 'break card in a lab'); await ctx.close();
@@ -257,6 +292,32 @@ const PARTS = {
   /* ---- corrupt data ---- */
   { const ctx = await b.newContext(); await ctx.addInitScript(() => localStorage.setItem('msdb-portal-v1', '{broken')); const q = await ctx.newPage(); watch(q, errs); await q.goto(`${BASE}/portal/app/#/home`); await q.waitForSelector('.pp-toast'); await sees(q.locator('#pp-toasts'), /Started fresh/, 'corrupt data not handled'); await ctx.close(); }
  },
+ /* ---- Take it to real Azure: the four steps, the download, and the places where it must not appear ---- */
+ ...Object.fromEntries([['real', 1360, 850, 'light'], ['real-phone', 360, 740, 'light'], ['real-dark', 390, 844, 'dark']].map(([name, w, h, theme]) => [name, async () => {
+  const p = await open({ viewport: { width: w, height: h }, hasTouch: w < 900, acceptDownloads: true }, '#/home', theme), outside = []; p.on('request', (r) => { if (!r.url().startsWith(BASE) && !/^(blob|data):/.test(r.url())) outside.push(r.url()); });
+  ok(await p.locator('#pp-take').count() === 0, `${name}: button on an empty sandbox`); await go(p, '#/real'); await sees(p.locator('#pp-main'), /Build something first/, `${name}: no empty state`); await fits(p, `${name} empty`);
+  for (const l of ['az group create -n rg-shop -l centralindia', 'az group create -n rg-two -l eastus', 'az storage account create -n stshop0142 -g rg-shop --sku Standard_LRS --allow-blob-public-access true', 'az storage container create -n images --account-name stshop0142 --public-access blob', 'az keyvault create -n kv-shop-0142 -g rg-shop', 'az vm create -n vm1 -g rg-shop --image Ubuntu2404 --size Standard_B2ls_v2 --generate-ssh-keys', 'az vm open-port -g rg-shop -n vm1 --port 80']) await sh(p, l);
+  await p.click('#pp-shellbtn'); await go(p, '#/home'); await p.click('#pp-take'); await p.waitForSelector('#re-zip');
+  ok((await p.inputValue('#re-group')) === 'rg-shop', `${name}: wrong group`); await sees(p.locator('#re-target'), /^practice-rg-shop$/, `${name}: target name`); await sees(p.locator('#re-left'), /kv-shop-0142 \(key vault\)[\s\S]*can't be exported yet/, `${name}: unsupported resource not named`);
+  await sees(p.locator('#pp-view'), /opens port 22 to everyone/, `${name}: no SSH warning`); await sees(p.locator('#pp-view'), /Anyone on the internet can read blobs in images/, `${name}: no public access warning`); await sees(p.locator('#pp-view'), /Sample price/, `${name}: price not labelled`); await sees(p.locator('#pp-view'), /Self-reported/, `${name}: checklist not labelled`); ok(await p.locator('a[href="https://azure.microsoft.com/pricing/calculator/"]').count() === 1, `${name}: no calculator link`);
+  await fits(p, name); await a11y(p, name); await p.screenshot({ path: `${SHOTS}/portal-${name}.png`, timeout: 30000 }); await p.locator('#pp-main').evaluate((m) => m.scrollTo(0, 700)); await shot(p, `${name}-2`); await p.locator('#re-4').scrollIntoViewIfNeeded(); await shot(p, `${name}-3`);
+  // A wrong address is explained and stops the download. A right one goes into the files, and nowhere else.
+  await p.fill('#re-address', '*'); await p.press('#re-address', 'Tab'); await sees(p.locator('#re-address-e'), /IPv4 address/, `${name}: * accepted`); await a11y(p, `${name} error`); await p.click('#re-zip'); await sees(p.locator('#pp-toasts'), /Not downloaded/, `${name}: downloaded with a wrong address`); ok(await p.evaluate(() => document.activeElement.id) === 're-address', `${name}: focus not on the address`);
+  await p.fill('#re-address', '8.8.4.4'); await p.press('#re-address', 'Tab'); await p.waitForFunction(() => !document.querySelector('#re-address-e').textContent); ok(!/8\.8\.4\.4/.test(await p.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))), `${name}: the address was saved`);
+  await p.focus('#re-zip'); const [d] = await Promise.all([p.waitForEvent('download'), p.keyboard.press('Enter')]); ok(d.suggestedFilename() === 'practice-rg-shop.zip', `${name}: file name ${d.suggestedFilename()}`);
+  const dir = mkdtempSync(join(tmpdir(), 'real-')); await d.saveAs(join(dir, 'x.zip')); execFileSync('/usr/bin/unzip', ['-q', join(dir, 'x.zip'), '-d', dir]); const f = (n) => readFileSync(join(dir, 'practice-rg-shop', n), 'utf8');
+  ok(/allowedAddress = '8\.8\.4\.4'/.test(f('main.bicepparam')), `${name}: address not in the file`); ok(/virtualMachines@/.test(f('resources.bicep')) && !/vaults@/.test(f('resources.bicep')), `${name}: wrong resources`); ok(/kv-shop-0142/.test(f('README.md')) && /MSDEVBUILD/.test(f('README.md')), `${name}: README`); ok(f('deploy.sh').startsWith('#!/usr/bin/env bash') && /group delete/.test(f('cleanup.sh')), `${name}: scripts`); rmSync(dir, { recursive: true });
+  // The checklist belongs to this design, and a reset clears it.
+  await p.focus('#re-t1'); await p.keyboard.press('Space'); await p.reload(); await p.waitForSelector('#re-zip'); ok(await p.isChecked('#re-t1') && !(await p.isChecked('#re-t0')), `${name}: ticks lost`); await p.locator('.pp-files summary').first().click(); await fits(p, `${name} files`);
+  await p.focus('#re-group'); await p.selectOption('#re-group', 'rg-two'); await p.waitForFunction(() => /practice-rg-two/.test(document.querySelector('#re-target').textContent)); ok(!(await p.isChecked('#re-t1')), `${name}: ticks shared between groups`); ok(await p.evaluate(() => document.activeElement.id) === 're-group', `${name}: focus lost`); await sees(p.locator('#pp-view'), /only get the empty group/, `${name}: empty group`);
+  ok(!outside.length, `${name}: asked ${outside[0]}`);
+  if (name !== 'real') return p.context().close();
+  // Labs: only when finished, never in an exam.
+  await go(p, '#/lab/portal-nsg-allow-web'); await p.waitForSelector('#pp-lab:not([hidden])'); ok(await p.locator('#pp-take').count() === 0, 'real: button in an open lab'); await go(p, '#/real'); await p.waitForTimeout(200); ok(await p.locator('#re-zip').count() === 0, 'real: open lab can be exported');
+  for (const t of LABS.find((l) => l.id === 'portal-nsg-allow-web').tasks) if (t.cli) await sh(p, t.cli); await p.click('#pp-shellbtn'); await p.click('#pp-lab #pp-take'); await p.waitForSelector('#re-zip'); await sees(p.locator('#pp-view'), /network security group/i, 'real: lab design not shown'); await shot(p, 'real-lab');
+  await go(p, '#/lab/portal-nsg-exam'); await p.locator('[data-do=exam-start]').first().click(); await go(p, '#/real'); await p.waitForTimeout(200); ok(await p.locator('#re-zip').count() === 0, 'real: open in an exam'); await p.context().close();
+  const q = await b.newPage(); watch(q, errs); for (const u of ['/embed/practice-portal/', '/portal/present/']) { await q.goto(`${BASE}${u}`); await q.waitForSelector('#portal-app[data-ready]'); await q.evaluate(() => { location.hash = '#/real'; }); await q.waitForTimeout(300); ok(await q.locator('#re-zip, .pp-real, #pp-take').count() === 0, `real: shown in ${u}`); } await q.close();
+ }])),
  ...Object.fromEntries([
   ['phone', 360, 740, 'light'], ['phone-dark', 390, 844, 'dark'], ['small', 320, 640, 'light'], ['tablet', 820, 1180, 'light'], ['desktop-dark', 1360, 850, 'dark']].map(([name, w, h, theme]) => [name, async () => {
     const p = await open({ viewport: { width: w, height: h }, hasTouch: w < 900 }, '#/home', theme); { const q = await p.context().newPage(); await q.goto(`${BASE}/portal/?ads=debug`); await q.waitForTimeout(600); await fits(q, `${name} intro`); await q.screenshot({ path: `${SHOTS}/portal-${name}-intro.png`, fullPage: true }); await q.close(); } await go(p, '#/home'); await p.waitForSelector('#portal-app[data-ready]');

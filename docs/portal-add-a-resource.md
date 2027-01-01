@@ -53,6 +53,10 @@ More options for items and fields (all general, all described in `schema.ts`):
 | `cliNote` on a field | The command's default may surprise, such as a dearer VM size. Cloud Shell prints the note when the flag is left out |
 | `cliOnly` on an action | A command-line shortcut that the portal has no button for, such as `az vm open-port` |
 | `cliShort` | A short option differs from the usual one. `""` means the real command has none. Each command only knows the short options of its own flags |
+| `armFrom` | A resource described inside this one, such as a VM's own disk, has settings Bicep wants here |
+| `armResource` on an item | In Bicep the item is a resource of its own, such as a blob container or a peering |
+| `armRead` | Azure fills the value in, so `az … show` prints it and Bicep leaves it out |
+| `takeout` | "Take it to real Azure" can export the service. See section 7 |
 | `simplified` on an action or test | One sentence on what Azure does and this simulator doesn't. Shown with a Simplified label and in `--help` |
 
 `--query` works on every command that prints data (`src/lib/portal/query.ts`). It knows the common parts of JMESPath and refuses the rest.
@@ -86,11 +90,27 @@ Every lab that isn't an exam also needs its own page in `src/data/portal-lab-pag
 ## 6. Test
 
 ```bash
-npm run check:portal               # a second: schema, rules, every command, every lab
+npm run check:portal               # half a minute: schema, rules, every command, every lab, every Bicep export
 npm run dev                        # then open /portal/app/
 npm run build && npm run preview -- --port 4399
 node scripts/qa/portal.mjs         # in another terminal: the browser walk (one part: add its name, such as data)
 npm run verify                     # before you call it done
 ```
 
-A new handler file must be added to the `handlers` map at the top of `scripts/qa/portal-unit.ts`. The tests create, use and delete the resource by Cloud Shell and solve each lab for you. Add a short portal walk for it to `scripts/qa/portal.mjs`.
+A new handler file must be added to `scripts/qa/portal-kit.ts`. The tests create, use and delete the resource by Cloud Shell and solve each lab for you. Add a short portal walk for it to `scripts/qa/portal.mjs`.
+
+## 7. Let it go to real Azure
+
+"Take it to real Azure" (`#/real`, code in `src/lib/portal/takeout/`) turns one resource group into a ZIP: `main.bicep` (makes the group), `resources.bicep` (what goes inside), `main.bicepparam`, `README.md`, `deploy.sh` and `cleanup.sh`. It exports a service only when its JSON has `"takeout": {}`. Everything else is named under "Left out".
+
+1. Check every setting on Microsoft Learn. Each field needs a Bicep path, or a rule that handles it. The test fails if one would be dropped in silence.
+2. Add `"takeout": { "rule": "name" }` if the service needs more, and write the rule in `takeout/rules.ts`: `skip` (why this one can't go), `review` (cost, public access, open ports, names), `edit` (safety limits).
+3. Add a design to `scripts/qa/portal-takeout.ts`. It is compiled with Microsoft's Bicep CLI, so that must be installed: `az bicep install`.
+
+Rules that never change:
+
+- No passwords, keys, tokens or subscription IDs in a file or a form. `deploy.sh` reads the learner's public SSH key on their own computer.
+- SSH and RDP are never open to everyone. A rule that does that waits for one allowed address.
+- One new group with the tag `createdBy=msdevbuild-practice`. Both scripts refuse a group without it.
+- Nothing from a design is written into a script. The scripts read and check the group name themselves.
+- The button shows in the sandbox and in finished labs. Never in exams, assignments, class mode or embeds.

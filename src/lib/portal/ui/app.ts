@@ -10,6 +10,7 @@ import { loadLab, loadResource } from './load';
 import { html, icon, md, Safe } from './html';
 import * as V from './views';
 import { nimbus } from './nimbus';
+import type { SignInOptions } from './account';
 import { canInvite, closeInvite, invite } from './profile';
 import { fingerprint, pack, readPacked, rebuild } from '../share';
 import { readClass, TASK_KEY, writeClass, type AssignMode } from '../assign';
@@ -21,7 +22,7 @@ const ENV = 'msdb-portal-env', PASS = 70;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export interface Options { /** Where the portal runs. Presenter mode and assignments keep their work apart, and never count anything. */ kind: '' | 'embed' | 'present' | 'assignment'; site: string; embedded: boolean; embed: boolean; breaks: { everyMinutes: number; maxPerDay: number } | null; profile: { url: string; home: boolean; labComplete: boolean; breakCard: boolean }; coffee: { url: string; label: string; home: boolean; labComplete: boolean } }
+export interface Options { /** Where the portal runs. Presenter mode and assignments keep their work apart, and never count anything. */ kind: '' | 'embed' | 'present' | 'assignment'; site: string; brand: string; embedded: boolean; embed: boolean; signIn: SignInOptions | null; breaks: { everyMinutes: number; maxPerDay: number } | null; profile: { url: string; home: boolean; labComplete: boolean; breakCard: boolean }; coffee: { url: string; label: string; home: boolean; labComplete: boolean } }
 
 export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.LabCard[], soon: Soon[], opt: Options) {
   const $ = <T extends HTMLElement = HTMLElement>(s: string) => root.querySelector<T>(s)!;
@@ -202,6 +203,9 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     const g = r && !engine.isScope(r) ? engine.needGroup(r.group) : engine.groups().find((x) => engine.inGroup(x.name).length);
     return g ? V.href(engine, g) : '#/home';
   }
+  /** "Take it to real Azure": for your own sandbox and finished labs. Never in exams, assignments, class mode or embeds. */
+  const canTake = () => opt.kind === '' && !opt.embedded && (lab ? lab.mode !== 'exam' && tasks.every(Boolean) : engine.groups().length > 0);
+  const takeBtn = () => (canTake() ? html`<button type="button" id="pp-take" class="pp-btn" data-do="real">${icon('up')}Take it to real Azure</button>` : '');
   const thanks = () => html`${opt.profile.labComplete && canInvite() ? invite(opt.profile.url, 'Nice work. Join the community') : ''}${opt.coffee.labComplete ? coffee('Did this lab help?') : ''}`;
   /** Challenge and break-fix show the goal only. Each press gives one more step of help for the next open task. */
   function goalPanel(l: LabDef, now: number) {
@@ -215,7 +219,7 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     const done = tasks.filter(Boolean).length, now = tasks.findIndex((t) => !t), all = done === tasks.length, f = (document.activeElement as HTMLElement)?.id;
     box.innerHTML = html`<div class="pp-labhead"><button type="button" id="pp-labtoggle" data-do="lab-toggle" aria-expanded="${labOpen}"><span><small>${V.MODE[lab.mode]} lab · ${!exam ? `${done} of ${tasks.length}` : !run ? `${lab.timeLimit} min` : run.done ? 'Finished' : html`<span id="pp-clock" role="timer">${clockText()}</span>`}</small><strong>${lab.title}</strong></span>${icon('up')}</button></div>
       <div class="pp-labbar" aria-hidden="true"><i style="width:${exam ? run?.score ?? 0 : (done / tasks.length) * 100}%"></i></div>
-      <div class="pp-labbody" ${labOpen ? '' : html`hidden`}>${exam ? examPanel(lab) : html`${all ? html`<div class="pp-msg pp-msg-ok"><strong>Lab complete</strong><p>${lab.wrap}</p></div><div class="pp-rowact">${nextLab()}<button type="button" class="pp-btn pp-sm" data-do="reset">${icon('reset')}Start again</button></div>${thanks()}` : guided ? html`<p>${lab.objective}</p>` : goalPanel(lab, now)}
+      <div class="pp-labbody" ${labOpen ? '' : html`hidden`}>${exam ? examPanel(lab) : html`${all ? html`<div class="pp-msg pp-msg-ok"><strong>Lab complete</strong><p>${lab.wrap}</p></div><div class="pp-rowact">${nextLab()}${takeBtn()}<button type="button" class="pp-btn pp-sm" data-do="reset">${icon('reset')}Start again</button></div>${thanks()}` : guided ? html`<p>${lab.objective}</p>` : goalPanel(lab, now)}
       ${guided || all ? html`<ol>${lab.tasks.map((t, i) => html`<li data-s="${tasks[i] ? 'done' : i === now ? 'now' : 'wait'}"><span class="pp-tick" aria-hidden="true">${tasks[i] ? icon('check') : i + 1}</span><div><p>${md(t.text)}${tasks[i] ? html`<span class="sr-only"> Done.</span>` : ''}</p>${i === now ? html`${t.hint ? html`<small>${t.hint}</small>` : ''}${gap ? html`<p class="pp-gap"><strong>Not done yet.</strong> ${gap}</p>` : ''}<div class="pp-rowact">${t.show ? html`<button type="button" id="pp-show" class="pp-btn pp-sm pp-primary" data-do="show" data-i="${i}">Show me</button>` : ''}${copyBtn(t)}<details><summary>With Cloud Shell</summary>${V.command(t)}${t.cli ? html`<button type="button" id="pp-runcli" class="pp-btn pp-sm" data-do="run-cli" data-i="${i}">${icon('shell')}Run this command</button>` : ''}</details></div>` : ''}</div></li>`)}</ol>` : ''}`}
       <div class="pp-rowact"><a href="#/leave-lab">${klass ? 'Back to the assignment' : 'Leave lab'}</a>${opt.embed ? html`<button type="button" class="pp-btn pp-sm" data-do="embed" data-lab="${lab.id}">${icon('code')}Share this lab</button>` : ''}</div></div>`.s;
     if (f && box.querySelector(`[id="${f}"]`)) box.querySelector<HTMLElement>(`[id="${f}"]`)!.focus();
@@ -252,9 +256,10 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     else if (page === 'labs') v = V.labsView(labs, doneLabs(), soon, opt.embed);
     else if (page === 'all' || (page === 'list' && entry)) v = V.list(engine, page === 'all' ? null : entry, man);
     else if (page === 'cost') v = V.cost(engine, html`<label class="pp-field"><span>Currency</span><select id="pp-currency">${new Safe(currencyOptions())}</select></label>`);
+    else if (page === 'real' && (canTake() || (!lab && opt.kind === '' && !opt.embedded))) { const m = await import('./real'); if (location.hash !== h) return; v = m.real(engine, key, opt.brand); }
     else if (page === 'create' && entry) { const d = defs.get(a)!, x = draft(d); if (b === 'review') x.touched = ['name', 'group', ...allFields(d).map((f) => f.id)]; v = V.create(engine, d, x, b ?? 'basics', check(d, x)); }
     else if (page === 'res' && entry) { const r = current(); v = r ? V.resource(engine, r, blade, path, ui) : { title: 'Not found', body: html`<div class="pp-empty"><p>${c} doesn't exist here. It may have been deleted.</p><a class="pp-btn" href="#/all">All resources</a></div>` }; }
-    else { v = V.home(engine, man, labs, doneLabs(), !!lab, opt.embed); v.body = html`${v.body}${opt.profile.home && !lab && canInvite() ? invite(opt.profile.url) : ''}${opt.embed ? html`<div class="pp-bar pp-homebar"><button type="button" class="pp-btn" data-do="embed">${icon('code')}Embed or share</button>${setup ? html`<a class="pp-btn" href="#/leave-setup">Back to my sandbox</a>` : ''}</div>` : ''}${opt.coffee.home ? coffee('This portal is free for everyone.') : ''}`; }
+    else { v = V.home(engine, man, labs, doneLabs(), !!lab, opt.embed, lab ? '' : takeBtn()); v.body = html`${v.body}${opt.profile.home && !lab && canInvite() ? invite(opt.profile.url) : ''}${opt.embed ? html`<div class="pp-bar pp-homebar"><button type="button" class="pp-btn" data-do="embed">${icon('code')}Embed or share</button>${setup ? html`<a class="pp-btn" href="#/leave-setup">Back to my sandbox</a>` : ''}</div>` : ''}${opt.coffee.home ? coffee('This portal is free for everyone.') : ''}`; }
     paint(v, fresh);
   }
   function paint(v: V.View, fresh: boolean) {
@@ -348,6 +353,11 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
   root.addEventListener('change', (ev) => {
     const el = ev.target as HTMLSelectElement;
     if (el.id === 'pp-blade') go(el.value);
+    if (el.id === 're-group' || el.id === 're-address' || el.dataset.realTick) void import('./real').then((m) => {
+      if (el.dataset.realTick) return m.tick(m.listId(engine, key), Number(el.dataset.realTick), (ev.target as HTMLInputElement).checked);
+      if (el.id === 're-group') m.form.group = el.value; else m.form.address = el.value.trim();
+      void refresh();
+    });
     if (el.id === 'pp-currency') { setCurrency(el.value as never); void refresh(); }
   });
   root.addEventListener('click', (ev) => {
@@ -370,15 +380,18 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
         try { const left = engine.remove(r!, 'portal'); notify(true, 'Deleted', `${d!.name} ${r!.name} was deleted.${left ? ` ${left.text}` : ''}`); go(engine.isScope(r!) ? `#/list/${r!.def}` : '#/all'); } catch (e) { fail('Delete failed', e); }
       });
     }
-    if (act === 'reset') dialog({ title: lab ? 'Restart this lab?' : setup ? 'Restart this setup?' : 'Reset environment?', body: html`<p>${lab || setup ? 'It goes back to its starting point.' : 'This deletes every practice resource in your sandbox. Your lab progress and XP stay.'}</p>`, ok: lab || setup ? 'Restart' : 'Reset', danger: true }, () => { clearState(key); void useEnv(lab?.id ?? (setup ? `setup:${setup}` : null)).then(() => { toast(true, 'Ready', 'You have a clean environment.'); go('#/home'); }); });
+    if (act === 'reset') dialog({ title: lab ? 'Restart this lab?' : setup ? 'Restart this setup?' : 'Reset environment?', body: html`<p>${lab || setup ? 'It goes back to its starting point.' : 'This deletes every practice resource in your sandbox. Your lab progress and XP stay.'}</p>`, ok: lab || setup ? 'Restart' : 'Reset', danger: true }, () => { clearState(key); void import('./real').then((m) => m.forget(key)); void useEnv(lab?.id ?? (setup ? `setup:${setup}` : null)).then(() => { toast(true, 'Ready', 'You have a clean environment.'); go('#/home'); }); });
     if (act === 'new-class') dialog({ title: 'Reset for the next class?', body: html`<p>This empties the sandbox and every lab you showed in presenter mode.</p>`, ok: 'Reset', danger: true }, () => { try { Object.keys(localStorage).filter((k) => k.startsWith('msdb-portal-') && k.endsWith('-present')).forEach((k) => localStorage.removeItem(k)); } catch { /* storage blocked */ } void useEnv(null).then(() => { toast(true, 'Ready', 'Everything is empty for the next class.'); go('#/home'); }); });
     if (act === 'goto') { const p = $('#pp-go'), open = p.hidden; closePops('goto'); p.hidden = !open; b.setAttribute('aria-expanded', String(open)); }
+    if (act === 'account') { const p = $('#pp-acctmenu'), open = p.hidden; closePops('account'); p.hidden = !open; b.setAttribute('aria-expanded', String(open)); }
     if (act === 'bell') { closePops('bell'); const p = $('#pp-notes'), open = p.hidden; p.hidden = !open; b.setAttribute('aria-expanded', String(open)); if (open) { engine.state.notes.forEach((x) => { x.read = true; }); engine.save(); } }
     if (act === 'shell') void toggleShell();
     if (act === 'lab-toggle') { labOpen = !labOpen; tucked = false; labPanel(); }
     if (act === 'show') { const s = lab!.tasks[Number(b.dataset.i)].show!; showTarget = s.target; if (innerWidth < 900) { labOpen = false; tucked = true; labPanel(); } if (location.hash === s.route) glow(); else go(s.route); }
     if (act === 'copy-name') { const n = b.dataset.name!; void navigator.clipboard.writeText(n).then(() => { b.textContent = 'Copied'; say(`${n} copied.`); setTimeout(() => { b.textContent = `Copy ${n}`; }, 2000); }, () => toast(false, 'Not copied', 'Type the name instead.')); }
     if (act === 'run-cli') { const line = lab!.tasks[Number(b.dataset.i)].cli; void (async () => { if ($('#pp-shell').hidden) await toggleShell(true); $<HTMLInputElement>('#pp-cmd').value = line; $<HTMLFormElement>('#pp-shellform').requestSubmit(); })(); }
+    if (act === 'real') { if (innerWidth < 900) labOpen = false; labPanel(); go('#/real'); }
+    if (act === 'real-zip') void import('./real').then((m) => { const d = m.download(engine, opt.brand); if (d.ok) return toast(true, 'Downloaded', `${d.name}. Open README.md first.`); toast(false, 'Not downloaded', 'Fix the address under Review, or leave it empty.'); $('#re-address').focus(); });
     if (act === 'embed') void embedDialog(b.dataset.lab);
     if (act === 'em-native') { const d = $<HTMLDialogElement>('#pp-dialog'); navigator.share({ title: d.dataset.title, url: d.querySelector<HTMLInputElement>('#em-link')!.value }).catch(() => { /* closed without sharing */ }); }
     if (act === 'em-copy') { const el = $<HTMLInputElement>(`#${b.dataset.of}`), was = b.textContent!; el.select(); void navigator.clipboard.writeText(el.value).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = was; }, 2000); }, () => { b.textContent = 'Press Ctrl/⌘ + C'; }); }
@@ -398,6 +411,7 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
   function closePops(except = '') {
     if (except !== 'bell') { $('#pp-notes').hidden = true; $('#pp-bell').setAttribute('aria-expanded', 'false'); }
     if (except !== 'goto' && $('#pp-go')) { $('#pp-go').hidden = true; $('#pp-gobtn').setAttribute('aria-expanded', 'false'); }
+    if (except !== 'account' && $('#pp-acctmenu')) { $('#pp-acctmenu').hidden = true; $('#pp-acct').setAttribute('aria-expanded', 'false'); }
     $('#pp-found').hidden = true;
   }
   function search(q: string) {
@@ -453,11 +467,12 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
   window.addEventListener('hashchange', () => { closePops(); $<HTMLInputElement>('#pp-q').value = ''; void route(); });
   // Another tab changed the same environment.
   window.addEventListener('storage', (ev) => { if (ev.key === key) void useEnv(lab?.id ?? (setup ? `setup:${setup}` : null)).then(refresh); });
-  root.addEventListener('keydown', (ev) => { const pop = ev.key === 'Escape' && (ev.target as HTMLElement).closest('.pp-gowrap, .pp-bellwrap'); if (pop) { closePops(); pop.querySelector('button')?.focus(); } });
+  root.addEventListener('keydown', (ev) => { const pop = ev.key === 'Escape' && (ev.target as HTMLElement).closest('.pp-gowrap, .pp-bellwrap, .pp-acctwrap'); if (pop) { closePops(); pop.querySelector('button')?.focus(); } });
   root.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && (ev.target as HTMLElement).closest('#pp-nimbus')) toggleNimbus(false); });
   await route();
+  if (opt.signIn) void import('./account').then(({ startAccount }) => startAccount(root, opt.signIn!, { say, toast, busy: () => deploying || $<HTMLDialogElement>('#pp-dialog').open || (lab?.mode === 'exam' && !!engine.state.lab && !engine.state.lab.done) }));
   if (opt.breaks) void import('./break').then(({ startBreaks }) => startBreaks(root, { ...opt.breaks!, coffee: opt.coffee, profileUrl: opt.profile.breakCard ? opt.profile.url : '' }, {
-    busy: () => !!lab || deploying || $<HTMLDialogElement>('#pp-dialog').open || !!document.activeElement?.closest('input, textarea, select') || parts()[1] === 'create',
+    busy: () => !!lab || deploying || root.querySelector('dialog[open]') !== null || !!document.activeElement?.closest('input, textarea, select') || ['create', 'real'].includes(parts()[1]),
     lesson: () => (defs.get(parts()[2]) ?? [...defs.values()].reverse()[0])?.lessons[0], say,
   }));
 }

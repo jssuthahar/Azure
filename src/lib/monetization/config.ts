@@ -109,6 +109,12 @@ export const MONETIZATION = {
     breaks: { on: true, everyMinutes: 20, maxPerDay: 3 },
     /** "Create your free community profile", for signed-out visitors: portal home, lab complete, and every second break card. */
     profile: { home: true, labComplete: true, breakCard: true },
+    /**
+     * Sign-in inside the portal (owner's request, 2 Jan 2027): after `afterMinutes` of use, signed-out visitors are asked once a day.
+     * required: false = they can choose "Not now". true = the portal waits for a sign-in. Before you set it to true, change the pages
+     * that promise "no account" (lab pages, FAQs, comparison table) and the sign-in window, which says "Optional". Never in embeds, class pages or a running exam lab.
+     */
+    signIn: { on: true, afterMinutes: 5, required: false },
     nimbus: true,
     embed: true,
   },

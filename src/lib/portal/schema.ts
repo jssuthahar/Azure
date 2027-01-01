@@ -53,6 +53,10 @@ export const fieldSchema = z.object({
   armId: z.boolean().optional(),
   /** Bicep: this reference is part of the same resource, so export its name and skip the other one. */
   armOwned: z.boolean().optional(),
+  /** With armOwned: settings of that other resource to write here too, by field and property path. */
+  armFrom: z.record(z.string()).optional(),
+  /** Azure fills this in, so `az … show` prints it and Bicep leaves it out. */
+  armRead: z.boolean().optional(),
   /** Bicep: where the values go when there is more than one, such as two ports. */
   armMany: z.string().optional(),
   /** false = leave it out of the table. */
@@ -123,6 +127,8 @@ const childBase = z.object({
   sortBy: z.string().optional(),
   /** Bicep: the array on the parent that holds these items. */
   arm: z.string().optional(),
+  /** Bicep: these items are resources of their own. The path under the parent's type, with fixed names in between: blobServices/default/containers. */
+  armResource: z.string().regex(/^[a-zA-Z]+(\/[a-zA-Z]+\/[a-zA-Z]+)?$/).optional(),
   /** A URL learners can copy and try: {resource} and {path} are filled in, and `test` names the test that opens it. */
   link: z.object({ url: z.string(), test: z.string() }).strict().optional(),
 }).strict();
@@ -150,6 +156,8 @@ export const resourceSchema = z.object({
   children: z.array(childSchema).default([]),
   /** Fixed values every Bicep export needs, by property path. {name} and {location} are filled in; write a dot inside a name as \. */
   armFixed: z.record(z.union([z.string(), z.boolean()])).default({}), armNote: z.string().optional(),
+  /** Set when "Take it to real Azure" can export this. `rule` names extra checks in src/lib/portal/takeout/rules.ts. */
+  takeout: z.object({ rule: z.string().optional(), /** Bicep path of the address Azure gives it. The deployment prints it. */ address: z.string().optional() }).strict().optional(),
   ignoredFlags: z.array(z.string()).default([]),
   /** Lives in the directory, not in a subscription: no resource group, region, tags, locks or price. "user" and "group" can hold roles, and a group passes them on to its "member" items. */
   directory: z.enum(['user', 'group']).optional(),
