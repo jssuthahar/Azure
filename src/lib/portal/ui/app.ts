@@ -318,7 +318,8 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
       });
     }
     if (act === 'reset') dialog({ title: lab ? 'Restart this lab?' : setup ? 'Restart this setup?' : 'Reset environment?', body: html`<p>${lab || setup ? 'It goes back to its starting point.' : 'This deletes every practice resource in your sandbox. Your lab progress and XP stay.'}</p>`, ok: lab || setup ? 'Restart' : 'Reset', danger: true }, () => { clearState(key); void useEnv(lab?.id ?? (setup ? `setup:${setup}` : null)).then(() => { toast(true, 'Ready', 'You have a clean environment.'); go('#/home'); }); });
-    if (act === 'bell') { const p = $('#pp-notes'), open = p.hidden; p.hidden = !open; b.setAttribute('aria-expanded', String(open)); if (open) { engine.state.notes.forEach((x) => { x.read = true; }); engine.save(); } }
+    if (act === 'goto') { const p = $('#pp-go'), open = p.hidden; closePops('goto'); p.hidden = !open; b.setAttribute('aria-expanded', String(open)); }
+    if (act === 'bell') { closePops('bell'); const p = $('#pp-notes'), open = p.hidden; p.hidden = !open; b.setAttribute('aria-expanded', String(open)); if (open) { engine.state.notes.forEach((x) => { x.read = true; }); engine.save(); } }
     if (act === 'shell') void toggleShell();
     if (act === 'lab-toggle') { labOpen = !labOpen; labPanel(); }
     if (act === 'show') { const s = lab!.tasks[Number(b.dataset.i)].show!; showTarget = s.target; if (innerWidth < 900) { labOpen = false; labPanel(); } if (location.hash === s.route) glow(); else go(s.route); }
@@ -339,6 +340,7 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
   /* ---------- search ---------- */
   function closePops(except = '') {
     if (except !== 'bell') { $('#pp-notes').hidden = true; $('#pp-bell').setAttribute('aria-expanded', 'false'); }
+    if (except !== 'goto' && $('#pp-go')) { $('#pp-go').hidden = true; $('#pp-gobtn').setAttribute('aria-expanded', 'false'); }
     $('#pp-found').hidden = true;
   }
   function search(q: string) {
@@ -391,6 +393,7 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
   window.addEventListener('hashchange', () => { closePops(); $<HTMLInputElement>('#pp-q').value = ''; void route(); });
   // Another tab changed the same environment.
   window.addEventListener('storage', (ev) => { if (ev.key === key) void useEnv(lab?.id ?? (setup ? `setup:${setup}` : null)).then(refresh); });
+  root.addEventListener('keydown', (ev) => { const pop = ev.key === 'Escape' && (ev.target as HTMLElement).closest('.pp-gowrap, .pp-bellwrap'); if (pop) { closePops(); pop.querySelector('button')?.focus(); } });
   root.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && (ev.target as HTMLElement).closest('#pp-nimbus')) toggleNimbus(false); });
   await route();
   if (opt.breaks) void import('./break').then(({ startBreaks }) => startBreaks(root, { ...opt.breaks!, coffee: opt.coffee, profileUrl: opt.profile.breakCard ? opt.profile.url : '' }, {

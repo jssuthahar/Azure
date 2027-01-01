@@ -1,0 +1,53 @@
+---
+/**
+ * Invites people to the practice portal. Every number comes from the portal's own data.
+ *   variant="band"  the large home page section
+ *   variant="card"  one strip for other pages; give `exam` (AZ-104) to show that exam's labs, or nothing if it has none
+ */
+import { readPortalData, labCards, NOTICE } from '../lib/portal/registry.server';
+interface Props { variant?: 'band' | 'card'; exam?: string; class?: string }
+const { variant = 'card', exam, class: cls } = Astro.props;
+const labs = labCards(readPortalData().labs).filter((l) => !exam || l.exams.includes(exam));
+const first = labs.find((l) => l.mode === 'guided') ?? labs[0], app = '/portal/app/';
+---
+{variant === 'band' ? (
+  <section id="practice-portal" class:list={['pz', cls]} aria-labelledby="pz-h">
+    <div class="pz-in">
+      <div>
+        <p class="pz-new">New · Free · No Azure account</p>
+        <h2 id="pz-h">Your own practice Azure portal</h2>
+        <p class="pz-lead">Create a VM, lock it, break it and fix it. Use the portal or type real Azure CLI commands. It runs in your browser, so no mistake ever costs you money.</p>
+        <p class="pz-cta"><a class="pz-btn" href={`${app}#/home`}>Open the portal <span aria-hidden="true">→</span></a>{first && <a class="pz-btn pz-ghost" href={`${app}#/lab/${first.id}`}>Start a guided lab</a>}</p>
+        <p class="pz-more"><a href="/portal/">See what's inside: {labs.length} labs, Cloud Shell and a live cost meter</a></p>
+      </div>
+      <ol class="pz-steps">
+        <li><b>Create</b><code>az vm create -n vm-web -g rg-shop</code><span>A VM, with its network, disk and IP address</span></li>
+        <li><b>Break</b><code>az group delete -n rg-shop</code><span class="pz-bad">ScopeLocked: a lock is in the way</span></li>
+        <li><b>Fix</b><code>az vm deallocate -n vm-web -g rg-shop</code><span class="pz-ok">Compute charges stop. The disk still bills</span></li>
+      </ol>
+    </div>
+    <p class="pz-note">{NOTICE}</p>
+  </section>
+) : first && (
+  <aside class:list={['pz pz-card', cls]} aria-label="Practice portal">
+    <div><p class="pz-new">New · Free</p><p class="pz-h">Practise{exam ? ` ${exam}` : ''} in your own Azure portal</p><p class="pz-lead">{labs.length} labs plus a free sandbox. Create, break and fix resources, with no Azure account and no bill.</p><p class="pz-note">{NOTICE}</p></div>
+    <p class="pz-cta"><a class="pz-btn" href={`${app}#/home`}>Open the portal <span aria-hidden="true">→</span></a><a class="pz-btn pz-ghost" href={`${app}#/lab/${first.id}`}>Start a guided lab</a></p>
+  </aside>
+)}
+<style>
+  .pz { border-radius: 28px; padding: clamp(1.4rem, 4vw, 3rem); color: #fff; background: radial-gradient(34rem 24rem at 100% 0, rgb(122 90 240 / .55), transparent 70%), radial-gradient(30rem 24rem at 0 100%, rgb(0 120 212 / .55), transparent 70%), #0a1a33; }
+  .pz-in { display: grid; gap: 2rem; align-items: center; } .pz-in > * { min-width: 0; }
+  @media (min-width: 900px) { .pz-in { grid-template-columns: 1.05fr 1fr; } }
+  .pz-new { display: inline-block; padding: .25rem .8rem; border-radius: 99px; background: #ffd75e; color: #0b1020; font-size: .82rem; font-weight: 700; }
+  .pz h2 { margin-top: .9rem; font-size: clamp(1.8rem, 4.4vw, 2.9rem); font-weight: 800; line-height: 1.1; letter-spacing: -.025em; text-wrap: balance; }
+  .pz-h { margin-top: .6rem; font-size: 1.35rem; font-weight: 800; line-height: 1.25; } .pz-lead { margin-top: .8rem; max-width: 36rem; font-size: 1.05rem; line-height: 1.6; color: #dbe6f5; }
+  .pz-cta { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1.4rem; }
+  .pz-btn { display: inline-flex; align-items: center; gap: .5rem; min-height: 48px; padding: 0 1.4rem; border-radius: 99px; background: #fff; color: #0a1a33; font-weight: 700; } .pz-btn:hover { background: #dcebff; }
+  .pz-ghost { background: transparent; color: #fff; border: 1.5px solid rgb(255 255 255 / .7); } .pz-ghost:hover { background: rgb(255 255 255 / .14); }
+  .pz :is(.pz-btn):focus-visible, .pz-more a:focus-visible { outline: 3px solid #ffd75e; outline-offset: 3px; }
+  .pz-more { margin-top: .8rem; } .pz-more a { display: inline-block; padding: .5rem 0; color: #cfe3ff; text-decoration: underline; text-underline-offset: 3px; } .pz-note { margin-top: 1rem; font-size: .85rem; color: #b9c8de; }
+  .pz-steps { display: grid; gap: .7rem; margin: 0; padding: 0; list-style: none; }
+  .pz-steps li { display: grid; gap: .3rem; padding: .9rem 1.1rem; border-radius: 16px; background: rgb(255 255 255 / .09); border: 1px solid rgb(255 255 255 / .18); overflow-wrap: anywhere; } .pz-steps span { color: #dbe6f5; font-size: .92rem; }
+  .pz-steps code { font-family: var(--font-mono); font-size: .88rem; color: #bfe0ff; } .pz-steps .pz-bad { color: #ffb3bb; } .pz-steps .pz-ok { color: #a9eeb0; }
+  .pz-card { padding: 1.4rem 1.6rem; border-radius: 22px; } @media (min-width: 800px) { .pz-card { display: flex; align-items: center; justify-content: space-between; gap: 2rem; } .pz-card .pz-cta { flex: none; margin: 0; } }
+</style>

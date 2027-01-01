@@ -34,7 +34,7 @@ export default defineConfig({
   integrations: [
     mdx(),
     sitemap({
-      filter: (page) => !page.includes('/404') && !page.includes('/offline/') && !page.includes('/progress/') && !page.includes('/embed/3d/') && !page.includes('/embed/portal/') && !page.includes('/embed/lab/') && !page.includes('/portal/') && !page.includes('/embed/practice-portal/'),
+      filter: (page) => !page.includes('/404') && !page.includes('/offline/') && !page.includes('/progress/') && !page.includes('/embed/3d/') && !page.includes('/embed/portal/') && !page.includes('/embed/lab/') && !page.includes('/portal/app/') && !page.includes('/embed/practice-portal/'),
       serialize(item) {
         item.lastmod = lastmod.get(item.url);
         return item;
