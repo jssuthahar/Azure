@@ -29,6 +29,8 @@ export const fieldSchema = z.object({
   help: z.string().optional(),
   /** Cloud Shell sometimes has another default, or no default, for the same setting. */
   cliDefault: z.union([z.string(), z.number(), z.boolean()]).optional(), cliRequired: z.boolean().optional(),
+  /** Said after the create command when this flag was left out, where the command's default may surprise. */
+  cliNote: z.string().optional(),
   /** Used while creating and then forgotten: another resource holds the answer. */
   createOnly: z.boolean().optional(),
   /** A select whose options come from the environment: who can hold a role, items inside this resource, or one of its settings. */
@@ -160,6 +162,8 @@ export const resourceSchema = z.object({
   updateTags: z.boolean().default(true),
   /** One flag of the create command that fills several fields, such as --condition "avg Percentage CPU > 80". */
   cliParts: z.array(z.object({ flag: z.string().startsWith('--'), pattern: regex, into: z.array(z.string()).min(1), example: z.string(), error: z.string(), required: z.boolean().default(false) }).strict()).default([]),
+  /** What --show-details adds to list and show: the real name of each value, and the line on the overview it comes from. */
+  cliDetails: z.record(z.string()).default({}),
   /** Whether the real `az … delete` asks "are you sure". */
   cliConfirm: z.boolean().default(true),
   inUseError: errorText.optional(),
@@ -168,6 +172,7 @@ export const resourceSchema = z.object({
   facts: z.array(z.object({ label: z.string(), value: z.string() }).strict()).default([]),
   actions: z.array(z.object({
     id: z.string(), label: z.string(), cli: z.string().optional(), /** The flag that names the resource when --name means something else. */ resourceFlag: z.string().startsWith('--').optional(), help: z.string(), handler: handlerName, plane,
+    /** A shortcut that only the command line has. */ cliOnly: z.boolean().default(false),
     kind: z.enum(['read', 'change']), fields: z.array(fieldSchema).default([]), ignoredFlags: z.array(z.string()).default([]),
   }).strict()).default([]),
   states: z.object({

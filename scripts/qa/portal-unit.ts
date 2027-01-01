@@ -33,6 +33,7 @@ import { PACKS, packLabs } from '../../src/data/portal-packs';
 import { decodeAssignment, encodeAssignment, isLate, makeResult, newestOnly, newId, readResult, toCsv, type Assignment } from '../../src/lib/portal/assign';
 import { labsForExam } from '../../src/lib/sim/labs';
 import { cidr, contains, evaluate, inCidr, overlaps, validAddress, validPorts, type Rule } from '../../src/lib/portal/net';
+import { applyFile, makeFile, readFile } from '../../src/lib/progress-file';
 
 const { resources, labs } = readPortalData();
 const handlers = new Map<string, Handler>(Object.entries({ storage, network, vm, vault, app, lb, functions, sql, cosmos, entra, monitor, containers }).flatMap(([p, m]) => Object.entries(m).map(([k, h]) => [`${p}.${k}`, h as Handler] as const)));
@@ -132,11 +133,13 @@ test('portal and Cloud Shell share one state', () => {
 });
 /** What a required reference can point to, made before the resource itself. */
 const SETUP: Record<string, [name: string, cmd: string]> = { 'virtual-network': ['vnet-x', 'network vnet create -n vnet-x -g rgy --subnet-name web --subnet-prefixes 10.0.1.0/24'], 'app-service-plan': ['plan-x', 'appservice plan create -n plan-x -g rgy --sku S1'], 'storage-account': ['stx00001', 'storage account create -n stx00001 -g rgx'], 'virtual-machine': ['vm-x', 'vm create -n vm-x -g rgy --image Ubuntu2404'], 'container-env': ['env-x', 'containerapp env create -n env-x -g rgy'] };
+/** Free text that has to mean something. The VM made below is the last image in the list: Windows. */
+const SAMPLE: Record<string, string> = { port: '80', script: '"Install-WindowsFeature -name Web-Server -IncludeManagementTools"' };
 for (const d of resources) test(`${d.id}: create, use and delete by CLI`, () => {
   const { e, sh } = fresh(), scope = d.nameScope === 'subscription', loose = scope || !!d.directory, g = loose ? '' : ' -g rgx', has = (v: string) => !d.cliVerbs || d.cliVerbs.includes(v as 'create');
   if (!scope) ok(sh, 'az group create -n rgx -l eastus'); ok(sh, 'az group create -n rgy -l eastus');
   const refs = new Set(d.tabs.flatMap((t) => t.fields).filter((f) => f.cliRequired || f.required).map((f) => f.ref!)); for (const [id, [, cmd]] of Object.entries(SETUP)) if (refs.has(id)) ok(sh, `az ${cmd}`);
-  const needed = (fields: typeof d.tabs[0]['fields']) => fields.filter((f) => f.cli && (f.cliRequired || (f.required && f.default === undefined))).map((f) => ` ${f.cli} ${f.type === 'toggle' ? '' : f.source === 'people' ? 'asha@practice.example' : f.source ? e.choices(f, e.find(d.id, d.nameExample!))[0] : f.child ? 'web' : f.ref ? SETUP[f.ref][0] : f.options?.at(-1)!.value ?? f.validation?.max ?? 'sample'}`).join('');
+  const needed = (fields: typeof d.tabs[0]['fields']) => fields.filter((f) => f.cli && (f.cliRequired || (f.required && f.default === undefined))).map((f) => ` ${f.cli} ${f.type === 'toggle' ? '' : f.source === 'people' ? 'asha@practice.example' : f.source ? e.choices(f, e.find(d.id, d.nameExample!))[0] : f.child ? 'web' : f.ref ? SETUP[f.ref][0] : f.options?.at(-1)!.value ?? f.validation?.max ?? SAMPLE[f.id] ?? 'sample'}`).join('');
   const place = scope ? ' -l eastus' : d.locationFlag?.startsWith('--') ? ` ${d.locationFlag} eastus` : '', use = d.cliNames?.use ?? '-n';
   ok(sh, `az ${d.cliGroup} create ${d.cliNames?.create ?? '-n'} ${d.nameExample}${g}${place}${needed(d.tabs.flatMap((t) => t.fields))}${d.cliParts.filter((x) => x.required).map((x) => ` ${x.flag} ${x.example}`).join('')}`);
   if (d.actions.some((a) => a.fields.some((f) => f.source === 'items:slot' && f.required))) ok(sh, `az webapp deployment slot create -n ${d.nameExample} -g rgx --slot staging`);
@@ -157,6 +160,54 @@ test('CLI never fakes success', () => {
     assert.ok(sh.run(l).error, l);
   assert.equal(JSON.stringify(e.state.resources), before);
   assert.match(sh.run('az aks create -n x').error!, /supported in this simulator/);
+});
+test('progress file: saves, merges, and refuses anything odd', () => {
+  const box = (o: Record<string, unknown> = {}) => { const m = new Map(Object.entries(o).map(([k, v]) => [k, JSON.stringify(v)])); return { get length() { return m.size; }, key: (i: number) => [...m.keys()][i] ?? null, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), clear: () => m.clear() } as Storage; };
+  const P = 'msdb-azure-progress-v1', L = 'msdb-portal-lab-v1-portal-rg-project', C = 'msdb-portal-class-v1', CL = `${L}-a-abcd1234`, env = (at: number, n: string) => ({ version: 1, resources: [{ name: n }], activity: [{ at }], notes: [], history: [] });
+  const A = box({ [P]: { done: { a: '2027-01-01' }, xp: 50, mocks: [] }, [L]: env(5, 'old'), [CL]: env(5, 'x'), [C]: { abcd1234: { code: 'zz', runs: { r1: { started: 1, done: true, score: 100 } } } }, 'msdb-pro-secret': { a: 1 } });
+  const file = makeFile('all', A)!; assert.deepEqual(Object.keys(file.data).sort(), [P, C, CL, L].sort(), 'only known keys leave the browser');
+  assert.deepEqual(Object.keys(makeFile('class', A)!.data).sort(), [C, CL].sort()); assert.equal(makeFile('all', box()), null);
+  const B = box({ [P]: { done: { b: '2027-01-02' }, xp: 80, mocks: [] }, [L]: env(9, 'new'), [C]: { abcd1234: { code: 'zz', runs: { r1: { started: 1, done: false, score: 40 }, r2: { started: 1, done: true, score: 90 } } } } });
+  assert.ok(applyFile(readFile(JSON.stringify(file))!, B)); const at = (k: string) => JSON.parse(B.getItem(k)!);
+  assert.deepEqual(at(P).done, { a: '2027-01-01', b: '2027-01-02' }); assert.equal(at(P).xp, 80); assert.equal(at(L).resources[0].name, 'new', 'the newer work wins'); assert.equal(at(C).abcd1234.runs.r1.score, 100); assert.equal(at(C).abcd1234.runs.r2.score, 90);
+  const bad = (data: unknown) => assert.equal(readFile(JSON.stringify({ ...file, data })), null, JSON.stringify(data));
+  bad({ 'msdb-pro-secret': { a: 1 } }); bad({ [P]: { mocks: [{ at: '2027', mode: '<img src=x onerror=alert(1)>' }] } }); bad({ [P]: { done: [] } }); bad({ 'msdb-azure-notes-v1': { marks: { a: { url: 'javascript:alert(1)' } } } }); bad({ 'msdb-azure-notes-v1': { marks: { a: { url: '//evil.example' } } } }); bad({ [L]: { version: 1 } }); bad([]);
+  for (const t of ['', '{}', 'null', '[1]', '{"kind":"msdevbuild-azure-progress","v":1}']) assert.equal(readFile(t), null);
+  const full = box({ [P]: { done: {}, xp: 1 } }), was = full.getItem(P); let n = 0; const set = full.setItem; full.setItem = (k, v) => { if (++n === 2) throw new Error('quota'); set(k, v); };
+  assert.equal(applyFile(file, full), false); assert.equal(full.getItem(P), was, 'all or nothing');
+});
+test('labs follow the learning order', () => assert.deepEqual(labs.filter((l) => l.mode === 'guided').slice(0, 3).map((l) => l.id), ['portal-rg-project', 'portal-storage-publish-image', 'portal-vm-first-web-server']));
+test('a web server: closed, refused, then a real page', () => {
+  const { sh } = fresh(), URL = 'curl http://203.0.113.10', RUN = 'az vm run-command invoke -g rg-web -n vm-web --command-id RunShellScript --scripts', NGINX = `${RUN} "sudo apt-get update && sudo apt-get install -y nginx"`;
+  ok(sh, 'az group create -n rg-web -l centralindia');
+  assert.match(sh.run(URL).error!, /\(28\).*timed out/);
+  const made = sh.run('az vm create -g rg-web -n vm-web --image Ubuntu2404 --admin-username azureuser --generate-ssh-keys'); assert.equal(made.error, undefined); assert.match(made.note!, /Standard_D2s_v5/);
+  assert.match(sh.run(URL).error!, /\(28\)/, 'port 80 is closed');
+  assert.match(sh.run(`${RUN} "rm -rf /tmp/x"`).error!, /isn't supported/);
+  assert.match(sh.run(`${RUN} "sudo apt-get install nginx"`).error!, /-y/);
+  assert.match(sh.run('az vm run-command invoke -g rg-web -n vm-web --command-id RunPowerShellScript --scripts "x"').error!, /RunShellScript/);
+  assert.match(ok(sh, 'az vm open-port -g rg-web -n vm-web --port 80'), /open-port-80/);
+  assert.match(sh.run(URL).error!, /\(7\).*refused/, 'open, but nothing listens');
+  ok(sh, NGINX); assert.match(ok(sh, URL), /Welcome to nginx!/); assert.match(ok(sh, 'curl -s 203.0.113.10'), /nginx/);
+  assert.match(sh.run('curl http://203.0.113.10:8080').error!, /\(28\)/);
+  ok(sh, 'az vm open-port -g rg-web -n vm-web --port 80 --priority 901'); assert.equal((ok(sh, 'az network nsg rule list -g rg-web --nsg-name vm-webNSG --query "[].name" -o tsv').match(/open-port-80/g) ?? []).length, 1, 'same name is overwritten');
+  ok(sh, 'az vm deallocate -g rg-web -n vm-web'); assert.match(sh.run(URL).error!, /\(28\)/); assert.ok(sh.run(NGINX).error, 'a stopped VM runs nothing');
+});
+test('Windows: RDP opens by itself, IIS answers, and no password is taken', () => {
+  const { sh } = fresh(); ok(sh, 'az group create -n rg-win -l centralindia'); ok(sh, 'az vm create -g rg-win -n vm-win --image Win2022AzureEditionCore --size Standard_B2ls_v2 --admin-username azureuser --zone 2');
+  assert.match(ok(sh, 'az network nsg rule list -g rg-win --nsg-name vm-winNSG -o json'), /3389/);
+  ok(sh, 'az vm run-command invoke -g rg-win -n vm-win --command-id RunPowerShellScript --scripts "Install-WindowsFeature -name Web-Server -IncludeManagementTools"'); ok(sh, 'az vm open-port -g rg-win -n vm-win --port 80'); assert.match(ok(sh, 'curl http://203.0.113.10'), /IIS/);
+});
+test('--query, tsv and -d', () => {
+  const { sh } = fresh(); ok(sh, 'az group create -n rg-web -l centralindia'); ok(sh, 'az vm create -g rg-web -n vm-a --image Ubuntu2404 --size Standard_B2ls_v2'); ok(sh, 'az vm create -g rg-web -n vm-b --image Ubuntu2404 --size Standard_B2ls_v2');
+  assert.match(ok(sh, 'az vm list -d -o table'), /PublicIps/); assert.match(ok(sh, 'az vm list -d -o table'), /203\.0\.113\.10/);
+  assert.equal(ok(sh, 'az vm show -d -g rg-web -n vm-a --query publicIps -o tsv').trim(), '203.0.113.10');
+  assert.equal(ok(sh, 'az vm list --query "[].name" -o tsv').trim(), 'vm-a\nvm-b');
+  assert.deepEqual(JSON.parse(ok(sh, `az vm list --query "[?name=='vm-b'].{Name:name, Where:location}"`)), [{ Name: 'vm-b', Where: 'centralindia' }]);
+  assert.equal(ok(sh, 'az vm list --query "length(@)"').trim(), '2'); assert.match(ok(sh, 'az vm list --query "[].name" -o table'), /Result/);
+  assert.equal(JSON.parse(ok(sh, 'az vm list --query "[0].name"')), 'vm-a'); assert.equal(JSON.parse(ok(sh, 'az vm list --query "[] | [1].name"')), 'vm-b');
+  assert.match(sh.run('az vm list --query "[?name="').error!, /--query/); assert.match(sh.run('az vm list --query "max_by(@, &name)"').error!, /max_by/);
+  assert.match(sh.run('az storage account list -d').error!, /-d/); assert.doesNotMatch(sh.run('az storage account list -d').error!, /--database-name/);
 });
 test('every command has help and Tab completes', () => {
   const { sh } = withAccount();

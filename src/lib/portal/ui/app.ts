@@ -187,13 +187,26 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     if (!x.done) return html`<p>${l.objective}</p><ol>${l.tasks.map((t, i) => html`<li><span class="pp-tick" aria-hidden="true">${i + 1}</span><div><p>${md(t.text)}</p></div></li>`)}</ol><div class="pp-rowact"><button type="button" class="pp-btn pp-primary" data-do="exam-end">Finish and see score</button></div>`;
     const pass = x.score! >= PASS;
     return html`<div class="pp-msg ${pass ? 'pp-msg-ok' : 'pp-msg-bad'}"><strong id="pp-score" tabindex="-1">${x.score}%: ${pass ? 'passed' : 'not yet'}</strong><p>${pass ? l.wrap : `You need ${PASS}%. Read the review, then restart the lab.`}</p></div>
-      <ol>${l.tasks.map((t, i) => html`<li data-s="${x.done![i] ? 'done' : 'miss'}"><span class="pp-tick" aria-hidden="true">${icon(x.done![i] ? 'check' : 'close')}</span><div><p>${md(t.text)}<span class="sr-only"> ${x.done![i] ? 'Done.' : 'Missed.'}</span></p>${!x.done![i] && t.cli ? html`<details><summary>One way to do it</summary><code>${t.cli}</code></details>` : ''}</div></li>`)}</ol><div class="pp-rowact"><button type="button" class="pp-btn" data-do="reset">Restart lab</button></div>${pass ? thanks() : ''}`;
+      <ol>${l.tasks.map((t, i) => html`<li data-s="${x.done![i] ? 'done' : 'miss'}"><span class="pp-tick" aria-hidden="true">${icon(x.done![i] ? 'check' : 'close')}</span><div><p>${md(t.text)}<span class="sr-only"> ${x.done![i] ? 'Done.' : 'Missed.'}</span></p>${!x.done![i] && t.cli ? html`<details><summary>One way to do it</summary><code>${t.cli}</code></details>` : ''}</div></li>`)}</ol><div class="pp-rowact">${pass ? nextLab() : ''}<button type="button" class="pp-btn" data-do="reset">Restart lab</button></div>${pass ? thanks() : ''}`;
+  }
+  /** The next lab in the learning order that isn't done yet. */
+  function nextLab() {
+    if (klass || !lab) return '';
+    const at = labs.findIndex((l) => l.id === lab!.id), done = doneLabs(), n = [...labs.slice(at + 1), ...labs.slice(0, at)].find((l) => !done.has(l.id));
+    return n ? html`<a id="pp-next" class="pp-btn pp-primary" href="#/lab/${n.id}">Next lab: ${n.title}</a>` : html`<a id="pp-next" class="pp-btn pp-primary" href="#/labs">All labs done. See the list</a>`;
+  }
+  /** Where a lab opens: the resource group its first task is about, so the learner starts at the work and still finds the cause alone. */
+  function labStart() {
+    const c = lab?.tasks[0].checks[0], id = c && ('child' in c ? c.of : c.resource), name = c && !('child' in c) ? c.name : undefined, r = id ? engine.list(id).find((x) => !name || eq(x.name, name)) : undefined;
+    if (r && defs.get(r.def)!.directory) return '#/home';
+    const g = r && !engine.isScope(r) ? engine.needGroup(r.group) : engine.groups().find((x) => engine.inGroup(x.name).length);
+    return g ? V.href(engine, g) : '#/home';
   }
   const thanks = () => html`${opt.profile.labComplete && canInvite() ? invite(opt.profile.url, 'Nice work. Join the community') : ''}${opt.coffee.labComplete ? coffee('Did this lab help?') : ''}`;
   /** Challenge and break-fix show the goal only. Each press gives one more step of help for the next open task. */
   function goalPanel(l: LabDef, now: number) {
-    const t = l.tasks[now];
-    return html`<p>${l.objective}</p>${hint > 0 ? html`<div class="pp-hints"><p>${md(t.text)}</p>${hint > 1 && t.hint ? html`<p>${t.hint}</p>` : ''}${hint > 2 ? html`<p>In Cloud Shell:</p>${V.command(t)}` : ''}</div>` : ''}${hint < 3 ? html`<div class="pp-rowact"><button type="button" id="pp-labhint" class="pp-btn pp-sm" data-do="hint">${['Show a hint', 'Another hint', 'Show the command'][hint]}</button></div>` : ''}`;
+    const t = l.tasks[now], one = l.tasks.length === 1, step = hint && one ? hint + 1 : hint; // With one task, the goal already says it.
+    return html`<p>${l.objective}</p>${step > 0 ? html`<div class="pp-hints">${one ? '' : html`<p>${md(t.text)}</p>`}${step > 1 && t.hint ? html`<p>${t.hint}</p>` : ''}${step > 2 ? html`<p>In Cloud Shell:</p>${V.command(t)}` : ''}</div>` : ''}${step < 3 ? html`<div class="pp-rowact"><button type="button" id="pp-labhint" class="pp-btn pp-sm" data-do="hint">${['Show a hint', 'Another hint', 'Show the command'][step]}</button></div>` : ''}`;
   }
   const copyBtn = (t: LabDef['tasks'][number]) => { const n = nameToCopy(engine, t); return n ? html`<button type="button" id="pp-copyname" class="pp-btn pp-sm" data-do="copy-name" data-name="${n}">Copy ${n}</button>` : ''; };
   function labPanel() {
@@ -202,7 +215,7 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     const done = tasks.filter(Boolean).length, now = tasks.findIndex((t) => !t), all = done === tasks.length, f = (document.activeElement as HTMLElement)?.id;
     box.innerHTML = html`<div class="pp-labhead"><button type="button" id="pp-labtoggle" data-do="lab-toggle" aria-expanded="${labOpen}"><span><small>${V.MODE[lab.mode]} lab · ${!exam ? `${done} of ${tasks.length}` : !run ? `${lab.timeLimit} min` : run.done ? 'Finished' : html`<span id="pp-clock" role="timer">${clockText()}</span>`}</small><strong>${lab.title}</strong></span>${icon('up')}</button></div>
       <div class="pp-labbar" aria-hidden="true"><i style="width:${exam ? run?.score ?? 0 : (done / tasks.length) * 100}%"></i></div>
-      <div class="pp-labbody" ${labOpen ? '' : html`hidden`}>${exam ? examPanel(lab) : html`${all ? html`<div class="pp-msg pp-msg-ok"><strong>Lab complete</strong><p>${lab.wrap}</p></div><div class="pp-rowact"><button type="button" class="pp-btn pp-sm" data-do="reset">${icon('reset')}Start again</button></div>${thanks()}` : guided ? html`<p>${lab.objective}</p>` : goalPanel(lab, now)}
+      <div class="pp-labbody" ${labOpen ? '' : html`hidden`}>${exam ? examPanel(lab) : html`${all ? html`<div class="pp-msg pp-msg-ok"><strong>Lab complete</strong><p>${lab.wrap}</p></div><div class="pp-rowact">${nextLab()}<button type="button" class="pp-btn pp-sm" data-do="reset">${icon('reset')}Start again</button></div>${thanks()}` : guided ? html`<p>${lab.objective}</p>` : goalPanel(lab, now)}
       ${guided || all ? html`<ol>${lab.tasks.map((t, i) => html`<li data-s="${tasks[i] ? 'done' : i === now ? 'now' : 'wait'}"><span class="pp-tick" aria-hidden="true">${tasks[i] ? icon('check') : i + 1}</span><div><p>${md(t.text)}${tasks[i] ? html`<span class="sr-only"> Done.</span>` : ''}</p>${i === now ? html`${t.hint ? html`<small>${t.hint}</small>` : ''}${gap ? html`<p class="pp-gap"><strong>Not done yet.</strong> ${gap}</p>` : ''}<div class="pp-rowact">${t.show ? html`<button type="button" id="pp-show" class="pp-btn pp-sm pp-primary" data-do="show" data-i="${i}">Show me</button>` : ''}${copyBtn(t)}<details><summary>With Cloud Shell</summary>${V.command(t)}${t.cli ? html`<button type="button" id="pp-runcli" class="pp-btn pp-sm" data-do="run-cli" data-i="${i}">${icon('shell')}Run this command</button>` : ''}</details></div>` : ''}</div></li>`)}</ol>` : ''}`}
       <div class="pp-rowact"><a href="#/leave-lab">${klass ? 'Back to the assignment' : 'Leave lab'}</a>${opt.embed ? html`<button type="button" class="pp-btn pp-sm" data-do="embed" data-lab="${lab.id}">${icon('code')}Share this lab</button>` : ''}</div></div>`.s;
     if (f && box.querySelector(`[id="${f}"]`)) box.querySelector<HTMLElement>(`[id="${f}"]`)!.focus();
@@ -222,11 +235,11 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
       if (page === 'lab' && labs.some((l) => l.id === a) && /^(practice|exam)$/.test(b) && /^[a-z0-9]{4,16}$/.test(c)) { task = { lab: a, mode: b as AssignMode, id: c }; try { sessionStorage.setItem(TASK_KEY, JSON.stringify(task)); } catch { /* storage blocked */ } }
       else if (!task || ['lab', 'labs', 'leave-lab', 'setup', 'leave-setup'].includes(page)) return backToClass();
     }
-    if (page === 'lab') { if (!labs.some((l) => l.id === a)) return go('#/labs'); await useEnv(a); return go('#/home', true); }
+    if (page === 'lab') { if (!labs.some((l) => l.id === a)) return go('#/labs'); await useEnv(a); return go(labStart(), true); }
     if (page === 'setup') { await useEnv(`setup:${a}`); return go('#/home', true); }
     if (page === 'leave-lab' || page === 'leave-setup') { await useEnv(null); return go(page === 'leave-lab' ? '#/labs' : '#/home', true); }
     if (page === 'first') {
-      const r = engine.list(a)[0];
+      const r = engine.list(a)[0]; lastRoute = ''; // Already on that page? Then it still has to point at the button.
       if (!r) { showTarget = ''; toast(false, 'Not ready yet', 'Finish the task before this one first.'); return go('#/home', true); }
       return go(V.href(engine, r, b, c ? [c, ...(blade ? [blade] : []), ...path] : []), true);
     }
@@ -411,7 +424,7 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
   let pending: (() => ShellResult) | null = null, hist = -1;
   function print(text: string, kind = '') { if (!text) return; const p = document.createElement('pre'); p.className = kind; p.textContent = text; log.append(p); log.scrollTop = log.scrollHeight; }
   async function toggleShell(open = $('#pp-shell').hidden) { $('#pp-shell').hidden = !open; $('#pp-shellbtn').setAttribute('aria-expanded', String(open)); if (open) { input.focus(); await getShell(); } else $('#pp-shellbtn').focus(); }
-  const show = (o: ShellResult) => { if (o.clear) log.replaceChildren(); if (o.confirm) { print(o.confirm.question); pending = o.confirm.then; } print(o.out ?? ''); print(o.error ?? '', 'err'); };
+  const show = (o: ShellResult) => { if (o.clear) log.replaceChildren(); if (o.confirm) { print(o.confirm.question); pending = o.confirm.then; } print(o.out ?? ''); print(o.error ?? '', 'err'); print(o.note ?? '', 'dim'); };
   $('#pp-shellform').addEventListener('submit', async (ev) => {
     ev.preventDefault(); const line = input.value; input.value = ''; hist = -1; print(`$ ${line}`, 'cmd');
     if (pending) { const then = pending; pending = null; if (/^y(es)?$/i.test(line.trim())) { try { show(then()); } catch (e) { if (!(e instanceof PortalError)) throw e; print(`(${e.code}) ${e.message}`, 'err'); } } else print('Cancelled. Nothing was changed.'); }

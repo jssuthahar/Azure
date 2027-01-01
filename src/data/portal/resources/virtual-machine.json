@@ -2,7 +2,8 @@
   "schemaVersion": 1,
   "id": "virtual-machine",
   "name": "Virtual machine",
-  "plural": "Virtual machines", "nameLabel": "Virtual machine name",
+  "plural": "Virtual machines",
+  "nameLabel": "Virtual machine name",
   "category": "Compute",
   "icon": "vm",
   "summary": "A computer in the cloud that you look after.",
@@ -16,13 +17,55 @@
   },
   "nameExample": "vm-web",
   "ignoredFlags": [
-    "--generate-ssh-keys"
+    "--generate-ssh-keys",
+    "--public-ip-sku"
   ],
   "tabs": [
     {
       "id": "basics",
-      "label": "Basics", "menu": { "group": "Settings", "label": "Properties" },
+      "label": "Basics",
+      "menu": {
+        "group": "Settings",
+        "label": "Properties"
+      },
       "fields": [
+        {
+          "id": "zone",
+          "label": "Availability options",
+          "type": "select",
+          "default": "1",
+          "cliDefault": "none",
+          "options": [
+            {
+              "value": "none",
+              "label": "No infrastructure redundancy required"
+            },
+            {
+              "value": "1",
+              "label": "Availability zone 1",
+              "arm": {
+                "zones[]": "1"
+              }
+            },
+            {
+              "value": "2",
+              "label": "Availability zone 2",
+              "arm": {
+                "zones[]": "2"
+              }
+            },
+            {
+              "value": "3",
+              "label": "Availability zone 3",
+              "arm": {
+                "zones[]": "3"
+              }
+            }
+          ],
+          "cli": "--zone",
+          "editable": false,
+          "help": "A zone is a separate datacenter in the region. One VM in one zone still stops if that zone fails. Put a second VM in another zone to keep going."
+        },
         {
           "id": "image",
           "label": "Image",
@@ -37,7 +80,8 @@
                 "properties.storageProfile.imageReference.publisher": "Canonical",
                 "properties.storageProfile.imageReference.offer": "ubuntu-24_04-lts",
                 "properties.storageProfile.imageReference.sku": "server",
-                "properties.storageProfile.imageReference.version": "latest"
+                "properties.storageProfile.imageReference.version": "latest",
+                "properties.osProfile.linuxConfiguration.disablePasswordAuthentication": true
               }
             },
             {
@@ -47,13 +91,26 @@
                 "properties.storageProfile.imageReference.publisher": "Canonical",
                 "properties.storageProfile.imageReference.offer": "0001-com-ubuntu-server-jammy",
                 "properties.storageProfile.imageReference.sku": "22_04-lts-gen2",
-                "properties.storageProfile.imageReference.version": "latest"
+                "properties.storageProfile.imageReference.version": "latest",
+                "properties.osProfile.linuxConfiguration.disablePasswordAuthentication": true
+              }
+            },
+            {
+              "value": "Win2022AzureEditionCore",
+              "label": "Windows Server 2022 Datacenter: Azure Edition Core",
+              "arm": {
+                "properties.storageProfile.imageReference.publisher": "MicrosoftWindowsServer",
+                "properties.storageProfile.imageReference.offer": "WindowsServer",
+                "properties.storageProfile.imageReference.sku": "2022-datacenter-azure-edition-core",
+                "properties.storageProfile.imageReference.version": "latest",
+                "properties.osProfile.windowsConfiguration.provisionVMAgent": true
               }
             }
           ],
           "cli": "--image",
           "cliRequired": true,
-          "editable": false
+          "editable": false,
+          "help": "Windows costs more per hour, because its license is part of the price."
         },
         {
           "id": "size",
@@ -93,7 +150,9 @@
           "editable": false,
           "changeError": {
             "text": "Use Resize on the overview to change the size."
-          }
+          },
+          "help": "This form starts with a small, cheap size. Cloud Shell picks Standard_D2s_v5 when you leave out --size, and that costs more than twice as much.",
+          "cliNote": "no --size was given, so this VM is a Standard_D2s_v5. It costs more than twice as much as the portal form's Standard_B2ls_v2. Add --size to choose."
         },
         {
           "id": "adminUsername",
@@ -107,14 +166,24 @@
             "pattern": "^[a-z][a-z0-9_-]{0,31}$",
             "message": "Use up to 32 lowercase letters, numbers, hyphens or underscores. Start with a letter."
           },
-          "help": "Sign-in uses an SSH key. The simulator never asks for a password.",
+          "help": "Linux signs in with an SSH key. Azure asks for a password for Windows. The simulator never asks for either.",
           "editable": false
+        },
+        {
+          "id": "webServer",
+          "label": "Web server",
+          "type": "text",
+          "system": true
         }
       ]
     },
     {
       "id": "disks",
-      "label": "Disks", "menu": { "group": "Settings", "label": "Disks" },
+      "label": "Disks",
+      "menu": {
+        "group": "Settings",
+        "label": "Disks"
+      },
       "fields": [
         {
           "id": "osDiskType",
@@ -162,7 +231,11 @@
     },
     {
       "id": "networking",
-      "label": "Networking", "menu": { "group": "Networking", "label": "Network settings" },
+      "label": "Networking",
+      "menu": {
+        "group": "Networking",
+        "label": "Network settings"
+      },
       "fields": [
         {
           "id": "vnet",
@@ -217,11 +290,19 @@
           "id": "nsgRule",
           "label": "Public inbound ports",
           "type": "select",
-          "default": "SSH",
+          "default": "AUTO",
           "options": [
+            {
+              "value": "AUTO",
+              "label": "SSH (22) for Linux, RDP (3389) for Windows"
+            },
             {
               "value": "SSH",
               "label": "SSH (port 22)"
+            },
+            {
+              "value": "RDP",
+              "label": "RDP (port 3389)"
             },
             {
               "value": "NONE",
@@ -234,7 +315,7 @@
           },
           "cli": "--nsg-rule",
           "createOnly": true,
-          "help": "Opening SSH to everyone is fine for practice, not for real work."
+          "help": "Opening SSH or RDP to everyone is fine for practice, not for real work."
         },
         {
           "id": "nicDelete",
@@ -277,10 +358,9 @@
   ],
   "armFixed": {
     "properties.storageProfile.osDisk.createOption": "FromImage",
-    "properties.osProfile.computerName": "{name}",
-    "properties.osProfile.linuxConfiguration.disablePasswordAuthentication": true
+    "properties.osProfile.computerName": "{name}"
   },
-  "armNote": "Add your own SSH public key under linuxConfiguration.ssh before you deploy this.",
+  "armNote": "Before you deploy this, add your own SSH public key under linuxConfiguration.ssh, or an adminPassword for Windows.",
   "hooks": {
     "check": "vm.check",
     "create": "vm.provision",
@@ -367,6 +447,79 @@
           "cli": "--size"
         }
       ]
+    },
+    {
+      "id": "run-command",
+      "label": "Run command",
+      "cli": "run-command invoke",
+      "help": "Run a script inside the VM, without signing in. This is how you install a web server here.",
+      "handler": "vm.runCommand",
+      "plane": "control",
+      "kind": "change",
+      "fields": [
+        {
+          "id": "commandId",
+          "label": "Command",
+          "type": "select",
+          "required": true,
+          "cliRequired": true,
+          "default": "RunShellScript",
+          "options": [
+            {
+              "value": "RunShellScript",
+              "label": "RunShellScript (Linux)"
+            },
+            {
+              "value": "RunPowerShellScript",
+              "label": "RunPowerShellScript (Windows)"
+            }
+          ],
+          "cli": "--command-id"
+        },
+        {
+          "id": "script",
+          "label": "Script",
+          "type": "text",
+          "required": true,
+          "cliRequired": true,
+          "default": "sudo apt-get update && sudo apt-get install -y nginx",
+          "cli": "--scripts",
+          "help": "For Windows use: Install-WindowsFeature -name Web-Server -IncludeManagementTools"
+        }
+      ]
+    },
+    {
+      "id": "open-port",
+      "label": "Open port",
+      "cli": "open-port",
+      "cliOnly": true,
+      "help": "Add a rule to the VM's network security group that lets a port in.",
+      "handler": "vm.openPort",
+      "plane": "control",
+      "kind": "change",
+      "fields": [
+        {
+          "id": "port",
+          "label": "Port",
+          "type": "text",
+          "required": true,
+          "cliRequired": true,
+          "default": "80",
+          "cli": "--port"
+        },
+        {
+          "id": "priority",
+          "label": "Priority",
+          "type": "number",
+          "default": 900,
+          "cli": "--priority",
+          "validation": {
+            "min": 100,
+            "max": 4096,
+            "message": "Use a number from 100 to 4096."
+          }
+        }
+      ]
     }
   ],
   "states": {
@@ -420,6 +573,13 @@
           "stopped"
         ],
         "to": "deallocated"
+      },
+      {
+        "action": "run-command",
+        "from": [
+          "running"
+        ],
+        "to": "running"
       }
     ]
   },
@@ -462,6 +622,23 @@
           ]
         }
       ]
+    },
+    {
+      "id": "browse",
+      "label": "Open a web page",
+      "help": "Opens an address the way a browser on the internet would. The VM needs a web server, and a rule that lets port 80 in.",
+      "handler": "vm.browse",
+      "shell": "curl",
+      "match": "^(https?://)?\\d{1,3}(\\.\\d{1,3}){3}(:\\d+)?(/|$)",
+      "fields": [
+        {
+          "id": "url",
+          "label": "Address",
+          "type": "text",
+          "required": true,
+          "help": "http:// and the public IP address from Overview."
+        }
+      ]
     }
   ],
   "cost": {
@@ -479,6 +656,9 @@
         "running": 1,
         "stopped": 1,
         "deallocated": 0
+      },
+      "image": {
+        "Win2022AzureEditionCore": 1.5
       }
     },
     "basis": "Compute, running all month. The disk and public IP address are separate lines."
@@ -491,7 +671,12 @@
       "section": "overview"
     }
   ],
-  "labs": ["portal-vm-first-web-server", "portal-vm-cut-the-bill", "portal-vm-still-billing", "portal-vm-exam"],
+  "labs": [
+    "portal-vm-first-web-server",
+    "portal-vm-cut-the-bill",
+    "portal-vm-still-billing",
+    "portal-vm-exam"
+  ],
   "lessons": [
     {
       "title": "Virtual machines (AZ-900)",
@@ -508,7 +693,14 @@
     "https://learn.microsoft.com/azure/virtual-machines/delete",
     "https://learn.microsoft.com/azure/virtual-machines/sizes/resize-vm",
     "https://learn.microsoft.com/azure/virtual-machines/sizes/general-purpose/bsv2-series",
-    "https://learn.microsoft.com/azure/templates/microsoft.compute/virtualmachines"
+    "https://learn.microsoft.com/azure/templates/microsoft.compute/virtualmachines",
+    "https://learn.microsoft.com/azure/virtual-machines/linux/run-command",
+    "https://learn.microsoft.com/azure/virtual-machines/windows/quick-create-cli",
+    "https://learn.microsoft.com/azure/virtual-machines/create-portal-availability-zone"
   ],
-  "lastChecked": "2027-01-01"
+  "lastChecked": "2027-01-02",
+  "cliDetails": {
+    "publicIps": "Public IP address",
+    "privateIps": "Private IP address"
+  }
 }

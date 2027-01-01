@@ -27,7 +27,8 @@ export function nimbus(a: Ask): Safe {
   // A lock set on the group is removed on the group, so link to the scope that holds it.
   const holder = a.res && h?.section === 'locks' && !a.res.locks.length ? a.engine.find(scope.id, a.res.group) ?? a.res : a.res;
   // Guided labs already show the task. The others keep it back until the first hint.
-  const level = a.hint - (a.lab?.mode === 'guided' ? 0 : 1);
+  // With one task, the goal is the task, so the first hint goes straight to the pointer.
+  const level = a.lab?.mode === 'guided' || (a.lab?.tasks.length === 1 && a.hint) ? a.hint : a.hint - 1;
   return html`
     ${code ? html`<section class="pp-n-bad"><h3>Why did that fail?</h3>${h ? html`<p>${h.why}</p><p><strong>Fix:</strong> ${h.fix}</p>${can ? html`<a class="pp-btn pp-sm" href="${href(a.engine, holder!, h.section)}">Take me there</a>` : ''}` : html`<p>The message was: ${code}</p>`}</section>` : ''}
     ${task ? html`<section><h3>${level < 0 ? 'Stuck?' : `Task ${a.now + 1}`}</h3><p>${level < 0 ? 'You have the goal. Want a pointer to the next step?' : md(task.text)}</p>${level > 0 ? html`<p>${task.hint ?? 'Read the task again slowly: every bold word is something you need to type or switch on.'}</p>` : ''}${level > 1 ? html`<p>In Cloud Shell: ${command(task)}</p>` : ''}

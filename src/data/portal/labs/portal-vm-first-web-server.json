@@ -7,9 +7,9 @@
     "AZ-900",
     "AZ-104"
   ],
-  "minutes": 12,
-  "objective": "Create a virtual machine, let web traffic reach it, then stop paying for it.",
-  "wrap": "The VM brought a network, a disk, an address and a security group with it. Deallocating stops the compute charge. The disk and the address stay on the bill until you delete them.",
+  "minutes": 15,
+  "objective": "Create a virtual machine, turn it into a web server, let visitors reach it, then stop paying for it.",
+  "wrap": "You served a real page from your own VM. It brought a network, a disk, an address and a security group with it. Deallocating stops the compute charge. The disk and the address stay on the bill until you delete them.",
   "tasks": [
     {
       "text": "Create a resource group named **rg-web**.",
@@ -43,8 +43,26 @@
       }
     },
     {
+      "text": "Install the web server **nginx** on vm-web with **Run command**.",
+      "hint": "Open the VM, choose Run command and keep the script. It updates the package list, then installs nginx.",
+      "cli": "az vm run-command invoke -g rg-web -n vm-web --command-id RunShellScript --scripts \"sudo apt-get update && sudo apt-get install -y nginx\"",
+      "checks": [
+        {
+          "resource": "virtual-machine",
+          "name": "vm-web",
+          "props": {
+            "webServer": "nginx"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/virtual-machine",
+        "target": "act-run-command"
+      }
+    },
+    {
       "text": "In its network security group, add a rule that **allows port 80** from anywhere.",
-      "hint": "Open the security group, then Inbound security rules. Use any free priority, such as 310.",
+      "hint": "First try curl http://203.0.113.10 in Cloud Shell. It times out, because port 80 is closed. Then open the security group, choose Inbound security rules and use any free priority, such as 310.",
       "cli": "az network nsg rule create -g rg-web --nsg-name vm-webNSG -n allow-http --priority 310 --destination-port-ranges 80",
       "checks": [
         {
@@ -67,8 +85,8 @@
       }
     },
     {
-      "text": "You're done for today. **Stop (deallocate)** the VM so compute isn't billed.",
-      "hint": "Shut down only would keep the charge running.",
+      "text": "Open your page with **curl http://203.0.113.10**. Then you're done for today: **stop (deallocate)** the VM so compute isn't billed.",
+      "hint": "Curl now prints the nginx welcome page. Shut down only would keep the compute charge running.",
       "cli": "az vm deallocate -n vm-web -g rg-web",
       "checks": [
         {

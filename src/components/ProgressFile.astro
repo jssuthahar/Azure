@@ -1,0 +1,35 @@
+---
+/** Save progress to a file and open it on another computer. `scope="class"`: assignment work only. `button`: the page's own button classes. */
+import type { Scope } from '../lib/progress-file';
+interface Props { scope?: Scope; button?: string; row?: string }
+const { scope = 'all', button = 'btn btn-outline', row = 'mt-4 flex flex-wrap gap-3' } = Astro.props;
+---
+<div data-progress-file data-scope={scope}>
+  <div class={row}>
+    <button type="button" class={button} data-pf-save>{scope === 'class' ? 'Save my work to a file' : 'Save progress to a file'}</button>
+    <button type="button" class={button} data-pf-open>Open a saved file</button>
+    <input type="file" accept=".json,application/json" hidden data-pf-file aria-label="Saved progress file" />
+  </div>
+  <p class="mt-3 text-sm" role="status" data-pf-note></p>
+</div>
+<script>
+  import { applyFile, makeFile, readFile, type Scope } from '../lib/progress-file';
+  document.querySelectorAll<HTMLElement>('[data-progress-file]').forEach((box) => {
+    const scope = box.dataset.scope as Scope, pick = box.querySelector<HTMLInputElement>('[data-pf-file]')!, say = (t: string) => { box.querySelector('[data-pf-note]')!.textContent = t; };
+    box.querySelector('[data-pf-save]')!.addEventListener('click', () => {
+      const f = makeFile(scope); if (!f) return say('There is nothing to save yet. Do a lesson or a lab first.');
+      const a = document.createElement('a'), url = URL.createObjectURL(new Blob([JSON.stringify(f)], { type: 'application/json' }));
+      a.href = url; a.download = `azure-${scope === 'class' ? 'class-work' : 'progress'}-${f.saved.slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      say('Saved to your downloads. Keep the file on a USB stick or send it to yourself, then open it on the next computer.');
+    });
+    box.querySelector('[data-pf-open]')!.addEventListener('click', () => pick.click());
+    pick.addEventListener('change', async () => {
+      const file = pick.files?.[0]; pick.value = ''; if (!file) return;
+      const f = readFile(await file.text().catch(() => ''));
+      if (!f) return say('That isn’t a progress file from this site, or it’s damaged. Nothing changed here.');
+      if (!applyFile(f)) return say('This browser has no room for the file. Nothing changed here.');
+      for (const e of ['progress-change', 'review-change', 'plan-change', 'notes-change', 'msdb-data-change', 'class-change']) window.dispatchEvent(new CustomEvent(e));
+      say(`Done. Your work from ${new Date(f.saved).toLocaleString()} is now in this browser too.`);
+    });
+  });
+</script>

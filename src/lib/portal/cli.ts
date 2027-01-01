@@ -6,18 +6,19 @@
 import { parse, one, has, table, type Parsed } from '../sim/admin/kit';
 import { Engine, PortalError, REGIONS, SUBSCRIPTION, ME, allFields, eq, regionName, type Result } from './engine';
 import { armJson } from './bicep';
+import { query } from './query';
 import type { ChildDef, FieldDef, ResourceDef } from './schema';
 import type { ChildState, Props, ResourceState } from './store';
 
-export interface ShellResult { out?: string; error?: string; clear?: boolean; confirm?: { question: string; then: () => ShellResult } }
+export interface ShellResult { /** A remark by the simulator, kept apart from the command's own output. */ note?: string; out?: string; error?: string; clear?: boolean; confirm?: { question: string; then: () => ShellResult } }
 type Row = Record<string, unknown>;
 interface Cmd { /** Required switches that may stand alone, without "true". */ bare?: string[]; help: string; required: string[]; optional: string[]; ignored?: string[]; example: string; run: (p: Parsed) => ShellResult }
 
-const SHORT: Record<string, string> = { '--account-name': '-a', '--database-name': '-d', '--server': '-s', '--partition-key-path': '-p', '--resource-group': '-g', '--name': '-n', '--location': '-l', '--output': '-o', '--yes': '-y', '--container-name': '-c', '--file': '-f', '--lock-type': '-t', '--plan': '-p', '--slot': '-s' };
+const SHORT: Record<string, string> = { '--account-name': '-a', '--database-name': '-d', '--server': '-s', '--partition-key-path': '-p', '--resource-group': '-g', '--name': '-n', '--location': '-l', '--output': '-o', '--yes': '-y', '--container-name': '-c', '--file': '-f', '--lock-type': '-t', '--plan': '-p', '--slot': '-s', '--show-details': '-d' };
 const EXTRA = { '-t': '--lock-type', '-p': '--plan', '-s': '--slot', '-a': '--account-name', '-d': '--database-name' };
 /** Azure uses some short flags for more than one thing. */
-const ALSO: Record<string, string> = { '--slot': '--server', '--plan': '--partition-key-path' };
-const COMMON = ['--output', '--help'];
+const ALSO: Record<string, string[]> = { '--slot': ['--server'], '--plan': ['--partition-key-path'], '--database-name': ['--show-details'] };
+const COMMON = ['--output', '--query', '--help'];
 const label = (f: string) => (SHORT[f] ? `${f}/${SHORT[f]}` : f);
 const NOPE = "isn't supported in this simulator.";
 
@@ -25,6 +26,13 @@ const NOPE = "isn't supported in this simulator.";
 const tokenize = (line: string) => [...line.matchAll(/(?:"[^"]*"|'[^']*'|[^\s"']+|["'])+/g)].map((m) => m[0].replace(/"([^"]*)"|'([^']*)'/g, (_, a, b) => a ?? b));
 const show = (p: Parsed, value: unknown, rows: Row[]): ShellResult => {
   const f = (one(p, '--output') ?? 'json').toLowerCase();
+  // With --query, every format shows the answer to the query, as the real az does.
+  if (has(p, '--query')) {
+    value = query(value, one(p, '--query') ?? ''); if (value === null && f !== 'none') return { out: f === 'json' ? '' : '' };
+    const list = Array.isArray(value) ? value : [value], text = (x: unknown) => (x === null || x === undefined ? '' : typeof x === 'object' ? JSON.stringify(x) : String(x)), cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+    if (f === 'tsv') return { out: list.map((x) => (x && typeof x === 'object' ? Object.values(x).map(text).join('\t') : text(x))).join('\n') };
+    rows = list.map((x) => (x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).filter(([, v]) => v === null || typeof v !== 'object').map(([k, v]) => [Array.isArray(x) ? `Column${Number(k) + 1}` : cap(k), text(v)])) : { Result: text(x) }));
+  }
   if (f === 'table') return { out: rows.length ? table(rows, Object.keys(rows[0])) : '' };
   if (f === 'tsv') return { out: rows.map((r) => Object.values(r).join('\t')).join('\n') };
   if (f === 'none') return { out: '' };
@@ -56,7 +64,9 @@ export class Shell {
   constructor(private e: Engine) { for (const d of e.defs.values()) this.addResource(d); this.addShared(); }
 
   /* ---------- JSON shapes ---------- */
-  private json(r: ResourceState) {
+  /** With --show-details: the extra values, under the names the real command gives them. */
+  private details(r: ResourceState): Row { const l = this.e.factsOf(r), m = this.e.def(r.def).cliDetails; return Object.fromEntries(Object.entries(m).map(([k, label]) => { const v = l.find((f) => f.label === label)?.value ?? ''; return [k, v === 'None' ? '' : v]; })); }
+  private json(r: ResourceState, details = false) {
     const d = this.e.def(r.def), who = this.e.personOf(r);
     if (who) return { id: this.e.principalId(who), ...Object.fromEntries(allFields(d).filter((f) => !f.createOnly).map((f) => [f.id, r.props[f.id]])), ...(d.directory === 'user' ? { userPrincipalName: r.name } : { displayName: r.name }) };
     const out: Row = { id: this.e.armId(r), name: r.name, type: d.armType, location: r.location };
@@ -64,10 +74,10 @@ export class Shell {
     Object.assign(out, armJson(this.e, r));
     for (const f of this.e.factsOf(r)) out[camel(f.label)] = f.value;
     if (r.state) out.powerState = this.power(r);
-    return { ...out, tags: r.tags, provisioningState: 'Succeeded' };
+    return { ...out, ...(details ? this.details(r) : {}), tags: r.tags, provisioningState: 'Succeeded' };
   }
   private power(r: ResourceState) { const s = this.e.def(r.def).states!.list.find((x) => x.id === r.state)!; return s.cli ?? s.label; }
-  private row(r: ResourceState): Row { const who = this.e.personOf(r); return who ? { Name: r.name, ObjectId: this.e.principalId(who) } : { Name: r.name, ...(this.e.isScope(r) ? {} : { ResourceGroup: r.group }), Location: r.location, Status: 'Succeeded', ...(r.state ? { PowerState: this.power(r) } : {}) }; }
+  private row(r: ResourceState, details = false): Row { const who = this.e.personOf(r); return who ? { Name: r.name, ObjectId: this.e.principalId(who) } : { Name: r.name, ...(this.e.isScope(r) ? {} : { ResourceGroup: r.group }), Location: r.location, Status: 'Succeeded', ...(r.state ? { PowerState: this.power(r) } : {}), ...(details ? Object.fromEntries(Object.entries(this.details(r)).map(([k, v]) => [k[0].toUpperCase() + k.slice(1), v])) : {}) }; }
   /** A list never shows secret values. */
   private childItem(r: ResourceState, c: ChildState, d: ChildDef) { return this.childJson(r, { ...c, props: Object.fromEntries(Object.entries(c.props).filter(([k]) => !d.fields.some((f) => f.id === k && f.secret))) }, d); }
   private childJson(r: ResourceState, c: ChildState, d: ChildDef) { const list = d.arm && (armJson(this.e, r)[d.arm.split('.').pop()!] as Row[] | undefined); return (list && list.find((x) => x.name === c.name)) ?? { name: c.name, properties: c.props }; }
@@ -86,6 +96,7 @@ export class Shell {
     const get = (p: Parsed) => e.need(d.id, called(p), loose ? undefined : one(p, '--resource-group'));
     const name = d.nameExample ?? 'my-name', rgx = loose ? '' : ' -g rg-practice', eg = `${SHORT[uses] ?? uses} ${name}${rgx}`, egNew = `${SHORT[makes] ?? makes} ${name}${rgx}`, tagged = d.directory ? [] : ['--tags'];
     const need = [...where, uses], put = (verb: NonNullable<ResourceDef['cliVerbs']>[number], cmd: Cmd) => { if (!d.cliVerbs || d.cliVerbs.includes(verb)) this.cmds.set(`${g} ${verb}`, cmd); };
+    const more = Object.keys(d.cliDetails).length ? ['--show-details'] : [];
     /** Flags that fill several fields at once. */
     const parts = (p: Parsed): Props => Object.fromEntries(d.cliParts.filter((x) => has(p, x.flag)).flatMap((x) => {
       const m = new RegExp(x.pattern, 'i').exec(one(p, x.flag) ?? ''); if (!m) throw new PortalError(`argument ${x.flag}: ${x.error}`);
@@ -98,14 +109,15 @@ export class Shell {
         const rg = one(p, '--resource-group'), group = loose ? undefined : e.needGroup(rg!);
         const location = (one(p, place) ?? group?.location ?? '').toLowerCase().replace(/\s/g, '');
         const r = e.create({ def: d.id, name: one(p, makes)!, group: group?.name, location, props: { ...creating(f, p), ...parts(p) }, tags: tagsFrom(p) }, 'cli');
-        return show(p, this.json(r), [this.row(r)]);
+        const shown = show(p, this.json(r), [this.row(r)]), notes = f.filter((x) => x.cliNote && x.cli && !has(p, x.cli)).map((x) => `Simulator note: ${x.cliNote}`);
+        return notes.length ? { ...shown, note: notes.join('\n') } : shown;
       },
     });
-    put('list', { help: `List ${d.plural.toLowerCase()}.`, required: [], optional: where, example: `az ${g} list -o table`, run: (p) => {
+    put('list', { help: `List ${d.plural.toLowerCase()}.`, required: [], optional: [...where, ...more], bare: more, example: `az ${g} list -o table`, run: (p) => {
       const rg = one(p, '--resource-group'); if (rg && !scope) e.needGroup(rg);
-      const l = e.list(d.id).filter((r) => !rg || eq(r.group, rg)); return show(p, l.map((r) => this.json(r)), l.map((r) => this.row(r)));
+      const l = e.list(d.id).filter((r) => !rg || eq(r.group, rg)); return show(p, l.map((r) => this.json(r, has(p, '--show-details'))), l.map((r) => this.row(r, has(p, '--show-details'))));
     } });
-    put('show', { help: `Show one ${low}.`, required: need, optional: [], example: `az ${g} show ${eg}`, run: (p) => { const r = get(p); return show(p, this.json(r), [this.row(r)]); } });
+    put('show', { help: `Show one ${low}.`, required: need, optional: more, bare: more, example: `az ${g} show ${eg}`, run: (p) => { const r = get(p), all = has(p, '--show-details'); return show(p, this.json(r, all), [this.row(r, all)]); } });
     put('update', { help: `Change a ${low}.`, required: need, optional: [...flags(fu.filter((x) => x.editable !== false && (!x.createOnly || x.cliOn === 'update'))), ...(d.updateTags ? tagged : [])], example: `az ${g} update ${eg}${d.directory || !d.updateTags ? '' : ' --tags env=dev'}`, run: (p) => {
       const r = get(p), patch = propsFrom(fu, p), tags = has(p, '--tags');
       if (!Object.keys(patch).length && !tags) throw new PortalError(`Nothing to update. Add a setting to change. See az ${g} update --help`);
@@ -253,10 +265,11 @@ export class Shell {
     const c = this.cmds.get(path);
     if (!c || path !== words) { const h = !c && this.help(words); return h ? { out: h } : { error: `'az ${words}' ${NOPE} Nothing was changed. Type az --help to see what is.` }; }
     const known = [...c.required, ...c.optional, ...(c.ignored ?? []), ...COMMON];
-    for (const [f, other] of Object.entries(ALSO)) if (has(p, f) && !known.includes(f) && known.includes(other) && !tokens.includes(f) && !has(p, other)) { p.flags[other] = p.flags[f]; delete p.flags[f]; }
+    for (const [f, others] of Object.entries(ALSO)) for (const other of others) if (has(p, f) && !known.includes(f) && known.includes(other) && !tokens.includes(f) && !has(p, other)) { p.flags[other] = p.flags[f]; delete p.flags[f]; }
     // Like the real az, accept the start of a flag when only one flag fits.
     for (const f of Object.keys(p.flags)) if (f.startsWith('--') && !known.includes(f)) { const hit = known.filter((k) => k.startsWith(f)); if (hit.length === 1 && !has(p, hit[0])) { p.flags[hit[0]] = p.flags[f]; delete p.flags[f]; } }
-    const odd = Object.keys(p.flags).filter((f) => !known.includes(f));
+    // Name the flag the way it was typed: -d, not the long name some other command gives it.
+    const odd = Object.keys(p.flags).filter((f) => !known.includes(f)).map((f) => (tokens.some((t) => t === f || t.startsWith(`${f}=`)) ? f : SHORT[f] && tokens.includes(SHORT[f]) ? SHORT[f] : f));
     if (odd.length) return { error: `${odd.join(', ')} ${odd.length > 1 ? "aren't" : "isn't"} supported in this simulator for 'az ${path}'. Nothing was changed. Try az ${path} --help` };
     const missing = c.required.filter((f) => !p.flags[f]?.length && !(has(p, f) && c.bare?.includes(f)));
     if (missing.length) return { error: `the following arguments are required: ${missing.map(label).join(', ')}\n\nExample\n    ${c.example}` };
@@ -266,13 +279,14 @@ export class Shell {
   private tool(t: string[]): ShellResult {
     let known = false;
     for (const d of this.e.defs.values()) for (const x of d.tests) if (x.shell === t[0]) {
-      const arg = t.filter((a, i) => i && !a.startsWith('-'))[0];
+      const words = t.filter((a, i) => i && !a.startsWith('-')), arg = words.find((a) => /[.:/]/.test(a)) ?? words[0];
       if (!arg) return { error: `${t[0]}: add a URL, such as https://${d.nameExample}.blob.core.windows.net/images/logo.png` };
       if (x.match && !new RegExp(x.match, 'i').test(arg)) { known = true; continue; }
       const r: Result = this.e.handler(x.handler)({ engine: this.e, res: this.e.list(d.id)[0], params: { [x.fields[0].id]: arg } }) as Result;
+      if (r.data?.raw) return r.ok ? { out: r.text } : { error: r.text };
       return r.ok ? { out: `HTTP ${r.title}\n${r.text}` } : { error: `HTTP ${r.title}\n${r.text}` };
     }
-    if (known) return { error: `${t[0]}: that address ${NOPE} It opens the addresses of storage, web apps, functions and container apps you made here.` };
+    if (known) return { error: `${t[0]}: that address ${NOPE} It opens the addresses of VMs, load balancers, storage, web apps, functions and container apps you made here.` };
     return { error: `${t[0]}: command not found here. This practice shell runs az and curl. Type help.` };
   }
 }

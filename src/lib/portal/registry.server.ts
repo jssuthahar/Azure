@@ -47,11 +47,16 @@ export function readPortalData(): { resources: ResourceDef[]; labs: LabDef[]; so
     if (!s.resource && resources.some((r) => [r.name, r.plural].some((n) => n.toLowerCase() === s.name.toLowerCase()))) errors.push(`coming-soon.json: ${s.name} is built, so set "resource" or remove it`);
     for (const l of s.labs) if (labs.some((x) => x.title.toLowerCase() === l.title.toLowerCase())) errors.push(`coming-soon.json: lab "${l.title}" is built, so remove it`);
   }
+  // One learning order for every list of labs and for the Next lab button: simple services first.
+  const path = JSON.parse(readFileSync(join(ROOT, 'lab-path.json'), 'utf8')) as string[], place = (l: LabDef) => path.findIndex((id) => resources.find((r) => r.id === id)?.labs.includes(l.id));
+  for (const id of path) if (!ids.has(id)) errors.push(`lab-path.json: unknown resource "${id}"`);
+  for (const l of labs) if (place(l) < 0) errors.push(`lab-path.json: no service in the list has the lab ${l.id}`);
+  labs.sort((a, b) => place(a) - place(b));
   if (errors.length) throw new Error(`Practice portal data is not valid:\n  ${errors.join('\n  ')}`);
   return { resources, labs, soon };
 }
 export const NOTICE = 'Practice portal, for education only. Nothing is created in Azure. Not affiliated with Microsoft.';
 const ORDER = ['guided', 'challenge', 'break-fix', 'exam'];
-/** Easiest kind first. With the resources, each card also says which service it belongs to. */
+/** Easiest kind first, then the learning order from lab-path.json. With the resources, each card also says which service it belongs to. */
 export const labCards = (labs: LabDef[], of: ResourceDef[] = []) => [...labs].sort((a, b) => ORDER.indexOf(a.mode) - ORDER.indexOf(b.mode)).map(({ id, title, mode, minutes, exams, objective }) => ({ id, title, mode, minutes, exams, objective, topic: [...of].sort((a, b) => Number(a.supporting) - Number(b.supporting)).find((r) => r.labs.includes(id))?.plural ?? '' }));
 export const manifest = (r: ResourceDef[]): ManifestEntry[] => r.map(({ id, name, plural, category, icon, summary, armType, nameScope, supporting, directory }) => ({ id, name, plural, category, icon, summary, armType, scope: nameScope === 'subscription', supporting, directory: !!directory }));

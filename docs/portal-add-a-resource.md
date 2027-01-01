@@ -49,6 +49,11 @@ More options for items and fields (all general, all described in `schema.ts`):
 | `cliNames`, `cliVerbs`, `locationFlag`, `updateTags`, `cliUpdate` | The real commands use other flags, or some commands don't exist |
 | `cliParts` | One flag fills several fields, such as `--condition "avg Percentage CPU > 80"` |
 | `armId` | Bicep wants the plain resource ID |
+| `cliDetails` | `list` and `show` have `--show-details` (`-d`): the real value names, and the overview line each one comes from |
+| `cliNote` on a field | The command's default may surprise, such as a dearer VM size. Cloud Shell prints the note when the flag is left out |
+| `cliOnly` on an action | A command-line shortcut that the portal has no button for, such as `az vm open-port` |
+
+`--query` works on every command that prints data (`src/lib/portal/query.ts`). It knows the common parts of JMESPath and refuses the rest.
 
 ## 3. Add a handler only if you need one
 
@@ -65,6 +70,10 @@ Don't name a resource inside `engine.ts`, `cli.ts` or `ui/`. If the engine has t
 ## 4. Add labs in `src/data/portal/labs/`
 
 One file per lab, named `portal-<topic>.json`, listed in the resource's `labs`. Modes: `guided`, `challenge`, `break-fix`, `exam` (needs `timeLimit`). Checks look at the final state, so the portal and Cloud Shell both pass. Every task needs a `cli` solution. Leave it empty only if the command before it already covers the task, or set `portalOnly` when Azure has no command for it.
+
+The order of labs, and the **Next lab** button, come from `src/data/portal/lab-path.json`: a list of services, simplest first. Add a new service with labs there, or the build stops.
+
+A lab opens at the resource group of its first task, or at Home when nothing exists yet. Don't open it at the broken resource: that gives the answer away. With one task, the first hint must point at the cause, because the goal already says what to do.
 
 Every lab that isn't an exam also needs its own page in `src/data/portal-lab-pages.ts`.
 

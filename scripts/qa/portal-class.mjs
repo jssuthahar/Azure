@@ -42,6 +42,10 @@ await go(s, `/portal/assignment/${link.hash}`); ok(/Started, 50%/.test(await s.i
 const f1 = await hand(s, 'Seat 12'), r1 = JSON.parse(readFileSync(f1, 'utf8'));
 ok(r1.learnerLabel === 'Seat 12' && r1.labs.length === 3 && r1.labs[0].done && r1.labs[0].score === 100 && r1.labs[0].minutes >= 1 && !r1.labs[1].done && r1.labs[1].score === 50 && !r1.labs[2].done, `wrong result file ${JSON.stringify(r1.labs)}`);
 
+/* ---------- the same learner at another computer ---------- */
+const [cw] = await Promise.all([s.waitForEvent('download'), s.click('[data-pf-save]')]), cwPath = await cw.path(), s2 = await open(1280); ok(!/msdb-azure-/.test(readFileSync(cwPath, 'utf8')), 'the class file holds private progress');
+await go(s2, `/portal/assignment/${link.hash}`); await s2.setInputFiles('[data-pf-file]', cwPath); await s2.waitForSelector('[data-lab="portal-vm-still-billing"][data-done=true]'); ok(/Started, 50%/.test(await s2.innerText('[data-lab="portal-storage-publish-image"]')), 'half-done work did not move to the other computer'); await s2.close();
+
 /* ---------- learner, test mode ---------- */
 const x = await open(1280, 800, 'dark'); await go(x, `/portal/assignment/${test.hash}`); await check(x, 'learner test dark');
 await x.click('[data-lab] a'); await ready(x); await x.click('[data-do=exam-start]:not([data-untimed])');
