@@ -8,6 +8,7 @@ import { Engine, PortalError, type Handler } from '../../src/lib/portal/engine';
 import { Shell } from '../../src/lib/portal/cli';
 import { emptyState, parseState } from '../../src/lib/portal/store';
 import { taskStates } from '../../src/lib/portal/checks';
+import { missing, nameToCopy, snapshot } from '../../src/lib/portal/near';
 import { bicepFor } from '../../src/lib/portal/bicep';
 import { readPortalData } from '../../src/lib/portal/registry.server';
 import { blades } from '../../src/lib/portal/ui/views';
@@ -489,4 +490,29 @@ test('a result file is read back, edits are noticed, and the newest copy wins', 
 test('the CSV is labelled as not verified and cannot start a formula', () => {
   const csv = toCsv([{ file: makeResult({ ...homework, title: 'A, "B"' }, '=HYPERLINK("x")', [{ id: 'portal-vm-exam', done: false, score: null, minutes: null, at: null }]), intact: true }], () => '+lab'), row = csv.split('\r\n')[1];
   assert.equal(row, `"A, ""B""","'=HYPERLINK(""x"")",'+lab,No,,,,,Unchanged,"Self-reported, not verified"`); assert.ok(csv.startsWith('\ufeff'));
+});
+
+/* ---------- guided labs: what is still different ---------- */
+const atStep = (id: string, n: number) => {
+  const lab = labs.find((l) => l.id === id)!, { e, sh } = fresh(); for (const c of [...lab.startState, ...lab.tasks.slice(0, n).map((t) => t.cli).filter(Boolean)]) ok(sh, c);
+  return { e, sh, t: lab.tasks[n], tell: (line: string) => { const was = snapshot(e); ok(sh, line); return missing(e, lab.tasks[n], was); } };
+};
+test('guided labs say what is different when a step stays open', () => {
+  const rg = atStep('portal-rg-project', 0);
+  assert.equal(nameToCopy(rg.e, rg.t), 'rg-website');
+  assert.equal(rg.tell('az group create -n rg-webiste -l centralindia'), 'You created rg-webiste. This step needs the name rg-website.');
+  assert.equal(atStep('portal-rg-project', 1).tell('az group update -n rg-website --tags env=prod'), 'rg-website still needs the tag env = dev.');
+  const two = atStep('portal-rg-project', 2); ok(two.sh, 'az group create -n rg-other -l eastus');
+  assert.equal(two.tell('az network vnet create -n vnet-website -g rg-other'), 'vnet-website is in rg-other. This step needs it in rg-website.');
+  assert.match(atStep('portal-storage-publish-image', 1).tell('az storage account create -n stweb0142 -g rg-web --sku Standard_LRS'), /^On stweb0142, .+ is Off\. This step needs On\.$/);
+  const box = atStep('portal-storage-publish-image', 2);
+  assert.match(box.tell('az storage container create --account-name stweb0142 -n image --public-access blob'), /^You added image \(.+\)\. This step needs images\.$/);
+  assert.match(box.tell('az storage container create --account-name stweb0142 -n images'), /^On images, .+ This step needs .+\.$/);
+  // Something unrelated to the step says nothing.
+  assert.equal(atStep('portal-storage-publish-image', 1).tell('az group create -n rg-else -l eastus'), '');
+});
+test('a name to copy is always one the open step asks for', () => {
+  let found = 0;
+  for (const lab of labs.filter((l) => l.mode === 'guided')) lab.tasks.forEach((t, i) => { const { e } = (() => { try { return atStep(lab.id, i); } catch { return { e: null }; } })(); if (!e) return; const n = nameToCopy(e, t); if (n) { found++; assert.ok(t.text.includes(`**${n}**`)); } });
+  assert.ok(found > 20, `only ${found} names`);
 });
