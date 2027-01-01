@@ -12,9 +12,10 @@
 - Privacy Policy section "Google AdSense and cookies" (`/privacy/#ads`), About "Advertising and sponsorship".
 - `npm run qa -- ads` (part of `npm run verify`) checks every rule in Part 6 with debug boxes only.
 
-- Practice portal (1 Jan 2027): `/portal/` intro page has an in-article and a multiplex slot; `/portal/app/` (the portal) and `/embed/practice-portal/` never have ads. Coffee links: intro, portal home, lab complete, footer bar, embeds. On/off for each spot: `MONETIZATION.portal` in `config.ts`; the admin portal's "Buy-me-a-coffee" switch turns all coffee links off at once.
+- Practice portal (1 Jan 2027): `/portal/` intro page has an in-article and a multiplex slot; `/portal/app/` has one small banner (`portalSmall`, switch `portal.ads.insideApp`) at the end of Home, All services and Labs, on computers only; labs, forms and `/embed/practice-portal/` never have ads. Coffee links: intro, portal home, lab complete, footer bar, embeds. On/off for each spot: `MONETIZATION.portal` in `config.ts`; the admin portal's "Buy-me-a-coffee" switch turns all coffee links off at once.
 
 ## TODO (owner)
+- [ ] AdSense: create a Display unit "Practice portal small" and paste its slot id into `units.portalSmall.slot` in `config.ts`. Nothing shows in the portal until then.
 - [ ] AdSense dashboard: replace the `/portal` URL exclusion with `/portal/app`, or Auto ads stay off on the intro page.
 - [ ] Google Analytics 4: tagged with `G-WE1YPG1387` (`src/config.ts`). In GA, set data retention and confirm Google signals stays off.
 - [ ] AdSense dashboard: Auto ads ON (anchor), vignette OFF or low, URL exclusions = `adFreePaths`, and turn on the GDPR consent message in Privacy & messaging (EEA/UK/CH). Google serves it through the same script, so no code change.

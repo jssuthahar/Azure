@@ -39,6 +39,7 @@ function allowed(host: HTMLElement, { ignoreCap = false } = {}): boolean {
   // hidden by CSS (container query, view mode, results screen not shown yet)
   if (!host.getClientRects().length) return false;
   if (unitOf(host) === 'leaderboard' && host.clientWidth < 970) return false;
+  if (unitOf(host) === 'portalSmall' && host.clientWidth < 728) return false;
   if (!ignoreCap && counts(unitOf(host)) && inContent >= M.maxInContentAdsPerPage) return false;
   return true;
 }
@@ -204,6 +205,12 @@ function boot() {
   };
   addEventListener('scroll', retry, { once: true, passive: true });
   setTimeout(retry, 1500);
+
+  // The practice portal changes screens without loading a page: look again when it shows or hides its slot.
+  // A filled slot is only hidden and shown, never requested again.
+  document.addEventListener('msdb-ad-check', () => {
+    for (const h of hosts) if (!h.hidden && h.dataset.adState !== 'filled') { delete h.dataset.adState; settle(h); io?.unobserve(h); watch(h); }
+  });
 
   // Viewport rules are re-checked on resize: drop ads that no longer fit, try ones that now do.
   let t = 0;

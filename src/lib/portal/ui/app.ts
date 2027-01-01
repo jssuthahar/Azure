@@ -208,9 +208,11 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
   }
   function paint(v: V.View, fresh: boolean) {
     const main = $('#pp-main'), id = (document.activeElement as HTMLElement)?.id;
-    main.innerHTML = html`<h1 id="pp-h" tabindex="-1">${v.title}</h1>${v.body}`.s;
+    $('#pp-view').innerHTML = html`<h1 id="pp-h" tabindex="-1">${v.title}</h1>${v.body}`.s;
     const cur = $<HTMLSelectElement>('#pp-currency'); if (cur) cur.value = getCurrency();
     const page = parts()[1] ?? 'home';
+    // The one small ad: never in a lab, an exam or a shared setup, and only under screens people read.
+    const ad = $('#pp-ad'); if (ad) { ad.hidden = !!lab || !!setup || !['home', 'services', 'labs'].includes(page); document.dispatchEvent(new Event('msdb-ad-check')); }
     root.querySelectorAll('.pp-rail a').forEach((l) => { const on = l.getAttribute('href') === location.hash || l.getAttribute('href') === `#/${page}`; if (on) l.setAttribute('aria-current', 'page'); else l.removeAttribute('aria-current'); });
     document.title = `${v.title} | Practice portal`;
     // Inside someone else's page, taking focus on load would pull their page down to the frame.

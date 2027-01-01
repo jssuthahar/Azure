@@ -10,6 +10,8 @@ import EmbedButton from '../../components/EmbedButton.astro';
 import SupportCoffee from '../../components/SupportCoffee.astro';
 import '../../styles/portal-app.css';
 import { SITE } from '../../config';
+import BrandLine from '../../components/BrandLine.astro';
+import { PORTAL_ANSWER, PORTAL_FAQ, PORTAL_VERIFIED, SOURCES, STEPS, WAYS } from '../../data/portal-seo';
 import { MONETIZATION } from '../../lib/monetization/config';
 import { readPortalData, manifest, labCards, NOTICE } from '../../lib/portal/registry.server';
 import { icon } from '../../lib/portal/ui/html';
@@ -17,19 +19,21 @@ import { MODE, soonLabs } from '../../lib/portal/ui/views';
 
 const { resources, labs, soon } = readPortalData();
 const man = manifest(resources).filter((m) => !m.supporting), cards = labCards(labs), guided = cards.filter((l) => l.mode === 'guided'), on = MONETIZATION.portal, app = '/portal/app/';
-const schema = [{ '@type': 'WebApplication', name: 'Practice Azure portal', url: `${SITE.url}/portal/`, applicationCategory: 'EducationalApplication', operatingSystem: 'Any (web browser)', isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' }, description: 'A free practice portal and Cloud Shell in the browser for learning Azure. Nothing is created in Azure. Not affiliated with Microsoft.' }];
+const schema = [{ '@type': 'WebApplication', name: 'Practice Azure portal', url: `${SITE.url}/portal/`, applicationCategory: 'EducationalApplication', operatingSystem: 'Any (web browser)', isAccessibleForFree: true, featureList: ['Azure portal simulator', 'Cloud Shell with Azure CLI commands', 'Guided, challenge, break-fix and exam labs', 'Sample cost meter'], offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' }, description: 'A free practice portal and Cloud Shell in the browser for learning Azure. Nothing is created in Azure. Not affiliated with Microsoft.' },
+  { '@type': 'FAQPage', mainEntity: PORTAL_FAQ.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
+  { '@type': 'ItemList', name: 'Free Azure labs in the practice portal', numberOfItems: cards.length, itemListElement: cards.map((l, i) => ({ '@type': 'ListItem', position: i + 1, name: l.title })) }];
 ---
 <Base
-  title="Practice Azure portal: free, no account needed"
-  description="Create, use, break and fix Azure resources in your browser with a free practice portal and Cloud Shell. No Azure account and no bill."
+  title="Practice Azure Free: Portal Simulator and Labs, No Card"
+  description="Practice Azure for free without a credit card. Use a simulated Azure portal, Cloud Shell and hands-on labs for AZ-900 and AZ-104 in your browser."
   breadcrumbs={[{ name: 'Home', url: '/' }, { name: 'Practice portal', url: '/portal/' }]}
   schema={schema}
   startPopup={false}
 >
   <div class="mx-auto max-w-6xl px-4 py-10 sm:py-14">
     <section class="pp-hero"><div>
-    <h1 class="text-3xl font-extrabold tracking-tight sm:text-5xl">Practice Azure portal</h1>
-    <p class="mt-4 max-w-2xl text-lg">Create resources, break them and fix them, by portal or Cloud Shell. Free, in your browser, with no Azure account.</p>
+    <h1 class="text-3xl font-extrabold tracking-tight sm:text-5xl">Practice Azure portal: free, with no credit card</h1>
+    <p class="mt-4 max-w-2xl text-lg">Create resources, break them and fix them, by portal or Cloud Shell. No Azure account, no bill.</p>
     <div class="mt-6 flex flex-wrap gap-3">
       <a class="big-btn" href={`${app}#/home`}>Open the portal</a>
       {guided[0] && <a class="big-btn big-btn-light" href={`${app}#/lab/${guided[0].id}`}>Start a guided lab</a>}
@@ -43,6 +47,10 @@ const schema = [{ '@type': 'WebApplication', name: 'Practice Azure portal', url:
       <div class="pp-mock-row"><Fragment set:html={icon('shell').s} /><code>az lock delete -n keep -g rg-web</code></div>
     </div></section>
 
+    <h2 class="mt-12 text-2xl font-bold">Can I practice Azure for free?</h2>
+    <div class="answer-box mt-4" data-speakable><p class="answer-text">{PORTAL_ANSWER}</p></div>
+    <div class="mt-3"><BrandLine variant="byline" /></div>
+
     <h2 class="mt-12 text-2xl font-bold">What you can create</h2>
     <ul class="pp-intro-list">
       {man.map((m) => <li><a href={`${app}#/create/${m.id}`}><Fragment set:html={icon(m.icon).s} /><strong>{m.name}</strong><span>{m.summary}</span></a></li>)}
@@ -55,6 +63,17 @@ const schema = [{ '@type': 'WebApplication', name: 'Practice Azure portal', url:
     </ul>
     {soon.length > 0 && <Fragment><h2 class="mt-10 text-2xl font-bold">Coming soon</h2><div class="pp-soonwrap" set:html={soonLabs(soon).s} /></Fragment>}
 
+    <h2 class="mt-12 text-2xl font-bold">How to practice Azure, step by step</h2>
+    <ol class="ps-steps">{STEPS.map(([t, d]) => <li><strong>{t}</strong><span>{d}</span></li>)}</ol>
+    <p class="mt-4">New to a topic? Read the lesson first: <a class="ps-a" href="/az-900/azure-architecture-and-services/virtual-machines/">virtual machines</a>, <a class="ps-a" href="/az-900/azure-architecture-and-services/storage-accounts/">storage accounts</a> or <a class="ps-a" href="/az-900/management-and-governance/resource-locks/">resource locks</a>. Then use the <a class="ps-a" href="/az-104/labs/">AZ-104 labs</a>.</p>
+
+    <h2 class="mt-12 text-2xl font-bold">Free ways to practice Azure, compared</h2>
+    <div class="ps-wrap" tabindex="0" role="region" aria-label="Free ways to practice Azure, compared"><table class="ps-table">
+      <thead><tr><th scope="col">Option</th><th scope="col">Credit card</th><th scope="col">Cost</th><th scope="col">Best for</th></tr></thead>
+      <tbody>{WAYS.map(([n, ...c]) => <tr><th scope="row">{n}</th>{c.map((x) => <td>{x}</td>)}</tr>)}</tbody>
+    </table></div>
+    <p class="mt-3 text-sm text-muted">Checked on {PORTAL_VERIFIED}: {SOURCES.map((s, i) => <Fragment>{i > 0 && ', '}<a class="ps-a" href={s.u} target="_blank" rel="noopener">{s.t}<span class="sr-only"> (opens in a new tab)</span></a></Fragment>)}.</p>
+
     {on.embed && <section aria-labelledby="embed-h">
       <h2 class="mt-10 text-2xl font-bold" id="embed-h">Use it on your website</h2>
       <p class="mt-3 max-w-2xl">Copy one line of code into your blog, course or LMS. To share something you've built, open the portal and choose <strong>Embed or share</strong>. Every lab can be embedded the same way. Visitors need no account, and their work stays in their own browser.</p>
@@ -64,7 +83,18 @@ const schema = [{ '@type': 'WebApplication', name: 'Practice Azure portal', url:
       </ul>
     </section>}
 
+    <h2 class="mt-12 text-2xl font-bold" id="faq">Questions people ask</h2>
+    <div class="ps-faq">{PORTAL_FAQ.map((f) => <details><summary><h3>{f.q}</h3></summary><p>{f.a}</p></details>)}</div>
+
     {on.coffee.intro && <SupportCoffee variant="strip" inPage class="mt-12" />}
     {on.ads.pageEnd && <AdSlot unit="multiplex" />}
   </div>
 </Base>
+
+<style>
+  .ps-a { text-decoration: underline; text-underline-offset: 3px; color: var(--accent-deep); }
+  .ps-steps { display: grid; gap: .75rem; margin-top: 1rem; padding: 0; list-style: none; counter-reset: s; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+  .ps-steps li { counter-increment: s; display: grid; gap: .3rem; align-content: start; padding: 1rem 1.1rem; border: 1px solid var(--border); border-radius: 16px; background: var(--card); } .ps-steps li::before { content: counter(s); font-size: 1.4rem; font-weight: 800; color: var(--accent-deep); } .ps-steps span { color: var(--text-muted); }
+  .ps-wrap { margin-top: 1rem; overflow-x: auto; border: 1px solid var(--border); border-radius: 16px; background: var(--card); } .ps-table { width: 100%; min-width: 40rem; border-collapse: collapse; } .ps-table :is(th, td) { padding: .8rem 1rem; text-align: left; vertical-align: top; } .ps-table tbody tr { border-top: 1px solid var(--border); } .ps-table tbody tr:first-child { background: var(--accent-soft); }
+  .ps-faq { margin-top: .75rem; } .ps-faq details { border-top: 1px solid var(--border); padding: .85rem 0; } .ps-faq summary { cursor: pointer; min-height: 2.25rem; } .ps-faq h3 { display: inline; font-size: 1.05rem; font-weight: 700; } .ps-faq p { margin-top: .5rem; max-width: 46rem; line-height: 1.6; color: var(--text-muted); }
+</style>

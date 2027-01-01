@@ -18,7 +18,7 @@ const WIDTHS = [375, 768, 1024, 1280, 1440];
 
 const lesson = lessonUrls().find((u) => u.startsWith('/az-900/')) ?? lessonUrls()[0];
 const REF = ['/az-900/glossary/', '/az-900/services/', '/az-900/services/app-service/', '/az-900/compare/', '/az-900/compare/azure-vs-aws/', '/az-900/', '/portal/'];
-const AD_FREE = ['/az-900/mock-exam/', '/az-900/labs/', '/az-900/interview/', '/az-900/practice/', '/az-900/3d-explorer/', '/simulator/', '/progress/', '/certificate/', '/privacy/', '/terms/', '/sponsor/', '/portal/app/'];
+const AD_FREE = ['/az-900/mock-exam/', '/az-900/labs/', '/az-900/interview/', '/az-900/practice/', '/az-900/3d-explorer/', '/simulator/', '/progress/', '/certificate/', '/privacy/', '/terms/', '/sponsor/'];
 
 const browser = await launch();
 const open = async (w, init) => {
@@ -71,6 +71,26 @@ const count = (p) => p.evaluate(() => ({
     check(hosts === 0 && c.units.length === 0, `${u}: ad-free page has ${hosts} slot(s)`);
     check(c.mode === 'off' && !c.script, `${u}: ad-free page still loads AdSense (mode ${c.mode})`);
   }
+  await ctx.close();
+}
+
+// 1b · practice portal: one small ad at the end of Home, All services and Labs, on computers only, 150px from any control.
+// Never in a lab, an exam, a form, a resource list, or an embed. Showing it again never asks for a new ad.
+for (const w of [1360, 390]) {
+  const { ctx, p } = await open(w);
+  await p.goto(BASE + '/portal/app/?ads=debug#/home', { waitUntil: 'domcontentloaded' });
+  await p.waitForSelector('#portal-app[data-ready]'); await ready(p);
+  for (const [h, want] of [['#/home', 1], ['#/services', 1], ['#/create/storage-account/basics', 0], ['#/labs', 1], ['#/cost', 0], ['#/all', 0], ['#/home', 1], ['#/lab/portal-storage-publish-image', 0], ['#/lab/portal-vm-exam', 0]]) {
+    await p.evaluate((x) => { location.hash = x; }, h); await p.waitForTimeout(400);
+    await p.evaluate(() => { const m = document.querySelector('#pp-main'); m.scrollTop = m.scrollHeight; }); await p.waitForTimeout(500);
+    const r = await p.evaluate(() => {
+      const ads = [...document.querySelectorAll('.ad-wrap')], a = ads.find((x) => x.getClientRects().length), q = a?.getBoundingClientRect();
+      const gap = !q ? 0 : Math.min(...[...document.querySelectorAll('#pp-main :is(a, button, input, select)')].map((e) => e.getBoundingClientRect()).filter((e) => e.width).map((e) => Math.max(q.top - e.bottom, e.top - q.bottom)));
+      return { n: a ? 1 : 0, total: ads.length, gap, script: !!document.querySelector('script[src*="googlesyndication"]') };
+    });
+    check(r.n === (w > 1000 ? want : 0), `portal ${h} @${w}: ${r.n} ad(s)`); check(r.total <= 1, `portal ${h} @${w}: the ad was requested again`); check(!r.n || r.gap >= 149, `portal ${h} @${w}: a control is ${Math.round(r.gap)}px from the ad`); check(!r.script, 'portal: AdSense loaded in debug mode');
+  }
+  await p.goto(BASE + '/embed/practice-portal/?ads=debug#/home'); await p.waitForSelector('#portal-app[data-ready]'); check(await p.locator('.ad-host').count() === 0, 'the embed has an ad slot');
   await ctx.close();
 }
 

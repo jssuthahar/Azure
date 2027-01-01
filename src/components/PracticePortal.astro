@@ -2,8 +2,9 @@
 /** The practice portal itself. Used by /portal/app/ and, with `embedded`, by /embed/practice-portal/. */
 import '../styles/portal-app.css';
 import BrandLine from './BrandLine.astro';
+import AdSlot from './monetization/AdSlot.astro';
 import NimbusBot from './NimbusBot.astro';
-import { BRAND } from '@msdevbuild/config';
+import { BRAND, NETWORK } from '@msdevbuild/config';
 import { SITE, SUPPORT } from '../config';
 import { MONETIZATION } from '../lib/monetization/config';
 import { readPortalData, manifest, labCards, NOTICE } from '../lib/portal/registry.server';
@@ -14,7 +15,8 @@ const on = MONETIZATION.portal, { resources, labs, soon } = readPortalData(), ma
 const coffee = on.coffee, footerCoffee = embedded ? coffee.embeds : coffee.footer;
 const options = { site: SITE.url, embedded, embed: on.embed && !embedded, breaks: on.breaks.on && !embedded ? { everyMinutes: on.breaks.everyMinutes, maxPerDay: on.breaks.maxPerDay } : null, profile: { url: BRAND.myProfile, home: on.profile.home && !embedded, labComplete: on.profile.labComplete && !embedded, breakCard: on.profile.breakCard }, coffee: { url: SUPPORT.url, label: SUPPORT.label, home: coffee.home && !embedded, labComplete: coffee.labComplete && (!embedded || coffee.embeds) } };
 const rail = [['#/home', 'home', 'Home', 'Home'], ['#/services', 'grid', 'All services', 'Services'], ['#/all', 'list', 'All resources', 'Resources'], [`#/list/${man.find((m) => m.scope)!.id}`, 'group', 'Resource groups', 'Groups'], ['#/cost', 'cost', 'Cost', 'Cost'], ['#/labs', 'lab', 'Labs', 'Labs']];
-const places = [['#/home', 'grid', 'Portal home'], ['/', 'home', 'MSDEVBUILD home'], ['/portal/', 'sub', 'About this portal'], ['/certifications/', 'list', 'Certification courses'], ['/progress/', 'check', 'My progress']];
+const mainHome = NETWORK.find((n) => n.id === 'home')!.href;
+const places = [['#/home', 'grid', 'Portal home'], [mainHome, 'home', 'MSDEVBUILD home'], ['/', 'vm', 'Azure site home'], ['/portal/', 'sub', 'About this portal'], ['/certifications/', 'list', 'Certification courses'], ['/progress/', 'check', 'My progress']];
 ---
 <div id="portal-app" class="pp" data-manifest={JSON.stringify(man)} data-labs={JSON.stringify(cards)} data-soon={JSON.stringify(soon)} data-options={JSON.stringify(options)} data-no-annotate>
   <header class="pp-top">
@@ -38,11 +40,12 @@ const places = [['#/home', 'grid', 'Portal home'], ['/', 'home', 'MSDEVBUILD hom
   </header>
   <nav class="pp-rail" aria-label="Portal">
     {rail.map(([h, i, t, s]) => <a href={h} data-wide={i === 'group' ? '' : undefined}><Fragment set:html={icon(i).s} /><span class="pp-full">{t}</span><span class="pp-short">{s}</span></a>)}
-    {!embedded && <a class="pp-site" href="/" data-wide><Fragment set:html={icon('exit').s} /><span class="pp-full">MSDEVBUILD home</span><span class="pp-short">Site home</span></a>}
+    {!embedded && <a class="pp-site" href={mainHome} data-wide><Fragment set:html={icon('exit').s} /><span class="pp-full">MSDEVBUILD home</span><span class="pp-short">Site home</span></a>}
     {options.embed && <button type="button" data-do="embed" data-wide><Fragment set:html={icon('code').s} /><span class="pp-full">Embed or share</span><span class="pp-short">Embed</span></button>}
     <button type="button" data-do="reset"><Fragment set:html={icon('reset').s} /><span class="pp-full" id="pp-reset-t">Reset environment</span><span class="pp-short" id="pp-reset-s">Reset</span></button>
   </nav>
-  <main class="pp-main" id="pp-main"><h1 id="pp-h" tabindex="-1">Practice portal</h1><p>Loading…</p></main>
+  <main class="pp-main" id="pp-main"><div id="pp-view"><h1 id="pp-h" tabindex="-1">Practice portal</h1><p>Loading…</p></div>
+    {!embedded && on.ads.insideApp && <div id="pp-ad" hidden><AdSlot unit="portalSmall" guard /></div>}</main>
   <aside class="pp-lab" id="pp-lab" aria-label="Lab" hidden></aside>
   <section class="pp-shell" id="pp-shell" aria-label="Cloud Shell" hidden>
     <div class="pp-shellhead"><strong>Cloud Shell</strong><small>Tab completes · ↑ history · Esc closes</small><button type="button" class="pp-ib" data-do="shell" aria-label="Close Cloud Shell"><Fragment set:html={icon('close').s} /></button></div>

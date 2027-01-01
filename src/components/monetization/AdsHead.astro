@@ -16,23 +16,25 @@
  *   debug = ?ads=debug: grey labelled boxes, no request to Google (never click live ads)
  *   off   = nothing, and no reserved space
  */
-import { MONETIZATION, LIVE_HOST, isAdFreePath } from '../../lib/monetization/config';
+import { MONETIZATION, LIVE_HOST, isAdFreePath, isPlaceholder, isPortalApp } from '../../lib/monetization/config';
 import { SUPPORTER_KEY } from '../../lib/monetization/supporter';
 const adFree = !MONETIZATION.adsEnabled || isAdFreePath(Astro.url.pathname);
+// The portal app has one slot only. Until that slot exists, don't load Google's script there at all.
+const waiting = isPortalApp(Astro.url.pathname) && isPlaceholder(MONETIZATION.units.portalSmall.slot);
 const client = MONETIZATION.adClient;
 const liveHost = LIVE_HOST;
 const supporterKey = SUPPORTER_KEY;
 const supporterAdFree = MONETIZATION.supporterAdFree;
 ---
 <meta name="google-adsense-account" content={client} />
-<script is:inline define:vars={{ adFree, client, liveHost, supporterKey, supporterAdFree }}>
+<script is:inline define:vars={{ adFree, waiting, client, liveHost, supporterKey, supporterAdFree }}>
   (() => {
     const d = document.documentElement;
     let sup = false;
     try { sup = supporterAdFree && localStorage.getItem(supporterKey) === '1'; } catch {}
     const debug = /[?&]ads=debug\b/.test(location.search);
     const live = location.hostname === liveHost;
-    const on = !adFree && !sup && navigator.onLine !== false && (live || debug);
+    const on = !adFree && !sup && navigator.onLine !== false && (debug || (live && !waiting));
     d.dataset.ads = on ? (debug ? 'debug' : 'live') : 'off';
     if (on && !debug) {
       const s = document.createElement('script');

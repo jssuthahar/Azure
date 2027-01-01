@@ -12,7 +12,7 @@
 import { SUPPORT } from '../../config';
 import { ADSENSE } from '@msdevbuild/config';
 
-export type UnitKey = 'inArticle' | 'multiplex' | 'leaderboard' | 'sidebar';
+export type UnitKey = 'inArticle' | 'multiplex' | 'leaderboard' | 'sidebar' | 'portalSmall';
 
 export interface AdUnit {
   slot: string;
@@ -65,6 +65,16 @@ export const MONETIZATION = {
       minViewport: 1200,
       size: '300 × 600 (responsive vertical)',
     },
+    portalSmall: {
+      // One small banner at the end of three practice portal screens (see portal.ads.insideApp below).
+      // TODO: in AdSense create a Display unit "Practice portal small" and paste its slot id here. Until then nothing shows.
+      slot: 'SLOT_ID_PORTAL_SMALL',
+      attrs: {},
+      style: 'display:inline-block;width:728px;height:90px',
+      minHeight: { desktop: 90, mobile: 0 },
+      minViewport: 1024,
+      size: '728 × 90',
+    },
   } satisfies Record<UnitKey, AdUnit>,
 
   /**
@@ -75,7 +85,7 @@ export const MONETIZATION = {
    */
   adFreePaths: [
     // '/portal' left the list on 1 Jan 2027 (owner's decision): the intro page /portal/ may show ads.
-    // The practice portal itself is /portal/app/, which '/app' below keeps ad-free.
+    // The practice portal itself is /portal/app/. '/app' below keeps it ad-free unless portal.ads.insideApp is on.
     '/simulations', '/labs', '/3d', '/cloud-shell', '/what-if',
     '/mock-exam', '/interview', '/flashcards',
     '/progress', '/badges', '/certificate',
@@ -86,10 +96,12 @@ export const MONETIZATION = {
   /**
    * Practice portal (/portal/). One switch per spot: true = on, false = off.
    * The coffee spots also follow "Buy-me-a-coffee" in admin.msdevbuild.com, which turns all of them off at once.
-   * Ads only ever run on the intro page: never in the portal, labs or embeds.
+   * insideApp (owner's request, 1 Jan 2027): one small banner at the very end of the Home, All services and Labs
+   * screens, on computers only. Never in a lab, exam, form, resource page, embed or on a phone. Keep /portal/app in
+   * the AdSense URL exclusions, so Google's own Auto ads never open over the portal.
    */
   portal: {
-    ads: { afterServices: true, pageEnd: true },
+    ads: { afterServices: true, pageEnd: true, insideApp: true },
     coffee: { intro: true, home: true, labComplete: true, footer: true, embeds: true },
     /** "Take a short break" card with the coffee ask. Never in labs, exams or embeds. Never an ad: AdSense forbids ads in pop-ups. */
     breaks: { on: true, everyMinutes: 20, maxPerDay: 3 },
@@ -138,8 +150,11 @@ export const isPlaceholder = (v: string | null | undefined) => !v || /PLACEHOLDE
 /** Where "support the site" links go: the supporter checkout once it exists, Buy Me a Coffee until then. */
 export const supportUrl = () => (isPlaceholder(MONETIZATION.supporter.checkoutUrl) ? SUPPORT.url : MONETIZATION.supporter.checkoutUrl);
 
+export const isPortalApp = (pathname: string) => /^\/portal\/app\/?$/.test(pathname);
+
 /** Does this path get no ads at all? */
 export function isAdFreePath(pathname: string): boolean {
+  if (MONETIZATION.portal.ads.insideApp && isPortalApp(pathname)) return false;
   const segs = pathname.split('/').filter(Boolean).map((s) => s.toLowerCase());
   return MONETIZATION.adFreePaths.some((p) => {
     const want = p.replace(/^\//, '').toLowerCase();

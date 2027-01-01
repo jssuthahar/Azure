@@ -30,7 +30,7 @@ export const VERSUS: Versus[] = [
       ['Describe features of generative AI workloads on Azure', '20–25%'],
     ] },
     next: 'ai-901',
-    title: 'AI-900 vs AI-901: What Changed in 2026 | MSDEVBUILD',
+    title: 'AI-900 vs AI-901: What Changed in the New Exam | MSDEVBUILD',
     description: 'AI-900 vs AI-901 side by side: the old five describe-only domains against the new hands-on Foundry exam. What was added, what was dropped and what to study.',
     h1: 'AI-900 vs AI-901: what changed, and what to study now',
     answer: 'AI-901 replaced AI-900 on 30 June 2026 and earns the same Azure AI Fundamentals certification. AI-900 asked you to describe AI services across five domains. AI-901 has two domains, and more than half of it is building with Microsoft Foundry: prompts, a chat client with the Foundry SDK, a single agent, speech, vision and Content Understanding. It also expects basic Python.',
