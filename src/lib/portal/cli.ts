@@ -4,17 +4,19 @@
  * Anything the simulator can't do says so. It never pretends to succeed.
  */
 import { parse, one, has, table, type Parsed } from '../sim/admin/kit';
-import { Engine, PortalError, REGIONS, SUBSCRIPTION, ME, allFields, eq, type Result } from './engine';
+import { Engine, PortalError, REGIONS, SUBSCRIPTION, ME, allFields, eq, regionName, type Result } from './engine';
 import { armJson } from './bicep';
 import type { ChildDef, FieldDef, ResourceDef } from './schema';
 import type { ChildState, Props, ResourceState } from './store';
 
 export interface ShellResult { out?: string; error?: string; clear?: boolean; confirm?: { question: string; then: () => ShellResult } }
 type Row = Record<string, unknown>;
-interface Cmd { help: string; required: string[]; optional: string[]; ignored?: string[]; example: string; run: (p: Parsed) => ShellResult }
+interface Cmd { /** Required switches that may stand alone, without "true". */ bare?: string[]; help: string; required: string[]; optional: string[]; ignored?: string[]; example: string; run: (p: Parsed) => ShellResult }
 
-const SHORT: Record<string, string> = { '--resource-group': '-g', '--name': '-n', '--location': '-l', '--output': '-o', '--yes': '-y', '--container-name': '-c', '--file': '-f', '--lock-type': '-t', '--plan': '-p', '--slot': '-s' };
-const EXTRA = { '-t': '--lock-type', '-p': '--plan', '-s': '--slot' };
+const SHORT: Record<string, string> = { '--account-name': '-a', '--database-name': '-d', '--server': '-s', '--partition-key-path': '-p', '--resource-group': '-g', '--name': '-n', '--location': '-l', '--output': '-o', '--yes': '-y', '--container-name': '-c', '--file': '-f', '--lock-type': '-t', '--plan': '-p', '--slot': '-s' };
+const EXTRA = { '-t': '--lock-type', '-p': '--plan', '-s': '--slot', '-a': '--account-name', '-d': '--database-name' };
+/** Azure uses some short flags for more than one thing. */
+const ALSO: Record<string, string> = { '--slot': '--server', '--plan': '--partition-key-path' };
 const COMMON = ['--output', '--help'];
 const label = (f: string) => (SHORT[f] ? `${f}/${SHORT[f]}` : f);
 const NOPE = "isn't supported in this simulator.";
@@ -43,7 +45,9 @@ const flags = (fields: FieldDef[]) => fields.filter((f) => f.cli).map((f) => f.c
 /** While creating: what was typed, plus the values the real command picks when a setting is left out. */
 const creating = (fields: FieldDef[], p: Parsed): Props => ({ ...Object.fromEntries(fields.filter((f) => f.cliDefault !== undefined).map((f) => [f.id, f.cliDefault!])), ...propsFrom(fields, p) });
 const must = (f: FieldDef) => f.cliRequired || (f.required && f.default === undefined && f.cliDefault === undefined);
-const sample = (fields: FieldDef[]) => fields.filter((f) => f.cli && must(f)).map((f) => ` ${f.cli} ${f.options?.[0].value ?? f.validation?.min ?? 'my-name'}`).join('');
+const sample = (fields: FieldDef[]) => fields.filter((f) => f.cli && must(f)).map((f) => f.type === 'toggle' ? ` ${f.cli}` : ` ${f.cli} ${f.source === 'people' ? ME : f.options?.[0].value ?? f.validation?.min ?? 'my-name'}`).join('');
+/** A flag with a value that fits it, for the example of an update command. */
+const change = (f?: FieldDef) => (f ? ` ${f.cli} ${f.type === 'toggle' ? 'true' : f.options?.at(-1)?.value ?? f.validation?.min ?? 'my-name'}` : '');
 const camel = (s: string) => s.replace(/\W+(\w)/g, (_, c) => c.toUpperCase()).replace(/^\w/, (c) => c.toLowerCase());
 const tagsFrom = (p: Parsed) => Object.fromEntries((p.flags['--tags'] ?? []).map((t) => { const i = t.indexOf('='); return i < 0 ? [t, ''] : [t.slice(0, i), t.slice(i + 1)]; }));
 
@@ -53,7 +57,9 @@ export class Shell {
 
   /* ---------- JSON shapes ---------- */
   private json(r: ResourceState) {
-    const d = this.e.def(r.def), out: Row = { id: this.e.armId(r), name: r.name, type: d.armType, location: r.location };
+    const d = this.e.def(r.def), who = this.e.personOf(r);
+    if (who) return { id: this.e.principalId(who), ...Object.fromEntries(allFields(d).filter((f) => !f.createOnly).map((f) => [f.id, r.props[f.id]])), ...(d.directory === 'user' ? { userPrincipalName: r.name } : { displayName: r.name }) };
+    const out: Row = { id: this.e.armId(r), name: r.name, type: d.armType, location: r.location };
     if (!this.e.isScope(r)) out.resourceGroup = r.group;
     Object.assign(out, armJson(this.e, r));
     for (const f of this.e.factsOf(r)) out[camel(f.label)] = f.value;
@@ -61,7 +67,7 @@ export class Shell {
     return { ...out, tags: r.tags, provisioningState: 'Succeeded' };
   }
   private power(r: ResourceState) { const s = this.e.def(r.def).states!.list.find((x) => x.id === r.state)!; return s.cli ?? s.label; }
-  private row(r: ResourceState): Row { return { Name: r.name, ...(this.e.isScope(r) ? {} : { ResourceGroup: r.group }), Location: r.location, Status: 'Succeeded', ...(r.state ? { PowerState: this.power(r) } : {}) }; }
+  private row(r: ResourceState): Row { const who = this.e.personOf(r); return who ? { Name: r.name, ObjectId: this.e.principalId(who) } : { Name: r.name, ...(this.e.isScope(r) ? {} : { ResourceGroup: r.group }), Location: r.location, Status: 'Succeeded', ...(r.state ? { PowerState: this.power(r) } : {}) }; }
   /** A list never shows secret values. */
   private childItem(r: ResourceState, c: ChildState, d: ChildDef) { return this.childJson(r, { ...c, props: Object.fromEntries(Object.entries(c.props).filter(([k]) => !d.fields.some((f) => f.id === k && f.secret))) }, d); }
   private childJson(r: ResourceState, c: ChildState, d: ChildDef) { const list = d.arm && (armJson(this.e, r)[d.arm.split('.').pop()!] as Row[] | undefined); return (list && list.find((x) => x.name === c.name)) ?? { name: c.name, properties: c.props }; }
@@ -73,38 +79,45 @@ export class Shell {
     return has(p, '--yes') ? run() : { confirm: { question: 'Are you sure you want to perform this operation? (y/n): ', then: run } };
   }
   private addResource(d: ResourceDef) {
-    const e = this.e, g = d.cliGroup, scope = d.nameScope === 'subscription', f = allFields(d).filter((x) => !x.system), low = d.name.toLowerCase();
-    const where = scope ? [] : ['--resource-group'];
-    const get = (p: Parsed) => e.need(d.id, one(p, '--name')!, scope ? undefined : one(p, '--resource-group'));
-    const eg = `-n ${d.nameExample ?? 'my-name'}${scope ? '' : ' -g rg-practice'}`;
-    const need = [...where, '--name'];
-    this.cmds.set(`${g} create`, {
-      help: `Create a ${low}.`, required: [...need, ...(scope ? ['--location'] : []), ...flags(f.filter(must))],
-      optional: [...(scope ? [] : ['--location']), ...flags(f.filter((x) => !must(x))), '--tags'], ignored: d.ignoredFlags, example: `az ${g} create ${eg}${scope ? ' -l centralindia' : ''}${sample(f)}`,
+    const e = this.e, g = d.cliGroup, scope = d.nameScope === 'subscription', all = allFields(d).filter((x) => !x.system), low = d.name.toLowerCase(), loose = scope || !!d.directory;
+    const f = all.filter((x) => x.cliOn !== 'update'), fu = all.filter((x) => x.cliOn !== 'create').map((x) => (x.cliUpdate ? { ...x, cli: x.cliUpdate } : x));
+    const where = loose ? [] : ['--resource-group'], makes = d.cliNames?.create ?? '--name', uses = d.cliNames?.use ?? '--name', noPlace = d.locationFlag === 'none', place = noPlace ? '--location' : d.locationFlag ?? '--location', own = !noPlace && !!d.locationFlag, fixed = d.globalLocation || d.directory || noPlace;
+    const called = (p: Parsed) => { const n = one(p, uses)!; return d.directory ? e.list(d.id).find((r) => e.principalId(e.personOf(r)) === n.toLowerCase())?.name ?? n : n; };
+    const get = (p: Parsed) => e.need(d.id, called(p), loose ? undefined : one(p, '--resource-group'));
+    const name = d.nameExample ?? 'my-name', rgx = loose ? '' : ' -g rg-practice', eg = `${SHORT[uses] ?? uses} ${name}${rgx}`, egNew = `${SHORT[makes] ?? makes} ${name}${rgx}`, tagged = d.directory ? [] : ['--tags'];
+    const need = [...where, uses], put = (verb: NonNullable<ResourceDef['cliVerbs']>[number], cmd: Cmd) => { if (!d.cliVerbs || d.cliVerbs.includes(verb)) this.cmds.set(`${g} ${verb}`, cmd); };
+    /** Flags that fill several fields at once. */
+    const parts = (p: Parsed): Props => Object.fromEntries(d.cliParts.filter((x) => has(p, x.flag)).flatMap((x) => {
+      const m = new RegExp(x.pattern, 'i').exec(one(p, x.flag) ?? ''); if (!m) throw new PortalError(`argument ${x.flag}: ${x.error}`);
+      return x.into.map((id, i) => [id, coerce({ ...all.find((y) => y.id === id)!, cli: x.flag }, m[i + 1])]);
+    }));
+    put('create', {
+      bare: f.filter((x) => x.cli && x.type === 'toggle').map((x) => x.cli!), help: `Create a ${low}.`, required: [...where, makes, ...(scope || own ? [place] : []), ...flags(f.filter(must)), ...d.cliParts.filter((x) => x.required).map((x) => x.flag)],
+      optional: [...(scope || own || fixed ? [] : [place]), ...flags(f.filter((x) => !must(x))), ...d.cliParts.filter((x) => !x.required).map((x) => x.flag), ...tagged], ignored: d.ignoredFlags, example: `az ${g} create ${egNew}${scope ? ' -l centralindia' : own ? ` ${place} centralindia` : ''}${sample(f)}${d.cliParts.filter((x) => x.required).map((x) => ` ${x.flag} ${x.example}`).join('')}`,
       run: (p) => {
-        const rg = one(p, '--resource-group'), group = scope ? undefined : e.needGroup(rg!);
-        const location = (one(p, '--location') ?? group?.location ?? '').toLowerCase().replace(/\s/g, '');
-        const r = e.create({ def: d.id, name: one(p, '--name')!, group: group?.name, location, props: creating(f, p), tags: tagsFrom(p) }, 'cli');
+        const rg = one(p, '--resource-group'), group = loose ? undefined : e.needGroup(rg!);
+        const location = (one(p, place) ?? group?.location ?? '').toLowerCase().replace(/\s/g, '');
+        const r = e.create({ def: d.id, name: one(p, makes)!, group: group?.name, location, props: { ...creating(f, p), ...parts(p) }, tags: tagsFrom(p) }, 'cli');
         return show(p, this.json(r), [this.row(r)]);
       },
     });
-    this.cmds.set(`${g} list`, { help: `List ${d.plural.toLowerCase()}.`, required: [], optional: where, example: `az ${g} list -o table`, run: (p) => {
+    put('list', { help: `List ${d.plural.toLowerCase()}.`, required: [], optional: where, example: `az ${g} list -o table`, run: (p) => {
       const rg = one(p, '--resource-group'); if (rg && !scope) e.needGroup(rg);
       const l = e.list(d.id).filter((r) => !rg || eq(r.group, rg)); return show(p, l.map((r) => this.json(r)), l.map((r) => this.row(r)));
     } });
-    this.cmds.set(`${g} show`, { help: `Show one ${low}.`, required: need, optional: [], example: `az ${g} show ${eg}`, run: (p) => { const r = get(p); return show(p, this.json(r), [this.row(r)]); } });
-    this.cmds.set(`${g} update`, { help: `Change a ${low}.`, required: need, optional: [...flags(f.filter((x) => x.editable !== false && !x.createOnly)), '--tags'], example: `az ${g} update ${eg} --tags env=dev`, run: (p) => {
-      const r = get(p), patch = propsFrom(f, p), tags = has(p, '--tags');
-      if (!Object.keys(patch).length && !tags) throw new PortalError('Nothing to update. Add a setting to change, such as --tags env=dev.');
+    put('show', { help: `Show one ${low}.`, required: need, optional: [], example: `az ${g} show ${eg}`, run: (p) => { const r = get(p); return show(p, this.json(r), [this.row(r)]); } });
+    put('update', { help: `Change a ${low}.`, required: need, optional: [...flags(fu.filter((x) => x.editable !== false && (!x.createOnly || x.cliOn === 'update'))), ...(d.updateTags ? tagged : [])], example: `az ${g} update ${eg}${d.directory || !d.updateTags ? '' : ' --tags env=dev'}`, run: (p) => {
+      const r = get(p), patch = propsFrom(fu, p), tags = has(p, '--tags');
+      if (!Object.keys(patch).length && !tags) throw new PortalError(`Nothing to update. Add a setting to change. See az ${g} update --help`);
       if (Object.keys(patch).length) e.update(r, patch, 'cli');
       if (tags) e.setTags(r, tagsFrom(p), 'cli');
       return show(p, this.json(r), [this.row(r)]);
     } });
-    this.cmds.set(`${g} delete`, { help: scope ? `Delete a ${low} and everything in it.` : `Delete a ${low}.`, required: need, optional: d.cliConfirm ? ['--yes'] : [], example: `az ${g} delete ${eg}${d.cliConfirm ? ' --yes' : ''}`, run: (p) => { const r = get(p), go = () => e.remove(r, 'cli')?.text ?? ''; return d.cliConfirm ? this.ask(p, go) : { out: go() }; } });
+    put('delete', { help: scope ? `Delete a ${low} and everything in it.` : `Delete a ${low}.`, required: need, optional: d.cliConfirm ? ['--yes'] : [], example: `az ${g} delete ${eg}${d.cliConfirm ? ' --yes' : ''}`, run: (p) => { const r = get(p), go = () => e.remove(r, 'cli')?.text ?? ''; return d.cliConfirm ? this.ask(p, go) : { out: go() }; } });
     for (const a of d.actions) if (a.cli) {
-      const nm = d.parentFlag ?? '--name', global = d.nameScope === 'global', own = a.fields.filter(must);
-      this.cmds.set(`${g} ${a.cli}`, { help: a.help, required: [...(global ? [] : where), '--name', ...flags(own)], optional: [...(global ? where : []), ...flags(a.fields.filter((x) => !own.includes(x)))], ignored: [...(nm !== '--name' ? [nm] : []), ...a.ignoredFlags], example: `az ${g} ${a.cli} ${eg}${sample(a.fields)}`, run: (p) => {
-        const r = get(p), out = e.runAction(r, a, propsFrom(a.fields, p), 'cli');
+      const nm = d.parentFlag ?? '--name', self = a.resourceFlag ?? '--name', global = d.nameScope === 'global', own = a.fields.filter(must);
+      this.cmds.set(`${g} ${a.cli}`, { help: a.help, required: [...(global ? [] : where), self, ...flags(own)], optional: [...(global ? where : []), ...flags(a.fields.filter((x) => !own.includes(x)))], ignored: [...(nm !== '--name' ? [nm] : []), ...a.ignoredFlags], example: `az ${g} ${a.cli} ${eg.replace('-n ', self === '--name' ? '-n ' : `${self} `)}${sample(a.fields)}`, run: (p) => {
+        const r = self === uses ? get(p) : e.need(d.id, one(p, self)!, one(p, '--resource-group')), out = e.runAction(r, a, propsFrom(a.fields, p), 'cli');
         return show(p, out.rows ?? { name: r.name, result: out.text }, out.rows ?? [{ Name: r.name, Result: out.text }]);
       } });
     }
@@ -118,18 +131,20 @@ export class Shell {
     const path = (p: Parsed) => above.map((a) => one(p, a.parentFlag!)!);
     const eg = [...(grouped ? ['-g rg-practice'] : []), `${resFlag} ${d.nameExample}`, ...above.map((a) => `${SHORT[a.parentFlag!] ?? a.parentFlag} ${a.nameExample}`)].join(' ');
     if (c.pairs) return this.addPairs(c, g, parents, res, eg);
+    // A person is added by object ID, as the real command wants it. A name works here too.
+    const call = (p: Parsed) => { const n = one(p, self)!; return c.nameFrom === 'people' ? e.people().find((x) => eq(x, n) || e.principalId(x) === n.toLowerCase()) ?? n : n; };
     const named = [...parents, self], me = `${SHORT[self] ?? self} ${c.nameExample}`, on = (k: 'create' | 'update') => c.fields.filter((f) => !f.system && (!f.cliOn || f.cliOn === k));
     const add = (verb: NonNullable<ChildDef['cliOnly']>[number], name: string, cmd: Cmd) => { if (!c.cliOnly || c.cliOnly.includes(verb)) this.cmds.set(`${g} ${name}`, cmd); };
     add('create', c.createVerb, { help: `${c.createLabel ?? 'Create'} a ${low}.`, required: [...named, ...flags(on('create').filter(must))], optional: flags(on('create').filter((x) => !must(x))), ignored, example: `az ${g} ${c.createVerb} ${eg} ${me}${sample(on('create'))}${ignored.includes('--file') ? ` -f ${c.nameExample}` : ''}`,
-      run: (p) => { const r = res(p), x = e.addChild(r, c.id, path(p), one(p, self)!, creating(on('create'), p), 'cli'); return show(p, this.childJson(r, x, c), [this.childRow(x, c)]); } });
+      run: (p) => { const r = res(p), x = e.addChild(r, c.id, path(p), call(p), creating(on('create'), p), 'cli'); return show(p, this.childJson(r, x, c), [this.childRow(x, c)]); } });
     add('list', 'list', { help: `List ${c.plural.toLowerCase()}.`, required: parents, optional: c.builtIn.length ? ['--include-default'] : [], ignored, example: `az ${g} list ${eg} -o table`, run: (p) => {
       const r = res(p); e.assertAccess(r, c, 'list'); const up = path(p), l = e.itemsOf(r, c, up, has(p, '--include-default')); return show(p, l.map((x) => this.childItem(r, x, c)), l.map((x) => this.childRow(x, c)));
     } });
-    add('show', 'show', { help: `Show one ${low}.`, required: named, optional: [], ignored, example: `az ${g} show ${eg} ${me}`, run: (p) => { const r = res(p); e.assertAccess(r, c, 'read'); const x = e.needChild(r, [...path(p), one(p, self)!]); return show(p, this.childJson(r, x, c), [this.childRow(x, c)]); } });
+    add('show', 'show', { help: `Show one ${low}.`, required: named, optional: [], ignored, example: `az ${g} show ${eg} ${me}`, run: (p) => { const r = res(p); e.assertAccess(r, c, 'read'); const x = e.needChild(r, [...path(p), call(p)]); return show(p, this.childJson(r, x, c), [this.childRow(x, c)]); } });
     const ch = flags(on('update')), one1 = ch.length === 1;
-    add('update', c.updateVerb, { help: `Change a ${low}.`, required: [...named, ...(one1 ? ch : [])], optional: one1 ? [] : ch, ignored, example: `az ${g} ${c.updateVerb} ${eg} ${me} ${ch[0] ?? ''}`.trim(),
-      run: (p) => { const r = res(p), x = e.updateChild(r, [...path(p), one(p, self)!], propsFrom(on('update'), p), 'cli'); return show(p, this.childJson(r, x, c), [this.childRow(x, c)]); } });
-    add('delete', c.deleteVerb, { help: `Delete a ${low}.`, required: named, optional: [], ignored: [...ignored, '--yes'], example: `az ${g} ${c.deleteVerb} ${eg} ${me}`, run: (p) => { e.removeChild(res(p), [...path(p), one(p, self)!], 'cli'); return show(p, { deleted: true }, [{ Deleted: true }]); } });
+    add('update', c.updateVerb, { help: `Change a ${low}.`, required: [...named, ...(one1 ? ch : [])], optional: one1 ? [] : ch, ignored, example: `az ${g} ${c.updateVerb} ${eg} ${me}${change(on('update').find((x) => x.cli && x.editable !== false))}`,
+      run: (p) => { const r = res(p), x = e.updateChild(r, [...path(p), call(p)], propsFrom(on('update'), p), 'cli'); return show(p, this.childJson(r, x, c), [this.childRow(x, c)]); } });
+    add('delete', c.deleteVerb, { help: `Delete a ${low}.`, required: named, optional: [], ignored: [...ignored, '--yes'], example: `az ${g} ${c.deleteVerb} ${eg} ${me}`, run: (p) => { e.removeChild(res(p), [...path(p), call(p)], 'cli'); return show(p, { deleted: true }, [{ Deleted: true }]); } });
     for (const k of c.children) this.addChild(d, k, [...above, c]);
   }
   /** Items written as NAME=VALUE, such as app settings. */
@@ -197,7 +212,7 @@ export class Shell {
     if (!under.length) return null;
     const subs = new Map<string, string>();
     for (const k of under) { const rest = k.slice(pre.length).split(' '); subs.set(rest[0], rest.length === 1 ? this.cmds.get(k)!.help : subs.get(rest[0]) ?? 'Command group.'); }
-    return [`Group\n    az${path ? ` ${path}` : ''}`, '\nAvailable here', ...[...subs].map(([k, h]) => `    ${k.padEnd(16)}${h}`), ...(path ? [] : ['\nAlso: curl <blob or web app URL>, history, clear'])].join('\n');
+    return [`Group\n    az${path ? ` ${path}` : ''}`, '\nAvailable here', ...[...subs].map(([k, h]) => `    ${k.padEnd(16)}${h}`), ...(path ? [] : ['\nAlso: curl <an address from here>, history, clear'])].join('\n');
   }
   /** Commands and names that could come next, for the Tab key. */
   complete(line: string): string[] {
@@ -238,11 +253,12 @@ export class Shell {
     const c = this.cmds.get(path);
     if (!c || path !== words) { const h = !c && this.help(words); return h ? { out: h } : { error: `'az ${words}' ${NOPE} Nothing was changed. Type az --help to see what is.` }; }
     const known = [...c.required, ...c.optional, ...(c.ignored ?? []), ...COMMON];
+    for (const [f, other] of Object.entries(ALSO)) if (has(p, f) && !known.includes(f) && known.includes(other) && !tokens.includes(f) && !has(p, other)) { p.flags[other] = p.flags[f]; delete p.flags[f]; }
     // Like the real az, accept the start of a flag when only one flag fits.
     for (const f of Object.keys(p.flags)) if (f.startsWith('--') && !known.includes(f)) { const hit = known.filter((k) => k.startsWith(f)); if (hit.length === 1 && !has(p, hit[0])) { p.flags[hit[0]] = p.flags[f]; delete p.flags[f]; } }
     const odd = Object.keys(p.flags).filter((f) => !known.includes(f));
     if (odd.length) return { error: `${odd.join(', ')} ${odd.length > 1 ? "aren't" : "isn't"} supported in this simulator for 'az ${path}'. Nothing was changed. Try az ${path} --help` };
-    const missing = c.required.filter((f) => !p.flags[f]?.length);
+    const missing = c.required.filter((f) => !p.flags[f]?.length && !(has(p, f) && c.bare?.includes(f)));
     if (missing.length) return { error: `the following arguments are required: ${missing.map(label).join(', ')}\n\nExample\n    ${c.example}` };
     return c.run(p);
   }
@@ -256,7 +272,7 @@ export class Shell {
       const r: Result = this.e.handler(x.handler)({ engine: this.e, res: this.e.list(d.id)[0], params: { [x.fields[0].id]: arg } }) as Result;
       return r.ok ? { out: `HTTP ${r.title}\n${r.text}` } : { error: `HTTP ${r.title}\n${r.text}` };
     }
-    if (known) return { error: `${t[0]}: that address ${NOPE} It opens blob URLs and azurewebsites.net sites you made here.` };
+    if (known) return { error: `${t[0]}: that address ${NOPE} It opens the addresses of storage, web apps, functions and container apps you made here.` };
     return { error: `${t[0]}: command not found here. This practice shell runs az and curl. Type help.` };
   }
 }

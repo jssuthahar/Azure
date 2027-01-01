@@ -9,6 +9,7 @@ import { getGlossary } from './glossary';
 import { getExam, simLabels } from '../data/exams';
 import { labsForTopic } from './sim/labs';
 import { ERROR_PAGES } from '../data/portal-pages';
+import { labPage } from '../data/portal-lab-pages';
 import { readPortalData } from './portal/registry.server';
 
 export interface AskEntry {
@@ -165,7 +166,7 @@ export async function buildAskIndex(cert: string): Promise<AskIndex> {
     const seen = new Set<string>();
     for (const e of ERROR_PAGES) { seen.add(e.code); entries.push({ q: `What does the ${e.code} error mean?`, a: e.answer, s: e.fix, u: e.path, k: 'Error fix', t: e.code }); }
     for (const r of portal.resources) for (const h of r.help) if (!seen.has(h.code)) { seen.add(h.code); entries.push({ q: `What does the ${h.code} error mean?`, a: h.why, s: [h.fix], u: '/portal/#errors', k: 'Error fix', t: r.name }); }
-    for (const l of mine) entries.push({ q: `Practice portal lab: ${l.title}`, a: `${l.objective} About ${l.minutes} minutes, free, with no Azure account.`, u: `/portal/app/#/lab/${l.id}`, k: 'Practice Lab', t: l.title });
+    for (const l of mine) entries.push({ q: `Practice portal lab: ${l.title}`, a: `${l.objective} About ${l.minutes} minutes, free, with no Azure account.`, u: labPage(l.id) ?? `/portal/app/#/lab/${l.id}`, k: 'Practice Lab', t: l.title });
   }
 
   return {

@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-ip-exam",
+  "title": "Public IP addresses exam",
+  "mode": "exam",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 15,
+  "objective": "The shop server goes public, and the database server goes private. Hints and commands are off.",
+  "wrap": "Public where visitors need it, private everywhere else, and no address left on the bill for nothing.",
+  "startState": [
+    "az group create -n rg-store -l westeurope",
+    "az vm create -n vm-shop -g rg-store --image Ubuntu2404 --public-ip-address \"\"",
+    "az network public-ip create -n ip-db -g rg-store",
+    "az vm create -n vm-db -g rg-store --image Ubuntu2404 --public-ip-address ip-db"
+  ],
+  "tasks": [
+    {
+      "text": "Create a public IP address named **ip-shop** in rg-store, tagged **env** = **prod**.",
+      "cli": "az network public-ip create -n ip-shop -g rg-store --tags env=prod",
+      "checks": [
+        {
+          "resource": "public-ip",
+          "name": "ip-shop",
+          "group": "rg-store",
+          "tags": {
+            "env": "prod"
+          }
+        }
+      ]
+    },
+    {
+      "text": "**vm-shop** uses ip-shop.",
+      "cli": "az network nic ip-config update -g rg-store --nic-name vm-shopVMNic -n ipconfig1 --public-ip-address ip-shop",
+      "checks": [
+        {
+          "resource": "network-interface",
+          "name": "vm-shopVMNic",
+          "group": "rg-store",
+          "props": {
+            "publicIp": "ip-shop"
+          }
+        }
+      ]
+    },
+    {
+      "text": "**vm-db** has no public address.",
+      "cli": "az network nic ip-config update -g rg-store --nic-name vm-dbVMNic -n ipconfig1 --public-ip-address null",
+      "checks": [
+        {
+          "resource": "network-interface",
+          "name": "vm-dbVMNic",
+          "group": "rg-store",
+          "props": {
+            "publicIp": ""
+          }
+        }
+      ]
+    },
+    {
+      "text": "**ip-db** is no longer billed.",
+      "cli": "az network public-ip delete -n ip-db -g rg-store",
+      "checks": [
+        {
+          "resource": "public-ip",
+          "name": "ip-db",
+          "absent": true
+        }
+      ]
+    },
+    {
+      "text": "**ip-shop** can't be deleted by mistake.",
+      "cli": "az lock create -n keep -t CanNotDelete -g rg-store --resource ip-shop --resource-type Microsoft.Network/publicIPAddresses",
+      "checks": [
+        {
+          "resource": "public-ip",
+          "name": "ip-shop",
+          "lock": "CanNotDelete"
+        }
+      ]
+    }
+  ],
+  "timeLimit": 15
+}

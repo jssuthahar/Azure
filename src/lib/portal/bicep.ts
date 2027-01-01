@@ -14,7 +14,7 @@ interface Tree { [k: string]: Value }
 type Link = (to: ResourceState, item?: { type: string; name: string }, /** The link starts and ends in the same resource. */ self?: boolean) => string | Raw;
 
 function put(t: Tree, path: string, v: Value) {
-  const keys = path.split('.'), last = keys.pop()!;
+  const keys = path.replaceAll('\\.', '\0').split('.').map((k) => k.replaceAll('\0', '.')), last = keys.pop()!;
   let at = t;
   for (const k of keys) at = (k.endsWith('[]') ? ((at[k.slice(0, -2)] ??= [{}]) as Tree[])[0] : (at[k] ??= {})) as Tree;
   if (last.endsWith('[]')) at[last.slice(0, -2)] = [v]; else at[last] = v;
@@ -30,14 +30,14 @@ function fieldsInto(e: Engine, t: Tree, fields: FieldDef[], p: Props, group: str
     else if (f.type === 'reference' && !f.armOwned) {
       const to = e.target(f, fields, p, group); if (!to) continue;
       const item = f.child && { type: e.childDef(e.def(to.def), f.child.id).arm!.split('.').pop()!, name: String(v) };
-      put(t, f.arm, { id: link(to, item) as Value });
+      put(t, f.arm, f.armId ? link(to, item) as Value : { id: link(to, item) as Value });
     } else if (f.armMany && /[\s,]/.test(String(v))) put(t, f.armMany, String(v).split(/[\s,]+/).filter(Boolean));
     else put(t, f.arm, v);
   }
 }
 function tree(e: Engine, r: ResourceState, link: Link): Tree {
   const d = e.def(r.def), t: Tree = {};
-  for (const [p, v] of Object.entries(d.armFixed)) put(t, p, typeof v === 'string' ? v.replaceAll('{name}', r.name) : v);
+  for (const [p, v] of Object.entries(d.armFixed)) put(t, p, typeof v === 'string' ? v.replaceAll('{name}', r.name).replaceAll('{location}', r.location) : v);
   fieldsInto(e, t, allFields(d), r.props, r.group, link, r);
   for (const c of d.children) if (c.arm && r.children.some((x) => x.def === c.id)) put(t, c.arm, r.children.filter((x) => x.def === c.id).map((x) => { const i: Tree = { name: x.name }; fieldsInto(e, i, c.fields, x.props, r.group, link, r); return i; }));
   return t;

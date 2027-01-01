@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-ip-will-not-delete",
+  "title": "Find out why an address will not delete",
+  "mode": "break-fix",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 7,
+  "objective": "vm-hr should be private. Someone tried to delete its public address, ip-hr, and Azure refused. Remove the address and keep the VM.",
+  "wrap": "An address in use can't be deleted. Detach it from the network interface first. Detaching alone doesn't stop the charge, deleting does.",
+  "startState": [
+    "az group create -n rg-hr -l centralindia",
+    "az network public-ip create -n ip-hr -g rg-hr",
+    "az vm create -n vm-hr -g rg-hr --image Ubuntu2404 --public-ip-address ip-hr"
+  ],
+  "tasks": [
+    {
+      "text": "Detach **ip-hr** from what uses it.",
+      "hint": "Try the delete and read who uses the address. The VM itself can stay.",
+      "cli": "az network nic ip-config update -g rg-hr --nic-name vm-hrVMNic -n ipconfig1 --public-ip-address null",
+      "checks": [
+        {
+          "resource": "network-interface",
+          "group": "rg-hr",
+          "props": {
+            "publicIp": ""
+          }
+        },
+        {
+          "resource": "virtual-machine",
+          "name": "vm-hr"
+        }
+      ]
+    },
+    {
+      "text": "Delete **ip-hr**. vm-hr must still be there.",
+      "hint": "Now nothing uses it.",
+      "cli": "az network public-ip delete -n ip-hr -g rg-hr",
+      "checks": [
+        {
+          "resource": "public-ip",
+          "name": "ip-hr",
+          "absent": true
+        },
+        {
+          "resource": "virtual-machine",
+          "name": "vm-hr"
+        }
+      ]
+    }
+  ]
+}

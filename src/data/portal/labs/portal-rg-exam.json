@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-rg-exam",
+  "title": "Resource groups exam",
+  "mode": "exam",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 15,
+  "objective": "Tidy up after an old project and prepare a new one. Hints and commands are off.",
+  "wrap": "Group what lives and dies together, label it, give the smallest role that works, and lock what must stay.",
+  "startState": [
+    "az group create -n rg-old -l eastus",
+    "az storage account create -n stold0042 -g rg-old",
+    "az lock create -n legacy -t ReadOnly -g rg-old"
+  ],
+  "tasks": [
+    {
+      "text": "Create a resource group named **rg-shop-prod** in **West Europe**, tagged **env** = **prod**.",
+      "cli": "az group create -n rg-shop-prod -l westeurope --tags env=prod",
+      "checks": [
+        {
+          "resource": "resource-group",
+          "name": "rg-shop-prod",
+          "tags": {
+            "env": "prod"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Inside it, create a storage account named **stshopprod42**.",
+      "cli": "az storage account create -n stshopprod42 -g rg-shop-prod",
+      "checks": [
+        {
+          "resource": "storage-account",
+          "name": "stshopprod42",
+          "group": "rg-shop-prod"
+        }
+      ]
+    },
+    {
+      "text": "**asha@practice.example** manages everything in rg-shop-prod, but must not be able to give other people access.",
+      "cli": "az role assignment create --assignee asha@practice.example --role Contributor --scope /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-shop-prod",
+      "checks": [
+        {
+          "resource": "resource-group",
+          "name": "rg-shop-prod",
+          "role": {
+            "who": "asha@practice.example",
+            "role": "Contributor"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Nothing in **rg-shop-prod** can be deleted, but changes still work.",
+      "cli": "az lock create -n keep -t CanNotDelete -g rg-shop-prod",
+      "checks": [
+        {
+          "resource": "storage-account",
+          "name": "stshopprod42",
+          "lock": "CanNotDelete"
+        }
+      ]
+    },
+    {
+      "text": "Remove the lock that protects **rg-old**.",
+      "cli": "az lock delete -n legacy -g rg-old",
+      "checks": [
+        {
+          "resource": "resource-group",
+          "name": "rg-old",
+          "lock": "ReadOnly",
+          "absent": true
+        }
+      ]
+    },
+    {
+      "text": "Delete **rg-old** and everything in it.",
+      "cli": "az group delete -n rg-old --yes",
+      "checks": [
+        {
+          "resource": "resource-group",
+          "name": "rg-old",
+          "absent": true
+        }
+      ]
+    }
+  ],
+  "timeLimit": 15
+}

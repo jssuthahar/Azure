@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-rg-protect",
+  "title": "Protect a project from deletion",
+  "mode": "challenge",
+  "exams": [
+    "AZ-104",
+    "SC-500"
+  ],
+  "minutes": 8,
+  "objective": "The payroll system in rg-payroll must never be deleted by mistake. The team still has to change it every day.",
+  "wrap": "A Delete lock on the group covers everything inside it, including what you add later. A role decides who may act, and a lock stops even an Owner.",
+  "startState": [
+    "az group create -n rg-payroll -l centralindia",
+    "az storage account create -n stpayroll01 -g rg-payroll",
+    "az network vnet create -n vnet-payroll -g rg-payroll"
+  ],
+  "tasks": [
+    {
+      "text": "Make sure that **nothing in rg-payroll can be deleted**, while changes still work.",
+      "hint": "One lock is enough if you put it in the right place. Look at the two lock types.",
+      "cli": "az lock create -n keep -t CanNotDelete -g rg-payroll",
+      "checks": [
+        {
+          "resource": "storage-account",
+          "name": "stpayroll01",
+          "lock": "CanNotDelete"
+        },
+        {
+          "resource": "virtual-network",
+          "name": "vnet-payroll",
+          "lock": "CanNotDelete"
+        }
+      ]
+    },
+    {
+      "text": "**daniel@practice.example** checks the setup. Let Daniel see everything in the group and change nothing.",
+      "hint": "Access control (IAM) on the group. Pick the smallest role that does the job.",
+      "cli": "az role assignment create --assignee daniel@practice.example --role Reader --scope /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-payroll",
+      "checks": [
+        {
+          "resource": "resource-group",
+          "name": "rg-payroll",
+          "role": {
+            "who": "daniel@practice.example",
+            "role": "Reader"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Tag the group with **owner** = **finance**, so people know whom to ask.",
+      "hint": "If this fails, you picked the lock that also blocks changes.",
+      "cli": "az group update -n rg-payroll --tags owner=finance",
+      "checks": [
+        {
+          "resource": "resource-group",
+          "name": "rg-payroll",
+          "tags": {
+            "owner": "finance"
+          }
+        }
+      ]
+    }
+  ]
+}

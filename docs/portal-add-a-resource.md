@@ -41,7 +41,14 @@ More options for items and fields (all general, all described in `schema.ts`):
 | `armTrue`, `armItem` | Bicep for a toggle, or for a link between two parts of one resource |
 | `nameFlag`, `resourceFlag`, `deleteVerb`, `cliOnly`, `cliOn` | The real `az` command has other flags or verbs |
 | `pairs`, `upsert` | Items written as NAME=VALUE, and `set` commands that create or change |
-| `nameFrom` | The item is another resource, such as a server in a pool |
+| `nameFrom` | The item is another resource, such as a server in a pool, or a person (`people`) |
+| `after` | Another resource must react when an item is added or removed, such as the other side of a peering |
+| `madeBy` | Items that only appear as the result of something else, such as functions after a deploy |
+| `cost` on an item, `per` | Items that cost money themselves, or a price that follows a number |
+| `directory`, `globalLocation` | The service has no resource group and region (Entra ID), or no region (alerts) |
+| `cliNames`, `cliVerbs`, `locationFlag`, `updateTags`, `cliUpdate` | The real commands use other flags, or some commands don't exist |
+| `cliParts` | One flag fills several fields, such as `--condition "avg Percentage CPU > 80"` |
+| `armId` | Bicep wants the plain resource ID |
 
 ## 3. Add a handler only if you need one
 
@@ -57,11 +64,13 @@ Don't name a resource inside `engine.ts`, `cli.ts` or `ui/`. If the engine has t
 
 ## 4. Add labs in `src/data/portal/labs/`
 
-One file per lab, named `portal-<topic>.json`, listed in the resource's `labs`. Modes: `guided`, `challenge`, `break-fix`, `exam` (needs `timeLimit`). Checks look at the final state, so the portal and Cloud Shell both pass. Every task needs a `cli` solution. Leave it empty only if the command before it already covers the task.
+One file per lab, named `portal-<topic>.json`, listed in the resource's `labs`. Modes: `guided`, `challenge`, `break-fix`, `exam` (needs `timeLimit`). Checks look at the final state, so the portal and Cloud Shell both pass. Every task needs a `cli` solution. Leave it empty only if the command before it already covers the task, or set `portalOnly` when Azure has no command for it.
+
+Every lab that isn't an exam also needs its own page in `src/data/portal-lab-pages.ts`.
 
 ## 5. Take it off "Coming soon"
 
-`src/data/portal/coming-soon.json` lists the services and labs that are planned. Remove each lab there once its file exists, and the whole entry when nothing is left. The check fails if a finished lab or service is still listed.
+`src/data/portal/coming-soon.json` lists the services and labs that are planned. Remove each lab there once its file exists, and the whole entry when nothing is left. It is empty now (2 January 2027): add new plans there first. The check fails if a finished lab or service is still listed.
 
 ## 6. Test
 
@@ -69,7 +78,7 @@ One file per lab, named `portal-<topic>.json`, listed in the resource's `labs`. 
 npm run check:portal               # a second: schema, rules, every command, every lab
 npm run dev                        # then open /portal/app/
 npm run build && npm run preview -- --port 4399
-node scripts/qa/portal.mjs         # in another terminal: the browser walk
+node scripts/qa/portal.mjs         # in another terminal: the browser walk (one part: add its name, such as data)
 npm run verify                     # before you call it done
 ```
 

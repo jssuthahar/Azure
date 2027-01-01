@@ -4,6 +4,8 @@ import PortalPage from '../../components/PortalPage.astro';
 import { ERROR_PAGES, SERVICE_PAGES, errorPath, type ServicePage } from '../../data/portal-pages';
 import { readPortalData, labCards } from '../../lib/portal/registry.server';
 import { MODE } from '../../lib/portal/ui/views';
+import { labPage } from '../../data/portal-lab-pages';
+import { sourceLinks } from '../../lib/portal/sources';
 
 export const getStaticPaths = () => SERVICE_PAGES.map((page) => ({ params: { service: page.path.split('/')[2] }, props: { page } }));
 const { page } = Astro.props as { page: ServicePage };
@@ -12,7 +14,7 @@ const def = resources.find((r) => r.id === page.resource)!;
 const cards = labCards(labs.filter((l) => def.labs.includes(l.id)));
 const exams = [...new Set(cards.flatMap((l) => l.exams))].sort();
 const errors = [...new Map([...def.help.filter((h) => !errorPath(h.code)).map((h) => [h.code, h.fix] as const), ...page.errors.map((c) => [c, ERROR_PAGES.find((e) => e.code === c)!.short] as const)])].sort((a, b) => Number(!errorPath(a[0])) - Number(!errorPath(b[0])));
-const sources = def.sourceUrl.slice(0, 4).map((u) => { const s = u.replace(/\/+$/, '').split('/'); return { t: u.includes('/cli/') ? `az ${s.slice(s.indexOf('azure') + 1).join(' ')}` : u.includes('/templates/') ? `${def.name} template reference` : s[s.length - 1].replace(/-/g, ' '), u }; });
+const sources = sourceLinks(def);
 ---
 <PortalPage {...page} short={def.name} open={{ href: `/portal/app/#/create/${def.id}`, label: 'Open in practice portal' }} learn="Hands-on practice" exams={exams} sources={sources}>
   <h2>Key facts</h2>
@@ -29,7 +31,7 @@ const sources = def.sourceUrl.slice(0, 4).map((u) => { const s = u.replace(/\/+$
   <pre class="pg-code" tabindex="0" aria-label="Azure CLI commands">{page.cli.map((c) => <span>{c}</span>)}</pre>
 
   <h2>Which labs can I try?</h2>
-  <ul class="pg-links">{cards.map((l) => <li><a href={`/portal/app/#/lab/${l.id}`}><strong>{l.title}</strong><small>{MODE[l.mode]} · {l.minutes} min · {l.exams.join(', ')}</small></a></li>)}</ul>
+  <ul class="pg-links">{cards.map((l) => <li><a href={labPage(l.id) ?? `/portal/app/#/lab/${l.id}`}><strong>{l.title}</strong><small>{MODE[l.mode]} · {l.minutes} min · {l.exams.join(', ')}</small></a></li>)}</ul>
 
   <h2>Which errors will I meet?</h2>
   <ul class="pg-list">{errors.map(([c, fix]) => <li>{errorPath(c) ? <a class="pg-a pg-wrap" href={errorPath(c)}><strong>{c}</strong></a> : <strong class="pg-wrap">{c}</strong>}: {fix}</li>)}</ul>

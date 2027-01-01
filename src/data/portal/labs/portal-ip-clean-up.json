@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-ip-clean-up",
+  "title": "Remove the addresses nobody uses",
+  "mode": "challenge",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 7,
+  "objective": "The bill shows four public IP addresses, and only one server needs one. Remove the rest. The website on vm-web must stay online.",
+  "wrap": "Azure bills a public IP address for as long as it exists, used or not. Check what uses it, then delete.",
+  "startState": [
+    "az group create -n rg-web -l centralindia",
+    "az group create -n rg-test -l centralindia",
+    "az network public-ip create -n ip-web -g rg-web",
+    "az vm create -n vm-web -g rg-web --image Ubuntu2404 --public-ip-address ip-web",
+    "az network public-ip create -n ip-web-old -g rg-web",
+    "az network public-ip create -n ip-spare -g rg-web",
+    "az network public-ip create -n ip-test -g rg-test"
+  ],
+  "tasks": [
+    {
+      "text": "Delete the two unused addresses in **rg-web**.",
+      "hint": "Open each address. The overview shows what uses it.",
+      "cli": "az network public-ip delete -n ip-web-old -g rg-web",
+      "checks": [
+        {
+          "resource": "public-ip",
+          "name": "ip-web-old",
+          "absent": true
+        }
+      ]
+    },
+    {
+      "text": "The last unused address in **rg-web** is gone too, and vm-web still has its own.",
+      "hint": "A name like \"spare\" isn't proof. Check first.",
+      "cli": "az network public-ip delete -n ip-spare -g rg-web",
+      "checks": [
+        {
+          "resource": "public-ip",
+          "name": "ip-spare",
+          "absent": true
+        },
+        {
+          "resource": "network-interface",
+          "group": "rg-web",
+          "props": {
+            "publicIp": "ip-web"
+          }
+        },
+        {
+          "resource": "public-ip",
+          "name": "ip-web"
+        }
+      ]
+    },
+    {
+      "text": "Delete the address left behind in **rg-test**.",
+      "hint": "All resources lists every group.",
+      "cli": "az network public-ip delete -n ip-test -g rg-test",
+      "checks": [
+        {
+          "resource": "public-ip",
+          "name": "ip-test",
+          "absent": true
+        }
+      ]
+    }
+  ]
+}

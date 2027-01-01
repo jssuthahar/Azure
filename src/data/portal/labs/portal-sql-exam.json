@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-sql-exam",
+  "title": "SQL Database exam",
+  "mode": "exam",
+  "exams": [
+    "AZ-305"
+  ],
+  "minutes": 18,
+  "objective": "A clinic needs a database for appointments. Hints and commands are off.",
+  "wrap": "Right size, one door for the office, and nothing open that nobody uses.",
+  "startState": [
+    "az group create -n rg-clinic -l centralindia"
+  ],
+  "tasks": [
+    {
+      "text": "In **rg-clinic**, create a SQL server named **sql-clinic-0042** with Entra-only sign-in. You are the admin.",
+      "cli": "az sql server create -n sql-clinic-0042 -g rg-clinic --enable-ad-only-auth --external-admin-principal-type User --external-admin-name you@practice.example --external-admin-sid 00000000-0000-0000-0000-00001ac99d9d",
+      "checks": [
+        {
+          "resource": "sql-server",
+          "name": "sql-clinic-0042",
+          "group": "rg-clinic",
+          "props": {
+            "admin": "you@practice.example"
+          }
+        }
+      ]
+    },
+    {
+      "text": "It has a database **appointments** that pauses after **one hour** without use.",
+      "cli": "az sql db create -g rg-clinic -s sql-clinic-0042 -n appointments --service-objective GP_S_Gen5_1 --auto-pause-delay 60",
+      "checks": [
+        {
+          "test": "sql.pausesAfter",
+          "resource": "sql-server",
+          "name": "sql-clinic-0042",
+          "params": {
+            "database": "appointments"
+          },
+          "expect": {
+            "minutes": 60
+          }
+        }
+      ]
+    },
+    {
+      "text": "It has a database **archive** with the **smallest** size.",
+      "cli": "az sql db create -g rg-clinic -s sql-clinic-0042 -n archive --service-objective Basic",
+      "checks": [
+        {
+          "child": [
+            "archive"
+          ],
+          "of": "sql-server",
+          "in": "rg-clinic",
+          "props": {
+            "size": "Basic"
+          }
+        }
+      ]
+    },
+    {
+      "text": "The **office** computer (203.0.113.25) can connect to appointments. The home computer can't.",
+      "cli": "az sql server firewall-rule create -g rg-clinic -s sql-clinic-0042 -n office --start-ip-address 203.0.113.25 --end-ip-address 203.0.113.25",
+      "checks": [
+        {
+          "test": "sql.connect",
+          "resource": "sql-server",
+          "name": "sql-clinic-0042",
+          "params": {
+            "database": "appointments",
+            "from": "office",
+            "who": "you@practice.example"
+          },
+          "expect": {
+            "connected": true
+          }
+        },
+        {
+          "test": "sql.connect",
+          "resource": "sql-server",
+          "name": "sql-clinic-0042",
+          "params": {
+            "database": "appointments",
+            "from": "home",
+            "who": "you@practice.example"
+          },
+          "expect": {
+            "connected": false
+          }
+        }
+      ]
+    },
+    {
+      "text": "The server can't be deleted by mistake.",
+      "cli": "az lock create -n keep -t CanNotDelete -g rg-clinic --resource sql-clinic-0042 --resource-type Microsoft.Sql/servers",
+      "checks": [
+        {
+          "resource": "sql-server",
+          "name": "sql-clinic-0042",
+          "lock": "CanNotDelete"
+        }
+      ]
+    }
+  ],
+  "timeLimit": 18
+}

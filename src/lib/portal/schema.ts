@@ -14,7 +14,7 @@ export const fieldSchema = z.object({
   id: z.string(), label: z.string(),
   type: z.enum(['text', 'number', 'select', 'toggle', 'reference']),
   /** `arm` adds Bicep values that come with this option, such as the parts of an image. */
-  options: z.array(z.object({ value: z.string(), label: z.string(), arm: z.record(z.string()).optional() }).strict()).optional(),
+  options: z.array(z.object({ value: z.string(), label: z.string(), arm: z.record(z.union([z.string(), z.number(), z.boolean()])).optional() }).strict()).optional(),
   default: z.union([z.string(), z.number(), z.boolean()]).optional(),
   required: z.boolean().optional(),
   validation: z.object({ pattern: regex.optional(), min: z.number().optional(), max: z.number().optional(), message: z.string() }).strict().optional(),
@@ -32,19 +32,21 @@ export const fieldSchema = z.object({
   /** Used while creating and then forgotten: another resource holds the answer. */
   createOnly: z.boolean().optional(),
   /** A select whose options come from the environment: who can hold a role, items inside this resource, or one of its settings. */
-  source: z.string().regex(/^(principals|items:[a-z-]+|prop:\w+)$/).optional(),
+  source: z.string().regex(/^(principals|people|items:[a-z-]+|prop:\w+)$/).optional(),
   /** Bicep: a `source` field that links to another part of the same resource, by the name of that part's array. */
   armItem: z.string().optional(),
   /** Bicep values to write when a toggle is on. Nothing is written when it is off. */
   armTrue: z.record(z.union([z.string(), z.boolean()])).optional(),
   /** Never shown in a list, like the value of a secret. */
   secret: z.boolean().optional(),
-  /** The Cloud Shell flag exists on one of the two commands only. */
-  cliOn: z.enum(['create', 'update']).optional(),
+  /** The Cloud Shell flag exists on one of the two commands only, or has another name on the update command. */
+  cliOn: z.enum(['create', 'update']).optional(), cliUpdate: z.string().startsWith('--').optional(),
   /** When this toggle is on, the resource has an identity of its own that can hold roles. */
   principal: z.boolean().optional(),
   /** Filled in by the simulator, never by a form. */
   system: z.boolean().optional(),
+  /** Bicep: write the other resource's ID itself, not an object with an "id". */
+  armId: z.boolean().optional(),
   /** Bicep: this reference is part of the same resource, so export its name and skip the other one. */
   armOwned: z.boolean().optional(),
   /** Bicep: where the values go when there is more than one, such as two ports. */
@@ -68,6 +70,8 @@ export const fieldSchema = z.object({
 });
 
 const plane = z.enum(['control', 'data']);
+/** Sample monthly figure in USD = (baseUsd + per.usd for every per.units of a number field) x each matching multiplier. */
+const price = { baseUsd: z.number(), multiply: z.record(z.record(z.number())).default({}), per: z.object({ field: z.string(), units: z.number().positive(), usd: z.number() }).strict().optional() };
 const childBase = z.object({
   id: z.string(), name: z.string(), plural: z.string(),
   cliGroup: z.string(),
@@ -85,8 +89,12 @@ const childBase = z.object({
   pairs: z.object({ set: z.string(), remove: z.string(), field: z.string() }).strict().optional(),
   /** Creating a name that exists changes it, as "set" does. */
   upsert: z.boolean().default(false),
-  /** The name is the name of another resource: the form lists them. */
+  /** The name is the name of another resource, or of a person ("people"): the form lists them. */
   nameFrom: z.string().optional(),
+  /** These items only appear as the result of something else. Says what, in one or two sentences. */
+  madeBy: z.string().optional(),
+  /** What one item adds to the price of its resource. */
+  cost: z.object(price).strict().optional(),
   /** Who may list, read or write these items. Roles on the resource alone may not be enough. */
   access: handlerName.optional(),
   /** Flags the real command needs but the simulator has no use for (shown in help, accepted, never acted on). */
@@ -102,6 +110,8 @@ const childBase = z.object({
   views: z.object({ field: z.string(), list: z.array(z.object({ value: z.string(), label: z.string() }).strict()).min(2) }).strict().optional(),
   fields: z.array(fieldSchema).default([]),
   guard: handlerName.optional(),
+  /** Runs after an item was added or removed, so that another resource can react, such as the far side of a peering. */
+  after: handlerName.optional(),
   /** Shown when something still uses this item: {name} and {user} are filled in. */
   inUseError: errorText.optional(),
   /** Items Azure adds itself, such as an NSG's default rules. They can't be changed. */
@@ -122,7 +132,7 @@ export const resourceSchema = z.object({
   summary: z.string().max(90),
   /** A supporting piece: listed under All services, not on Home. */
   supporting: z.boolean().default(false),
-  armType: z.string().regex(/^Microsoft\.\w+\/\w+/), apiVersion: z.string().regex(/^(\d{4}-\d\d-\d\d|TODO-VERIFY)$/),
+  armType: z.string().regex(/^Microsoft\.\w+\/\w+/), apiVersion: z.string().regex(/^(\d{4}-\d\d-\d\d|v1\.0|TODO-VERIFY)$/),
   /** Roles offered here on top of the general ones. */
   roles: z.array(z.string()).default([]),
   cliGroup: z.string(), parentFlag: z.string().startsWith('--').optional(),
@@ -134,9 +144,22 @@ export const resourceSchema = z.object({
   /** `menu`: where these settings live once the resource exists. Without it they sit under Settings > Configuration. */
   tabs: z.array(z.object({ id: z.string(), label: z.string(), menu: z.object({ group: z.string(), label: z.string() }).strict().optional(), fields: z.array(fieldSchema) }).strict()),
   children: z.array(childSchema).default([]),
-  /** Fixed values every Bicep export needs, by property path. */
+  /** Fixed values every Bicep export needs, by property path. {name} and {location} are filled in; write a dot inside a name as \. */
   armFixed: z.record(z.union([z.string(), z.boolean()])).default({}), armNote: z.string().optional(),
   ignoredFlags: z.array(z.string()).default([]),
+  /** Lives in the directory, not in a subscription: no resource group, region, tags, locks or price. "user" and "group" can hold roles, and a group passes them on to its "member" items. */
+  directory: z.enum(['user', 'group']).optional(),
+  /** The service has no region of its own. */
+  globalLocation: z.boolean().optional(),
+  /** Where the real commands differ from the usual create, list, show, update and delete with --name and --location. */
+  cliNames: z.object({ create: z.string().startsWith('--'), use: z.string().startsWith('--') }).strict().optional(),
+  cliVerbs: z.array(z.enum(['create', 'list', 'show', 'update', 'delete'])).optional(),
+  /** The create command's own flag for the region, which is then required. "none" = it has no such flag and uses the group's region. */
+  locationFlag: z.union([z.string().startsWith('--'), z.literal('none')]).optional(),
+  /** false = the real update command has no --tags. */
+  updateTags: z.boolean().default(true),
+  /** One flag of the create command that fills several fields, such as --condition "avg Percentage CPU > 80". */
+  cliParts: z.array(z.object({ flag: z.string().startsWith('--'), pattern: regex, into: z.array(z.string()).min(1), example: z.string(), error: z.string(), required: z.boolean().default(false) }).strict()).default([]),
   /** Whether the real `az … delete` asks "are you sure". */
   cliConfirm: z.boolean().default(true),
   inUseError: errorText.optional(),
@@ -144,7 +167,7 @@ export const resourceSchema = z.object({
   hooks: z.object({ check: handlerName.optional(), create: handlerName.optional(), remove: handlerName.optional(), facts: handlerName.optional() }).strict().default({}),
   facts: z.array(z.object({ label: z.string(), value: z.string() }).strict()).default([]),
   actions: z.array(z.object({
-    id: z.string(), label: z.string(), cli: z.string().optional(), help: z.string(), handler: handlerName, plane,
+    id: z.string(), label: z.string(), cli: z.string().optional(), /** The flag that names the resource when --name means something else. */ resourceFlag: z.string().startsWith('--').optional(), help: z.string(), handler: handlerName, plane,
     kind: z.enum(['read', 'change']), fields: z.array(fieldSchema).default([]), ignoredFlags: z.array(z.string()).default([]),
   }).strict()).default([]),
   states: z.object({
@@ -152,8 +175,7 @@ export const resourceSchema = z.object({
     changes: z.array(z.object({ action: z.string(), from: z.array(z.string()), to: z.string() }).strict()),
   }).strict().nullable().default(null),
   tests: z.array(z.object({ id: z.string(), label: z.string(), help: z.string(), handler: handlerName, shell: z.string().optional(), /** The URLs this tool understands. */ match: regex.optional(), fields: z.array(fieldSchema) }).strict()).default([]),
-  /** Sample monthly figure in USD = baseUsd x each matching multiplier. */
-  cost: z.object({ baseUsd: z.number(), multiply: z.record(z.record(z.number())).default({}), basis: z.string() }).strict(),
+  cost: z.object({ ...price, basis: z.string() }).strict(),
   labs: z.array(z.string()).default([]),
   /** What Nimbus says about an error code. `section` links to that section of the resource. */
   help: z.array(z.object({ code: z.string(), why: z.string(), fix: z.string(), section: z.string().optional() }).strict()).default([]),
@@ -175,6 +197,8 @@ export const labSchema = z.object({
   startState: z.array(z.string()).default([]),
   tasks: z.array(z.object({
     text: z.string(), hint: z.string().optional(), /** Empty when the command before it already covers this task. */ cli: z.string(), checks: z.array(check).min(1),
+    /** Azure has no az command for this step. Says what to add, so the tests can do it the portal way. */
+    portalOnly: z.object({ resource: z.string(), name: z.string(), item: z.string(), path: z.array(z.string()).min(1), props: z.record(z.union([z.string(), z.number(), z.boolean()])).default({}) }).strict().optional(),
     show: z.object({ route: z.string(), target: z.string() }).strict().optional(),
   }).strict()).min(1),
   timeLimit: z.number().nullable().default(null),
@@ -190,7 +214,7 @@ export type CheckDef = z.output<typeof check>;
 export type ActionDef = ResourceDef['actions'][number];
 export type TestDef = ResourceDef['tests'][number];
 /** What the page needs before any resource file is loaded. */
-export interface ManifestEntry { id: string; name: string; plural: string; category: string; icon: string; summary: string; armType: string; /** The type that holds others: the resource group. */ scope: boolean; supporting: boolean }
+export interface ManifestEntry { id: string; name: string; plural: string; category: string; icon: string; summary: string; armType: string; /** The type that holds others: the resource group. */ scope: boolean; supporting: boolean; directory: boolean }
 
 /** src/data/portal/coming-soon.json: services and labs that are planned, shown as "Coming soon". Delete a lab here when its file exists. */
 export const soonSchema = z.array(z.object({

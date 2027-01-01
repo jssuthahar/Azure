@@ -1,0 +1,62 @@
+---
+/** /portal/labs/<slug>/ : one practice lab. Copy: src/data/portal-lab-pages.ts. Tasks and commands: src/data/portal/labs/*.json. */
+import PortalPage from '../../../components/PortalPage.astro';
+import EmbedButton from '../../../components/EmbedButton.astro';
+import { ERROR_PAGES, SERVICE_PAGES } from '../../../data/portal-pages';
+import { LAB_PAGES, labPage, type LabPage } from '../../../data/portal-lab-pages';
+import { readPortalData, labCards } from '../../../lib/portal/registry.server';
+import { sourceLinks } from '../../../lib/portal/sources';
+import { html, md } from '../../../lib/portal/ui/html';
+import { MODE } from '../../../lib/portal/ui/views';
+
+export const getStaticPaths = () => LAB_PAGES.map((page) => ({ params: { lab: page.path.split('/')[3] }, props: { page } }));
+const { page } = Astro.props as { page: LabPage };
+const { resources, labs } = readPortalData();
+const lab = labs.find((l) => l.id === page.lab)!, def = resources.find((r) => r.id === page.resource)!;
+const guided = lab.mode === 'guided', run = `/portal/app/#/lab/${lab.id}`, rich = (t: string) => html`${md(t)}`.s;
+const service = SERVICE_PAGES.find((s) => s.resource === def.id), errors = ERROR_PAGES.filter((e) => e.labs.includes(lab.id));
+const more = labCards(labs.filter((l) => l.id !== lab.id && def.labs.includes(l.id)));
+const kind = { guided: 'Guided: every step is shown', challenge: 'Challenge: you get the goal, and hints if you ask', 'break-fix': 'Break-fix: something is wrong, and you find it', exam: 'Exam' }[lab.mode];
+---
+<PortalPage {...page} short={lab.title} open={{ href: run, label: 'Start the lab' }} learn="Hands-on lab (simulation)" exams={lab.exams} sources={sourceLinks(def)}>
+  <h2>What is the task?</h2>
+  <p class="mt-3">{lab.objective}</p>
+  <table class="pg-facts"><tbody>
+    <tr><th scope="row">Type</th><td>{kind}</td></tr>
+    <tr><th scope="row">Time</th><td>About {lab.minutes} minutes</td></tr>
+    <tr><th scope="row">Useful for</th><td>{lab.exams.join(', ')}</td></tr>
+    <tr><th scope="row">You need</th><td>A browser. No Azure account and no card</td></tr>
+  </tbody></table>
+
+  <h2>What will I learn?</h2>
+  <ul class="pg-list">{page.learn.map((t) => <li>{t}</li>)}</ul>
+
+  <h2>{guided ? 'What are the steps?' : 'How is it solved?'}</h2>
+  {guided
+    ? <ol class="pg-list">{lab.tasks.map((t) => <li><Fragment set:html={rich(t.text)} />{t.hint && ` ${t.hint}`}</li>)}</ol>
+    : <Fragment><p class="mt-3">Try the lab first. You learn more by finding it yourself.</p><details class="pg-solve"><summary>Show the solution</summary><ol class="pg-list">{lab.tasks.map((t) => <li><Fragment set:html={rich(t.text)} />{t.hint && ` ${t.hint}`}</li>)}</ol><p class="mt-3">{lab.wrap}</p></details></Fragment>}
+
+  <h2>Can I do it with Azure CLI?</h2>
+  <p class="mt-3">Yes. Open Cloud Shell in the lab and use {lab.tasks.length > 1 ? 'these commands. The lab checks the result, not the way you got there.' : 'this command. The lab checks the result, not the way you got there.'}</p>
+  <details class="pg-solve" open={guided}><summary>{guided ? 'Commands' : 'Show the commands'}</summary><pre class="pg-code" tabindex="0" aria-label="Azure CLI commands">{lab.tasks.filter((t) => t.cli).map((t) => <span>{t.cli}</span>)}</pre></details>
+
+  <h2>What goes wrong most often?</h2>
+  <ul class="pg-list">{page.mistakes.map((t) => <li>{t}</li>)}</ul>
+
+  <h2>Can I share this lab?</h2>
+  <p class="mt-3">Yes. Copy the link for a class or a colleague, or put the lab on your own website.</p>
+  <div class="pg-share"><EmbedButton path={`/embed/practice-portal/#/lab/${lab.id}`} link={page.path} title={lab.title} label="Share" height={720} bare /></div>
+
+  <h2>What should I try next?</h2>
+  <ul class="pg-links">
+    {more.map((l) => <li><a href={labPage(l.id) ?? `/portal/app/#/lab/${l.id}`}><strong>{l.title}</strong><small>{MODE[l.mode]} lab · {l.minutes} min</small></a></li>)}
+    {service && <li><a href={service.path}><strong>{service.h1}</strong><small>Service page</small></a></li>}
+    {errors.map((e) => <li><a href={e.path}><strong>{e.code}</strong><small>{e.short}</small></a></li>)}
+    {def.lessons.slice(0, 2).map((l) => <li><a href={l.url}><strong>{l.title}</strong><small>Lesson</small></a></li>)}
+  </ul>
+</PortalPage>
+
+<style is:global>
+  .pg-solve { margin-top: 1rem; padding: .4rem 1rem; border: 1px solid var(--border); border-radius: 14px; background: var(--card); } .pg-solve summary { min-height: 2.5rem; display: flex; align-items: center; cursor: pointer; font-weight: 700; } .pg-solve summary::before { content: '+'; width: 1.3rem; font-weight: 800; } .pg-solve[open] summary::before { content: '–'; } .pg-solve > :last-child { margin-bottom: .8rem; }
+  .pg-share { margin-top: .9rem; } .pg-share .embed-pop { right: auto; left: 0; } .pg-share summary { display: inline-flex; align-items: center; min-height: 2.5rem; }
+</style>

@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-vnet-connect-two",
+  "title": "Connect two networks",
+  "mode": "challenge",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 10,
+  "objective": "The app and the data team each have their own network. Both need to reach shared tools in vnet-hub, without going over the internet.",
+  "wrap": "A peering needs a link on each side. It isn't passed on either: vnet-app and vnet-data both reach the hub, but still can't reach each other.",
+  "startState": [
+    "az group create -n rg-net -l centralindia",
+    "az network vnet create -n vnet-hub -g rg-net --address-prefixes 10.0.0.0/16",
+    "az network vnet create -n vnet-app -g rg-net --address-prefixes 10.10.0.0/16",
+    "az network vnet create -n vnet-data -g rg-net --address-prefixes 10.20.0.0/16"
+  ],
+  "tasks": [
+    {
+      "text": "Link **vnet-app** to **vnet-hub**.",
+      "hint": "Open vnet-app and look for Peerings in its menu.",
+      "cli": "az network vnet peering create -g rg-net --vnet-name vnet-app -n app-to-hub --remote-vnet vnet-hub --allow-vnet-access",
+      "checks": [
+        {
+          "test": "network.checkPeer",
+          "resource": "virtual-network",
+          "name": "vnet-app",
+          "params": {
+            "remote": "vnet-hub"
+          },
+          "expect": {
+            "linked": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "Complete the connection, so VMs in **vnet-app** and **vnet-hub** reach each other.",
+      "hint": "Status Initiated means that the other side has no link yet. Both sides must allow traffic.",
+      "cli": "az network vnet peering create -g rg-net --vnet-name vnet-hub -n hub-to-app --remote-vnet vnet-app --allow-vnet-access",
+      "checks": [
+        {
+          "test": "network.checkPeer",
+          "resource": "virtual-network",
+          "name": "vnet-app",
+          "params": {
+            "remote": "vnet-hub"
+          },
+          "expect": {
+            "reach": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "Link **vnet-data** to **vnet-hub**.",
+      "hint": "The same steps as before, for the other network.",
+      "cli": "az network vnet peering create -g rg-net --vnet-name vnet-data -n data-to-hub --remote-vnet vnet-hub --allow-vnet-access",
+      "checks": [
+        {
+          "test": "network.checkPeer",
+          "resource": "virtual-network",
+          "name": "vnet-data",
+          "params": {
+            "remote": "vnet-hub"
+          },
+          "expect": {
+            "linked": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "Complete that connection too.",
+      "hint": "Use Check a connection on the network to test it.",
+      "cli": "az network vnet peering create -g rg-net --vnet-name vnet-hub -n hub-to-data --remote-vnet vnet-data --allow-vnet-access",
+      "checks": [
+        {
+          "test": "network.checkPeer",
+          "resource": "virtual-network",
+          "name": "vnet-data",
+          "params": {
+            "remote": "vnet-hub"
+          },
+          "expect": {
+            "reach": true
+          }
+        }
+      ]
+    }
+  ]
+}

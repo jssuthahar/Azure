@@ -20,9 +20,11 @@ export class PortalError extends Error { constructor(message: string, public cod
 export interface Problem { field: string; message: string; code?: string }
 export interface Result { ok: boolean; title: string; text: string; code?: string; rows?: Record<string, string>[]; data?: Record<string, string | number | boolean> }
 export interface Fact { label: string; value: string }
-export interface HandlerCtx { engine: Engine; res: ResourceState; params: Props; path?: string[]; via?: Via; /** What an `access` handler is asked about. */ op?: 'list' | 'read' | 'write' }
+export interface HandlerCtx { engine: Engine; res: ResourceState; params: Props; path?: string[]; via?: Via; /** What an `access` handler is asked about, or what an `after` handler reacts to. */ op?: 'list' | 'read' | 'write' | 'create' | 'delete' }
 export type Handler = (c: HandlerCtx) => Result | void;
 
+/** The name of a region. Some services, such as alerts, have none. */
+export const regionName = (l: string) => REGIONS[l] ?? 'Global';
 export const eq = (a = '', b = '') => a.toLowerCase() === b.toLowerCase();
 /** Value of a reference field that asks the create form to make the other resource too. */
 export const NEW = '(new)';
@@ -43,7 +45,7 @@ export class Engine {
   isScope(r: ResourceState) { return this.def(r.def).nameScope === 'subscription'; }
   groups() { return this.state.resources.filter((r) => this.isScope(r)); }
   inGroup(name: string) { return this.state.resources.filter((r) => !this.isScope(r) && eq(r.group, name)); }
-  list(def?: string) { return this.state.resources.filter((r) => (def ? r.def === def : !this.isScope(r))); }
+  list(def?: string) { return this.state.resources.filter((r) => (def ? r.def === def : !this.isScope(r) && !this.def(r.def).directory)); }
   find(def: string, name: string, group?: string) { return this.state.resources.find((r) => r.def === def && eq(r.name, name) && (group === undefined || eq(r.group, group))); }
   need(def: string, name: string, group?: string): ResourceState {
     if (group) this.needGroup(group);
@@ -54,7 +56,8 @@ export class Engine {
   }
   needGroup(name: string): ResourceState { return this.need(this.scopeDef.id, name); }
   armId(r: ResourceState) {
-    const sub = `/subscriptions/${SUBSCRIPTION.id}`;
+    const sub = `/subscriptions/${SUBSCRIPTION.id}`, label = this.personOf(r);
+    if (label) return this.principalId(label);
     return this.isScope(r) ? `${sub}/resourceGroups/${r.name}` : `${sub}/resourceGroups/${r.group}/providers/${this.def(r.def).armType}/${r.name}`;
   }
 
@@ -68,7 +71,7 @@ export class Engine {
     const out: { res: ResourceState; label: string }[] = [];
     for (const x of this.state.resources) {
       if (x === r) continue;
-      const look = (fields: FieldDef[], p: Props, label: string) => { for (const f of fields) if (f.type === 'reference' && !!f.child === (item !== undefined) && (item === undefined || p[f.id] === item) && p[f.id] && this.target(f, fields, p, x.group) === r) out.push({ res: x, label }); };
+      const look = (fields: FieldDef[], p: Props, label: string) => { for (const f of fields) if (f.type === 'reference' && !f.createOnly && !!f.child === (item !== undefined) && (item === undefined || p[f.id] === item) && p[f.id] && this.target(f, fields, p, x.group) === r) out.push({ res: x, label }); };
       const d = this.def(x.def), walk = (l: ChildState[], path: string) => l.forEach((c) => { look(this.childDef(d, c.def).fields, c.props, `${path}/${c.name}`); walk(c.children, `${path}/${c.name}`); });
       look(allFields(d), x.props, x.name); walk(x.children, x.name);
     }
@@ -93,12 +96,18 @@ export class Engine {
   /* ---------- who can hold a role ---------- */
   /** Resources that have an identity of their own, by the name a role assignment shows. */
   identityOf(r: ResourceState) { return allFields(this.def(r.def)).some((f) => f.principal && r.props[f.id] === true) ? `${r.name} (app identity)` : ''; }
-  principals(): string[] { return [ME, ...PEOPLE, ...this.list().map((r) => this.identityOf(r)).filter(Boolean)]; }
+  principals(): string[] { return [...new Set([ME, ...PEOPLE, ...this.state.resources.map((r) => this.personOf(r) || this.identityOf(r)).filter(Boolean)])]; }
+  /** The name under which a directory user or group holds roles. */
+  personOf(r: ResourceState) { const k = this.def(r.def).directory; return k === 'user' ? r.name : k === 'group' ? `${r.name} (group)` : ''; }
+  /** Everyone who can sign in: no groups and no apps. */
+  people() { return [ME, ...PEOPLE.filter((x) => !x.endsWith('(group)')), ...this.state.resources.filter((r) => this.def(r.def).directory === 'user').map((r) => r.name)]; }
+  /** The groups a person is in. Their roles count for the person too. */
+  groupsOf(who: string) { return this.state.resources.filter((r) => this.def(r.def).directory === 'group' && r.children.some((c) => c.def === 'member' && c.name === who)).map((r) => this.personOf(r)); }
   /** A dummy object ID, always the same for the same name. */
   principalId(who: string) { let h = 2166136261; for (let i = 0; i < who.length; i++) h = Math.imul(h ^ who.charCodeAt(i), 16777619); return `00000000-0000-0000-0000-0000${(h >>> 0).toString(16).padStart(8, '0')}`; }
   /** Roles you can give here. A group offers them all, because they reach everything inside it. */
   rolesFor(r: ResourceState) { return [...ROLES, ...(this.isScope(r) ? [...new Set([...this.defs.values()].flatMap((d) => d.roles))] : this.def(r.def).roles)]; }
-  hasRole(r: ResourceState, who: string, roles: string[]) { return this.rolesOn(r).some((x) => x.principal === who && roles.includes(x.role)); }
+  hasRole(r: ResourceState, who: string, roles: string[]) { const all = [who, ...this.groupsOf(who)]; return this.rolesOn(r).some((x) => all.includes(x.principal) && roles.includes(x.role)); }
   assertAccess(r: ResourceState, c: ChildDef, op: 'list' | 'read' | 'write') {
     const no = c.access && !this.replay && this.handler(c.access)({ engine: this, res: r, params: {}, op });
     if (no && !no.ok) throw new PortalError(no.text, no.code);
@@ -106,7 +115,7 @@ export class Engine {
   /** Options of a `source` field. */
   choices(f: FieldDef, r?: ResourceState): string[] {
     const [kind, of] = (f.source ?? '').split(':');
-    return kind === 'principals' ? this.principals() : !r ? [] : kind === 'items' ? r.children.filter((c) => c.def === of).map((c) => c.name) : kind === 'prop' ? [String(r.props[of])] : [];
+    return kind === 'principals' ? this.principals() : kind === 'people' ? this.people() : !r ? [] : kind === 'items' ? r.children.filter((c) => c.def === of).map((c) => c.name) : kind === 'prop' ? [String(r.props[of])] : [];
   }
   private assertChoices(r: ResourceState, fields: FieldDef[], p: Props) {
     for (const f of fields) if (f.source && p[f.id] && !this.choices(f, r).includes(String(p[f.id]))) throw new PortalError(`${f.label}: '${p[f.id]}' doesn't exist${f.source === 'principals' ? ' here' : ` in '${r.name}'`}.`, undefined, f.id);
@@ -149,14 +158,14 @@ export class Engine {
   }
   validate(o: { def: string; name: string; group: string; location: string; props: Props; newGroup?: boolean; bare?: boolean }): Problem[] {
     const d = this.def(o.def), out: Problem[] = [];
-    if (d.nameScope !== 'subscription') {
+    if (d.nameScope !== 'subscription' && !d.directory) {
       if (!o.group) out.push({ field: 'group', message: 'Choose a resource group, or create one here.' });
       else if (o.newGroup) { const g = this.nameProblem(this.scopeDef.id, o.group); if (g) out.push({ ...g, field: 'group' }); }
       else if (!this.find(this.scopeDef.id, o.group)) out.push({ field: 'group', message: `Resource group '${o.group}' could not be found.`, code: 'ResourceGroupNotFound' });
     }
     const n = this.nameProblem(o.def, o.name, o.group);
     if (n) out.push(n);
-    if (!REGIONS[o.location]) out.push({ field: 'location', message: `'${o.location}' isn't a region in this simulator. Try ${Object.keys(REGIONS).slice(0, 4).join(', ')}.`, code: 'LocationNotAvailableForResourceType' });
+    if (!d.directory && !d.globalLocation && !REGIONS[o.location]) out.push({ field: 'location', message: `'${o.location}' isn't a region in this simulator. Try ${Object.keys(REGIONS).slice(0, 4).join(', ')}.`, code: 'LocationNotAvailableForResourceType' });
     out.push(...this.fieldProblems(allFields(d), o.props, o.group, o.bare));
     if (d.hooks.check && !o.bare && !out.length) { const r = this.handler(d.hooks.check)({ engine: this, res: this.blank(o), params: o.props }); if (r && !r.ok) out.push({ field: String(r.data?.field ?? 'name'), message: r.text, code: r.code }); }
     return out;
@@ -174,14 +183,15 @@ export class Engine {
   }
   /** `bare` rebuilds a saved resource exactly as it was: no companions, and what it points to may come later. */
   create(o: { def: string; name: string; group?: string; location: string; props?: Props; tags?: Record<string, string> }, via: Via, bare = false): ResourceState {
-    const d = this.def(o.def), group = o.group ?? '';
+    const d = this.def(o.def), group = d.directory ? '' : o.group ?? '';
     return this.op(`Create ${d.name.toLowerCase()}`, o.name, group, via, () => {
       const props = this.canon(allFields(d), { ...defaults(allFields(d)), ...o.props }, group);
       const bad = this.validate({ def: o.def, name: o.name, group, location: o.location, props, bare })[0];
       if (bad) throw new PortalError(bad.message, bad.code, bad.field);
-      const parent = d.nameScope === 'subscription' ? undefined : this.needGroup(group);
+      if (!bare) this.assertChoices(this.blank({ def: o.def, name: o.name, group, location: o.location, props }), allFields(d).filter((f) => f.source === 'people'), props);
+      const parent = d.nameScope === 'subscription' || d.directory ? undefined : this.needGroup(group);
       if (parent) this.assertWrite(parent);
-      const r = this.blank({ def: d.id, name: o.name, group: parent?.name ?? '', location: o.location, props, tags: o.tags }), before = [...this.state.resources];
+      const r = this.blank({ def: d.id, name: o.name, group: parent?.name ?? '', location: d.globalLocation || d.directory ? 'global' : o.location, props, tags: o.tags }), before = [...this.state.resources];
       this.state.resources.push(r);
       const tidy = () => { for (const f of allFields(d)) if (f.createOnly) delete r.props[f.id]; return r; };
       if (bare) return tidy();
@@ -295,6 +305,10 @@ export class Engine {
     const g = this.handler(c.guard)({ engine: this, res: r, params, path });
     if (g && !g.ok) throw new PortalError(g.text, g.code, g.data && String(g.data.field));
   }
+  /** Lets others react to a change. If they refuse, the change is undone. */
+  private after(c: ChildDef, r: ResourceState, x: ChildState, path: string[], op: 'create' | 'delete', via: Via, undo: () => void) {
+    if (c.after && !this.replay) try { this.handler(c.after)({ engine: this, res: r, params: x.props, path, op, via }); } catch (e) { undo(); throw e; }
+  }
   addChild(r: ResourceState, childId: string, parent: string[], name: string, props: Props, via: Via) {
     const c = this.childDef(this.def(r.def), childId);
     return this.op(`${c.createLabel ?? 'Create'} ${c.name.toLowerCase()}`, `${r.name}/${[...parent, name].join('/')}`, r.group, via, () => {
@@ -302,6 +316,7 @@ export class Engine {
       const list = this.siblings(r, parent);
       const old = list.find((x) => x.name === name);
       if (old && !c.upsert) throw new PortalError(`'${name}' already exists.`, 'Conflict', 'name');
+      if (c.madeBy && !this.replay) throw new PortalError(c.madeBy);
       if (c.planes.create === 'control') this.assertWrite(r);
       this.assertAccess(r, c, 'write');
       const all = this.canon(c.fields, { ...defaults(c.fields), ...old?.props, ...props }, r.group);
@@ -313,6 +328,7 @@ export class Engine {
       if (old) { old.props = all; return old; }
       const x: ChildState = { def: c.id, name, props: all, children: [], created: Date.now() };
       list.push(x);
+      this.after(c, r, x, [...parent, name], 'create', via, () => list.splice(list.indexOf(x), 1));
       return x;
     });
   }
@@ -336,8 +352,9 @@ export class Engine {
       this.assertAccess(r, c, 'write');
       const mates = r.children.filter((y) => this.childDef(this.def(r.def), y.def).fields.some((f) => f.source === `items:${c.id}` && y.props[f.id] === x.name)).map((y) => ({ label: y.name }));
       this.assertUnused(c.inUseError, x.name, [...this.usersOf(r, x.name), ...mates]);
-      const list = this.siblings(r, path.slice(0, -1));
-      list.splice(list.indexOf(x), 1);
+      const list = this.siblings(r, path.slice(0, -1)), at = list.indexOf(x);
+      list.splice(at, 1);
+      this.after(c, r, x, path, 'delete', via, () => list.splice(at, 0, x));
     });
   }
 
@@ -368,8 +385,9 @@ export class Engine {
 
   /* ---------- cost ---------- */
   cost(r: ResourceState) {
-    const c = this.def(r.def).cost;
-    return Object.entries(c.multiply).reduce((sum, [k, m]) => sum * (m[k === 'state' ? r.state ?? '' : String(r.props[k])] ?? 1), c.baseUsd);
+    const d = this.def(r.def), one = (c: NonNullable<ChildDef['cost']>, p: Props) => Object.entries(c.multiply).reduce((sum, [k, m]) => sum * (m[k === 'state' ? r.state ?? '' : String(p[k])] ?? 1), c.baseUsd + (c.per ? (Number(p[c.per.field] ?? 0) / c.per.units) * c.per.usd : 0));
+    const items = (l: ChildState[]): number => l.reduce((sum, x) => { const c = this.childDef(d, x.def).cost; return sum + (c ? one(c, x.props) : 0) + items(x.children); }, 0);
+    return one(d.cost, r.props) + items(r.children ?? []);
   }
   total(group?: string) { return (group ? this.inGroup(group) : this.list()).reduce((s, r) => s + this.cost(r), 0); }
 

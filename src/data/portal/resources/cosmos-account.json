@@ -1,0 +1,341 @@
+{
+  "schemaVersion": 1,
+  "id": "cosmos-account",
+  "name": "Cosmos DB account",
+  "plural": "Cosmos DB accounts",
+  "category": "Databases",
+  "icon": "grid",
+  "summary": "A NoSQL database that answers fast at any size.",
+  "armType": "Microsoft.DocumentDB/databaseAccounts",
+  "apiVersion": "2026-09-01",
+  "cliGroup": "cosmosdb",
+  "parentFlag": "--account-name",
+  "locationFlag": "none",
+  "nameRule": "^[a-z0-9][a-z0-9-]{1,42}[a-z0-9]$",
+  "nameScope": "global",
+  "nameError": {
+    "text": "Use 3 to 44 lowercase letters, numbers and hyphens."
+  },
+  "takenNames": [
+    "cosmos",
+    "cosmosdb",
+    "test",
+    "demo",
+    "contoso"
+  ],
+  "takenError": {
+    "text": "The account name {name} is already taken."
+  },
+  "nameExample": "cosmos-shop-0142",
+  "nameLabel": "Account Name",
+  "tabs": [
+    {
+      "id": "basics",
+      "label": "Basics",
+      "menu": {
+        "group": "Settings",
+        "label": "Default consistency"
+      },
+      "fields": [
+        {
+          "id": "consistency",
+          "label": "Default consistency",
+          "type": "select",
+          "default": "Session",
+          "cli": "--default-consistency-level",
+          "arm": "properties.consistencyPolicy.defaultConsistencyLevel",
+          "options": [
+            {
+              "value": "Strong",
+              "label": "Strong"
+            },
+            {
+              "value": "BoundedStaleness",
+              "label": "Bounded staleness"
+            },
+            {
+              "value": "Session",
+              "label": "Session"
+            },
+            {
+              "value": "ConsistentPrefix",
+              "label": "Consistent prefix"
+            },
+            {
+              "value": "Eventual",
+              "label": "Eventual"
+            }
+          ],
+          "help": "How soon every reader sees a change. Session lets users always see their own writes."
+        }
+      ]
+    }
+  ],
+  "children": [
+    {
+      "id": "database",
+      "name": "Database",
+      "plural": "Databases",
+      "menu": "Data Explorer",
+      "menuLabel": "Databases and items",
+      "cliGroup": "cosmosdb sql database",
+      "parentFlag": "--database-name",
+      "grouped": true,
+      "cliOnly": [
+        "create",
+        "list",
+        "show",
+        "delete"
+      ],
+      "planes": {
+        "create": "control",
+        "update": "control",
+        "delete": "control"
+      },
+      "nameRule": "^[^/\\\\#?]{1,255}$",
+      "nameError": {
+        "text": "Use 1 to 255 characters, without / \\ # ?"
+      },
+      "nameExample": "shop",
+      "about": "A database groups containers. The data sits in the containers.",
+      "children": [
+        {
+          "id": "container",
+          "name": "Container",
+          "plural": "Containers",
+          "cliGroup": "cosmosdb sql container",
+          "parentFlag": "--container-name",
+          "grouped": true,
+          "updateVerb": "throughput update",
+          "planes": {
+            "create": "control",
+            "update": "control",
+            "delete": "control"
+          },
+          "nameRule": "^[^/\\\\#?]{1,255}$",
+          "nameError": {
+            "text": "Use 1 to 255 characters, without / \\ # ?"
+          },
+          "nameExample": "products",
+          "guard": "cosmos.containerGuard",
+          "about": "A container holds the items. The partition key decides where each one is kept, and the throughput how much work it can do per second.",
+          "fields": [
+            {
+              "id": "partitionKey",
+              "label": "Partition key",
+              "type": "text",
+              "required": true,
+              "cli": "--partition-key-path",
+              "cliOn": "create",
+              "editable": false,
+              "changeError": {
+                "text": "The partition key can't be changed in place. Create a new container with the right key and move the data."
+              },
+              "validation": {
+                "pattern": "^/[A-Za-z][A-Za-z0-9_]*(/[A-Za-z][A-Za-z0-9_]*)*$",
+                "message": "Start with a slash, then the name of a property, such as /productId."
+              },
+              "help": "A property with many different values, which your app also searches by."
+            },
+            {
+              "id": "throughput",
+              "label": "Throughput (RU/s)",
+              "type": "number",
+              "required": true,
+              "default": 400,
+              "cli": "--throughput",
+              "validation": {
+                "min": 400,
+                "max": 10000,
+                "message": "Use 400 to 10000 RU/s, in steps of 100."
+              },
+              "help": "Manual throughput, from 400 RU/s. You pay for what you set."
+            }
+          ],
+          "cost": {
+            "baseUsd": 0,
+            "per": {
+              "field": "throughput",
+              "units": 100,
+              "usd": 6
+            }
+          },
+          "children": [
+            {
+              "id": "item",
+              "name": "Item",
+              "plural": "Items",
+              "cliGroup": "cosmosdb sql item",
+              "cliOnly": [],
+              "planes": {
+                "create": "data",
+                "update": "data",
+                "delete": "data"
+              },
+              "nameRule": "^[^/\\\\#?]{1,255}$",
+              "nameError": {
+                "text": "The id takes 1 to 255 characters, without / \\ # ?"
+              },
+              "nameExample": "p-100",
+              "about": "An item is one JSON document. Its id must be unique within its partition.",
+              "fields": [
+                {
+                  "id": "key",
+                  "label": "Partition key value",
+                  "type": "text",
+                  "required": true,
+                  "validation": {
+                    "pattern": "^.{1,100}$",
+                    "message": "Use up to 100 characters."
+                  }
+                },
+                {
+                  "id": "text",
+                  "label": "Description",
+                  "type": "text",
+                  "validation": {
+                    "pattern": "^.{1,200}$",
+                    "message": "Use up to 200 characters."
+                  },
+                  "help": "Practice data only."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "armFixed": {
+    "kind": "GlobalDocumentDB",
+    "properties.databaseAccountOfferType": "Standard",
+    "properties.locations[].locationName": "{location}"
+  },
+  "armNote": "Databases and containers are left out.",
+  "facts": [
+    {
+      "label": "URI",
+      "value": "https://{name}.documents.azure.com:443/"
+    },
+    {
+      "label": "API",
+      "value": "Azure Cosmos DB for NoSQL"
+    }
+  ],
+  "tests": [
+    {
+      "id": "load",
+      "label": "Send requests",
+      "help": "Sends as many requests as your app would in one second.",
+      "handler": "cosmos.load",
+      "fields": [
+        {
+          "id": "container",
+          "label": "Container",
+          "type": "text",
+          "required": true,
+          "default": "shop/products",
+          "help": "Database, slash, container."
+        },
+        {
+          "id": "need",
+          "label": "The app needs (RU/s)",
+          "type": "number",
+          "required": true,
+          "default": 900,
+          "validation": {
+            "min": 1,
+            "max": 20000,
+            "message": "Use 1 to 20000."
+          }
+        }
+      ]
+    },
+    {
+      "id": "spread",
+      "label": "Check the partition key",
+      "help": "Shows whether the key spreads the data and fits the way your app searches.",
+      "handler": "cosmos.spread",
+      "fields": [
+        {
+          "id": "container",
+          "label": "Container",
+          "type": "text",
+          "required": true,
+          "default": "shop/products",
+          "help": "Database, slash, container."
+        },
+        {
+          "id": "by",
+          "label": "The app searches by",
+          "type": "select",
+          "default": "customerId",
+          "options": [
+            {
+              "value": "customerId",
+              "label": "customerId"
+            },
+            {
+              "value": "orderId",
+              "label": "orderId"
+            },
+            {
+              "value": "productId",
+              "label": "productId"
+            },
+            {
+              "value": "sessionId",
+              "label": "sessionId"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "cost": {
+    "baseUsd": 0,
+    "basis": "You pay for the throughput of each container, used or not, and for storage."
+  },
+  "labs": [
+    "portal-cosmos-first-items",
+    "portal-cosmos-partition-key",
+    "portal-cosmos-throttled",
+    "portal-cosmos-exam"
+  ],
+  "help": [
+    {
+      "code": "429",
+      "why": "The container got more work in one second than its throughput allows.",
+      "fix": "Raise the throughput, or spread the work over time.",
+      "section": "database"
+    },
+    {
+      "code": "ScopeLocked",
+      "why": "A lock is protecting this resource, or the group it sits in.",
+      "fix": "Look at the yellow part of the trail to see where the lock is set, then remove it there.",
+      "section": "locks"
+    }
+  ],
+  "lessons": [
+    {
+      "title": "Cosmos DB queries (AI-200)",
+      "url": "/ai-200/data-for-ai/cosmos-db-sdk-and-queries/"
+    },
+    {
+      "title": "Request units and consistency (AI-200)",
+      "url": "/ai-200/data-for-ai/cosmos-db-rus-indexing-consistency/"
+    }
+  ],
+  "sourceUrl": [
+    "https://learn.microsoft.com/azure/cosmos-db/quickstart-portal",
+    "https://learn.microsoft.com/azure/cosmos-db/how-to-create-container",
+    "https://learn.microsoft.com/azure/cosmos-db/partitioning",
+    "https://learn.microsoft.com/azure/cosmos-db/set-throughput",
+    "https://learn.microsoft.com/azure/cosmos-db/request-units",
+    "https://learn.microsoft.com/azure/cosmos-db/troubleshoot-request-rate-too-large",
+    "https://learn.microsoft.com/cli/azure/cosmosdb",
+    "https://learn.microsoft.com/cli/azure/cosmosdb/sql/container",
+    "https://learn.microsoft.com/azure/templates/microsoft.documentdb/databaseaccounts"
+  ],
+  "lastChecked": "2027-01-01"
+}

@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-aca-cannot-reach",
+  "title": "Fix an app nobody can reach",
+  "mode": "break-fix",
+  "exams": [
+    "AZ-104",
+    "AI-200"
+  ],
+  "minutes": 9,
+  "objective": "The shop went live an hour ago. Customers get an error 404, and the developers say that the container runs fine. ca-stock, which only the shop may use, is open to the world.",
+  "wrap": "Check two things: who may come in, and which port the requests go to. The container decides the port, not you.",
+  "startState": [
+    "az group create -n rg-live -l centralindia",
+    "az containerapp env create -n env-live -g rg-live",
+    "az containerapp create -n ca-shop -g rg-live --environment env-live --image registry.practice.example/shop:v1 --ingress internal --target-port 80",
+    "az containerapp create -n ca-stock -g rg-live --environment env-live --image mcr.microsoft.com/k8se/quickstart:latest --ingress external --target-port 80"
+  ],
+  "tasks": [
+    {
+      "text": "**ca-shop** accepts visitors from the **internet**.",
+      "hint": "A 404 from outside, while it works inside, is a sign of one setting.",
+      "cli": "az containerapp ingress update -n ca-shop -g rg-live --type external",
+      "checks": [
+        {
+          "test": "containers.ingress",
+          "resource": "container-app",
+          "name": "ca-shop",
+          "params": {},
+          "expect": {
+            "type": "external"
+          }
+        }
+      ]
+    },
+    {
+      "text": "The shop **opens** in the browser.",
+      "hint": "Which port does the image listen on? Look at Containers, then at Ingress.",
+      "cli": "az containerapp ingress update -n ca-shop -g rg-live --target-port 8080",
+      "checks": [
+        {
+          "test": "containers.open",
+          "resource": "container-app",
+          "name": "ca-shop",
+          "params": {
+            "url": "https://ca-shop.practice.azurecontainerapps.io",
+            "from": "internet"
+          },
+          "expect": {
+            "status": 200
+          }
+        }
+      ]
+    },
+    {
+      "text": "**ca-stock** can be reached **only** from apps in the same environment.",
+      "hint": "The shop runs in env-live too, so it keeps its access.",
+      "cli": "az containerapp ingress update -n ca-stock -g rg-live --type internal",
+      "checks": [
+        {
+          "test": "containers.open",
+          "resource": "container-app",
+          "name": "ca-stock",
+          "params": {
+            "url": "https://ca-stock.practice.azurecontainerapps.io",
+            "from": "internet"
+          },
+          "expect": {
+            "status": 404
+          }
+        },
+        {
+          "test": "containers.open",
+          "resource": "container-app",
+          "name": "ca-stock",
+          "params": {
+            "url": "https://ca-stock.practice.azurecontainerapps.io",
+            "from": "inside"
+          },
+          "expect": {
+            "status": 200
+          }
+        }
+      ]
+    }
+  ]
+}

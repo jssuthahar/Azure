@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-rg-delete-refused",
+  "title": "Find out why a delete is refused",
+  "mode": "break-fix",
+  "exams": [
+    "AZ-900",
+    "AZ-104"
+  ],
+  "minutes": 7,
+  "objective": "The demo is over, and rg-demo should go. Azure refuses to delete it, although the group itself has no lock. Find out why, then delete it.",
+  "wrap": "One locked resource stops its whole group from being deleted, and Azure deletes nothing at all in that case. The error names the scope that holds the lock.",
+  "startState": [
+    "az group create -n rg-demo -l centralindia",
+    "az group create -n rg-live -l centralindia",
+    "az network vnet create -n vnet-demo -g rg-demo",
+    "az storage account create -n stdemo0042 -g rg-demo",
+    "az storage account create -n stlive0042 -g rg-live",
+    "az lock create -n do-not-touch -t CanNotDelete -g rg-demo --resource stdemo0042 --resource-type Microsoft.Storage/storageAccounts"
+  ],
+  "tasks": [
+    {
+      "text": "Find what stops the delete, and **remove only that**.",
+      "hint": "Try to delete the group and read the error to the end. It names a resource.",
+      "cli": "az lock delete -n do-not-touch -g rg-demo --resource stdemo0042 --resource-type Microsoft.Storage/storageAccounts",
+      "checks": [
+        {
+          "resource": "storage-account",
+          "name": "stdemo0042",
+          "lock": "CanNotDelete",
+          "absent": true
+        },
+        {
+          "resource": "storage-account",
+          "name": "stlive0042"
+        }
+      ]
+    },
+    {
+      "text": "Delete **rg-demo**. Leave rg-live alone.",
+      "hint": "Deleting the group removes everything in it.",
+      "cli": "az group delete -n rg-demo --yes",
+      "checks": [
+        {
+          "resource": "resource-group",
+          "name": "rg-demo",
+          "absent": true
+        },
+        {
+          "resource": "resource-group",
+          "name": "rg-live"
+        }
+      ]
+    }
+  ]
+}

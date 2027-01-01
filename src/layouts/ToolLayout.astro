@@ -1,0 +1,63 @@
+---
+/**
+ * Plain page for classroom tools (/portal/assignment/, results, present, teacher guides, IT). On purpose it loads
+ * nothing but this site's own files: no ads, no analytics, no sign-in, no pop-ups. Never indexed. Don't swap it for
+ * Base: schools may use these pages with people under 18. `npm run qa -- portal-class` fails on any outside request.
+ */
+import '@fontsource-variable/inter';
+import '../styles/global.css';
+import BrandLine from '../components/BrandLine.astro';
+import { SITE } from '../config';
+import { NOTICE } from '../lib/portal/registry.server';
+interface Props { title: string; description: string; /** Only the portal fills the window: no header or footer. */ bare?: boolean }
+const { title, description, bare = false } = Astro.props;
+const url = new URL(Astro.url.pathname, SITE.url).href, crumb = (name: string, item: string, i: number) => ({ '@type': 'ListItem', position: i + 1, name, item });
+const trail = JSON.stringify({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [crumb('Home', `${SITE.url}/`, 0), crumb('Practice portal', `${SITE.url}/portal/`, 1), crumb(title.split(' | ')[0], url, 2)] });
+const links = [['/portal/assignment/', 'Assignment'], ['/portal/results/', 'Results'], ['/portal/present/', 'Presenter mode'], ['/portal/', 'Practice portal']];
+---
+<!doctype html>
+<html lang={SITE.lang} data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="same-origin" />
+    <link rel="canonical" href={url} />
+    {/* A teacher pastes these links into a chat or a class page, so they get a proper preview. */}
+    <meta property="og:type" content="website" /><meta property="og:site_name" content={SITE.name} /><meta property="og:title" content={title} /><meta property="og:description" content={description} /><meta property="og:url" content={url} /><meta property="og:image" content={`${SITE.url}/og/portal.png`} /><meta name="twitter:card" content="summary_large_image" />
+    <script is:inline type="application/ld+json" set:html={trail} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script is:inline>
+      (() => { let t = null; try { t = localStorage.getItem('theme'); } catch { /* storage blocked */ } document.documentElement.dataset.theme = t === 'dark' || t === 'light' ? t : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.classList.add('js'); })();
+    </script>
+  </head>
+  <body>
+    {bare ? <slot /> : <Fragment>
+      <a class="tl-skip" href="#main">Skip to content</a>
+      <header class="tl-head"><a class="tl-brand" href="/portal/"><img src={SITE.authorImageSmall} alt="" width="36" height="36" /><span><small>{SITE.org}</small>Practice portal</span></a>
+        <nav aria-label="Classroom tools">{links.map(([h, t]) => <a href={h} aria-current={Astro.url.pathname === h ? 'page' : undefined}>{t}</a>)}</nav></header>
+      <main id="main" class="tl-main"><slot /></main>
+      <footer class="tl-foot"><p>{NOTICE}</p><BrandLine variant="inline" /></footer>
+    </Fragment>}
+  </body>
+</html>
+
+<style is:global>
+  .tl-skip { position: absolute; left: -999px; } .tl-skip:focus { left: .5rem; top: .5rem; z-index: 9; padding: .5rem .9rem; background: var(--bg); }
+  .tl-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; padding: .6rem 1rem; border-bottom: 1px solid var(--border); } .tl-brand { display: inline-flex; align-items: center; gap: .6rem; font-weight: 700; line-height: 1.15; } .tl-brand img { border-radius: 50%; } .tl-brand small { display: block; font-size: .7rem; letter-spacing: .04em; }
+  .tl-head nav { display: flex; flex-wrap: wrap; gap: 0 1rem; } .tl-head nav a { display: inline-flex; align-items: center; min-height: 2.5rem; } .tl-head nav a[aria-current] { font-weight: 700; box-shadow: inset 0 -3px var(--accent); }
+  .tl-main { max-width: 52rem; margin: 0 auto; padding: 2rem 1rem 3rem; line-height: 1.6; } .tl-main h1 { font-size: 2rem; font-weight: 800; line-height: 1.2; letter-spacing: -.02em; overflow-wrap: anywhere; } .tl-main h2 { margin-top: 2.2rem; font-size: 1.35rem; font-weight: 700; } .tl-main h3 { margin-top: 1.4rem; font-weight: 700; } .tl-main p { margin-top: .75rem; }
+  .tl-main :is(p, li) a { text-decoration: underline; text-underline-offset: 3px; color: var(--accent-deep); } .tl-main :is(ul, ol).tl-list { margin-top: .75rem; padding-left: 1.3rem; list-style: disc; } .tl-main ol.tl-list { list-style: decimal; } .tl-list li + li { margin-top: .4rem; }
+  .tl-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 2rem; max-width: 52rem; margin: 0 auto; padding: 1rem; border-top: 1px solid var(--border); font-size: .88rem; color: var(--text-muted); }
+  .tl-field { display: grid; gap: .35rem; margin-top: 1.25rem; max-width: 34rem; } .tl-field > label, .tl-main legend { font-weight: 700; } .tl-field small, .tl-muted { color: var(--text-muted); font-size: .9rem; }
+  .tl-main :is(input:not([type=checkbox], [type=radio]), select, textarea) { width: 100%; min-height: 2.75rem; padding: .5rem .7rem; border: 1px solid var(--text-muted); border-radius: .5rem; background: var(--bg); color: var(--text); font-size: 1rem; } .tl-main [type=checkbox], .tl-main [type=radio] { width: 1.15rem; height: 1.15rem; flex: none; accent-color: var(--accent); }
+  .tl-check { display: flex; align-items: center; gap: .65rem; min-height: 2.5rem; cursor: pointer; } .tl-check small { margin-left: auto; white-space: nowrap; color: var(--text-muted); }
+  .tl-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: .45rem 1.1rem; border: 1px solid var(--text-muted); border-radius: .5rem; background: var(--bg); color: var(--text) !important; font-weight: 600; text-decoration: none !important; cursor: pointer; } .tl-btn.is-main { border-color: #0067b8; background: #0067b8; color: #fff !important; } .tl-btn:hover { border-color: var(--accent); } .tl-row { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+  .tl-box { margin-top: 1.25rem; padding: 1rem 1.1rem; border: 1px solid var(--border); border-radius: .75rem; background: var(--card); } .tl-box > :first-child { margin-top: 0; }
+  .tl-wrap { overflow-x: auto; margin-top: 1rem; border: 1px solid var(--border); border-radius: .75rem; } .tl-wrap table { width: 100%; border-collapse: collapse; font-size: .93rem; } .tl-wrap :is(th, td) { padding: .6rem .75rem; text-align: left; vertical-align: top; } .tl-wrap tbody tr { border-top: 1px solid var(--border); }
+  .tl-main :is(a, button, input, select, summary, textarea, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .tl-main [hidden] { display: none !important; }
+  @media print { .tl-head, .tl-foot nav, .no-print { display: none !important; } .tl-main { max-width: none; padding: 0; } }
+</style>

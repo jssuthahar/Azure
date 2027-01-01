@@ -1,0 +1,43 @@
+---
+/** /portal/results/ : a teacher opens result files and saves one CSV. Files are read in the browser and never uploaded. */
+import ToolLayout from '../../../layouts/ToolLayout.astro';
+import { labRows } from '../../../lib/portal/lab-index.server';
+const names = Object.fromEntries(labRows().map((r) => [r.ref, r.title]));
+---
+<ToolLayout title="Class results to CSV | MSDEVBUILD practice portal" description="Open the result files from your class and save one CSV. The files are read in your browser and never uploaded.">
+  <noscript><p>This page needs JavaScript. It reads the files in your browser and uploads nothing.</p></noscript>
+  <div id="rs" data-names={JSON.stringify(names)}>
+    <h1>Class results</h1>
+    <p>Open the result files your learners sent you. They’re read in this browser and never uploaded.</p>
+    <div class="tl-box"><p><strong>Self-reported, not verified.</strong> We can spot a file that was edited by hand, but not someone who really wants to cheat. Don’t use this as an official grade.</p></div>
+    <div class="tl-field"><label for="rs-files">Result files</label><input id="rs-files" type="file" accept=".json,application/json" multiple /><small>Choose all of them at once, or add more later.</small></div>
+    <p id="rs-note" role="status"></p>
+    <div id="rs-out" hidden>
+      <h2>Summary</h2>
+      <div class="tl-wrap" tabindex="0" role="region" aria-label="Summary for each learner"><table><thead><tr><th scope="col">Learner</th><th scope="col">Assignment</th><th scope="col">Done</th><th scope="col">Average score</th><th scope="col">Late</th><th scope="col">File</th></tr></thead><tbody id="rs-rows"></tbody></table></div>
+      <div class="tl-row"><button type="button" class="tl-btn is-main" id="rs-csv">Save as CSV</button><button type="button" class="tl-btn" id="rs-empty">Empty the list</button></div>
+      <p class="tl-muted">The list is gone when you close this page. Keep the CSV as your school’s rules ask, and delete files you no longer need.</p>
+    </div>
+  </div>
+</ToolLayout>
+<script>
+  import { isLate, newestOnly, readResult, toCsv, type ResultFile } from '../../../lib/portal/assign';
+  import { html } from '../../../lib/portal/ui/html';
+  import { download } from '../../../lib/portal/ui/tools';
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as unknown as T, names = JSON.parse($('rs').dataset.names!) as Record<string, string>;
+  let list: { file: ResultFile; intact: boolean }[] = [];
+  function draw() {
+    $('rs-out').hidden = !list.length;
+    $('rs-rows').innerHTML = html`${list.map(({ file: f, intact }) => { const sc = f.labs.filter((l) => l.score !== null), late = f.labs.filter((l) => isLate(l.at, f.due)).length;
+      return html`<tr><th scope="row">${f.learnerLabel || 'No name'}</th><td>${f.title}</td><td>${f.labs.filter((l) => l.done).length} of ${f.labs.length}</td><td>${sc.length ? `${Math.round(sc.reduce((n, l) => n + l.score!, 0) / sc.length)}%` : 'No scores'}</td><td>${late || 'None'}</td><td>${intact ? 'Unchanged' : 'Edited after download'}</td></tr>`; })}`.s;
+  }
+  $<HTMLInputElement>('rs-files').addEventListener('change', async (e) => {
+    const input = e.target as HTMLInputElement, files = [...(input.files ?? [])], bad: string[] = [], before = list.length; let good = 0;
+    for (const f of files) { const r = f.size < 200_000 ? readResult(await f.text()) : null; if (r) { list.push(r); good++; } else bad.push(f.name); }
+    list = newestOnly(list); input.value = ''; draw();
+    const replaced = before + good - list.length;
+    $('rs-note').textContent = [`${good} ${good === 1 ? 'file' : 'files'} added.`, replaced ? `${replaced} older ${replaced === 1 ? 'copy' : 'copies'} replaced by a newer file from the same learner.` : '', bad.length ? `Not a result file: ${bad.join(', ')}.` : ''].filter(Boolean).join(' ');
+  });
+  $('rs-csv').addEventListener('click', () => download(`class-results-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(list, (r) => names[r] ?? r), 'text/csv'));
+  $('rs-empty').addEventListener('click', () => { list = []; draw(); $('rs-note').textContent = 'The list is empty.'; });
+</script>

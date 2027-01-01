@@ -3,7 +3,7 @@ import { NEW, PortalError, allFields, type Engine, type Handler, type Result } f
 import type { Props } from '../store';
 import { inCidr, isPrivate } from '../net';
 import { addressOf, flowFrom, judge, nicOf, nsgsFor, publicAddress, publicIpOf, vnetOf } from '../topology';
-import { nicCheck } from './network';
+import { nicCheck, subnets } from './network';
 
 export const check = nicCheck;
 /** A free, valid name for a companion resource. */
@@ -21,8 +21,8 @@ export const provision: Handler = ({ engine: e, res, params: p, via }) => {
 
   let vnet = pick('vnet'), subnet = String(p.subnet ?? '');
   // az picks a network that is already there before it makes a new one.
-  if (!vnet && cli && !asked('vnet')) vnet = e.list('virtual-network').find((v) => v.location === location && v.group === group && v.children.some((s) => !subnet || s.name === subnet));
-  if (vnet) { subnet ||= vnet.children[0]?.name ?? ''; if (!subnet) throw new PortalError(`Virtual network '${vnet.name}' has no subnet yet. Add one first.`, undefined, 'vnet'); }
+  if (!vnet && cli && !asked('vnet')) vnet = e.list('virtual-network').find((v) => v.location === location && v.group === group && subnets(v).some((s) => !subnet || s.name === subnet));
+  if (vnet) { subnet ||= subnets(vnet)[0]?.name ?? ''; if (!subnet) throw new PortalError(`Virtual network '${vnet.name}' has no subnet yet. Add one first.`, undefined, 'vnet'); }
   else {
     subnet ||= cli ? `${name}Subnet` : 'default';
     vnet = make('virtual-network', asked('vnet') || nameFor(e, 'virtual-network', cli ? `${name}VNET` : `${group}-vnet`, group, 'vnet-new'), { addressPrefix: '10.0.0.0/16', subnetName: subnet, subnetPrefix: '10.0.0.0/24' });

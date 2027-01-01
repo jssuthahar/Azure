@@ -1,0 +1,325 @@
+{
+  "schemaVersion": 1,
+  "id": "sql-server",
+  "name": "SQL server",
+  "plural": "SQL servers",
+  "category": "Databases",
+  "icon": "disk",
+  "summary": "Azure SQL Database: managed databases on one logical server.",
+  "armType": "Microsoft.Sql/servers",
+  "apiVersion": "2026-08-01",
+  "cliGroup": "sql server",
+  "parentFlag": "--server",
+  "updateTags": false,
+  "nameRule": "^[a-z0-9]([a-z0-9-]{1,61}[a-z0-9])$",
+  "nameScope": "global",
+  "nameError": {
+    "text": "Use 3 to 63 lowercase letters, numbers and hyphens. It can't start or end with a hyphen."
+  },
+  "takenNames": [
+    "sql",
+    "sqlserver",
+    "myserver",
+    "test",
+    "demo",
+    "contoso"
+  ],
+  "takenError": {
+    "text": "The server name {name} is already taken."
+  },
+  "nameExample": "sql-shop-0142",
+  "nameLabel": "Server name",
+  "ignoredFlags": [
+    "--external-admin-principal-type",
+    "--external-admin-sid"
+  ],
+  "tabs": [
+    {
+      "id": "basics",
+      "label": "Basics",
+      "fields": [
+        {
+          "id": "adOnly",
+          "label": "Use Microsoft Entra-only authentication",
+          "type": "toggle",
+          "default": true,
+          "cliDefault": false,
+          "cliRequired": true,
+          "cli": "--enable-ad-only-auth",
+          "cliOn": "create",
+          "arm": "properties.administrators.azureADOnlyAuthentication",
+          "editable": false,
+          "changeError": {
+            "text": "This simulator offers Entra sign-in only."
+          },
+          "help": "No SQL password to store or leak."
+        },
+        {
+          "id": "admin",
+          "label": "Microsoft Entra admin",
+          "type": "select",
+          "source": "people",
+          "required": true,
+          "default": "you@practice.example",
+          "cliRequired": true,
+          "cli": "--external-admin-name",
+          "cliOn": "create",
+          "arm": "properties.administrators.login",
+          "editable": false,
+          "changeError": {
+            "text": "This simulator sets the admin when you create the server."
+          }
+        }
+      ]
+    },
+    {
+      "id": "networking",
+      "label": "Networking",
+      "fields": [
+        {
+          "id": "publicNetwork",
+          "label": "Public network access",
+          "type": "toggle",
+          "default": true,
+          "cli": "--enable-public-network",
+          "help": "On still means closed: nobody gets in until a firewall rule allows the address."
+        }
+      ]
+    }
+  ],
+  "children": [
+    {
+      "id": "database",
+      "name": "SQL database",
+      "plural": "SQL databases",
+      "cliGroup": "sql db",
+      "grouped": true,
+      "parentFlag": "--database",
+      "planes": {
+        "create": "control",
+        "update": "control",
+        "delete": "control"
+      },
+      "nameRule": "^[^<>*%&:\\\\/?]{0,127}[^<>*%&:\\\\/?. ]$",
+      "nameError": {
+        "text": "Use 1 to 128 characters, without < > * % & : \\ / ? and without a period or space at the end."
+      },
+      "nameExample": "db-shop",
+      "guard": "sql.databaseGuard",
+      "about": "The database holds the tables. Its size decides how much work it can do and what it costs.",
+      "fields": [
+        {
+          "id": "size",
+          "label": "Compute + storage",
+          "type": "select",
+          "required": true,
+          "default": "GP_S_Gen5_1",
+          "cliRequired": true,
+          "cli": "--service-objective",
+          "options": [
+            {
+              "value": "Basic",
+              "label": "Basic (5 DTUs)"
+            },
+            {
+              "value": "S0",
+              "label": "Standard S0 (10 DTUs)"
+            },
+            {
+              "value": "GP_S_Gen5_1",
+              "label": "General Purpose, serverless (up to 1 vCore)"
+            },
+            {
+              "value": "GP_Gen5_2",
+              "label": "General Purpose, provisioned (2 vCores)"
+            }
+          ]
+        },
+        {
+          "id": "autoPause",
+          "label": "Auto-pause delay (minutes)",
+          "type": "number",
+          "required": true,
+          "default": 60,
+          "cli": "--auto-pause-delay",
+          "dependsOn": {
+            "field": "size",
+            "equals": "GP_S_Gen5_1"
+          },
+          "validation": {
+            "min": -1,
+            "max": 10080,
+            "message": "Use 15 to 10080 minutes, or -1 to turn it off."
+          },
+          "help": "Serverless only. While paused you pay for storage, not for compute."
+        }
+      ],
+      "cost": {
+        "baseUsd": 5,
+        "multiply": {
+          "size": {
+            "S0": 3,
+            "GP_S_Gen5_1": 8,
+            "GP_Gen5_2": 74
+          }
+        }
+      }
+    },
+    {
+      "id": "firewall-rule",
+      "name": "Firewall rule",
+      "plural": "Firewall rules",
+      "menu": "Security",
+      "menuLabel": "Networking",
+      "cliGroup": "sql server firewall-rule",
+      "grouped": true,
+      "planes": {
+        "create": "control",
+        "update": "control",
+        "delete": "control"
+      },
+      "nameRule": "^[^<>*%&:;\\\\/?]{0,127}[^<>*%&:;\\\\/?. ]$",
+      "nameError": {
+        "text": "Use 1 to 128 characters, without < > * % & : ; \\ / ? and without a period at the end."
+      },
+      "nameExample": "office",
+      "guard": "sql.ruleGuard",
+      "about": "A rule lets a range of public addresses in. 0.0.0.0 to 0.0.0.0 stands for Azure services.",
+      "fields": [
+        {
+          "id": "start",
+          "label": "Start IPv4 address",
+          "type": "text",
+          "required": true,
+          "cli": "--start-ip-address",
+          "validation": {
+            "pattern": "^[0-9.]{7,15}$",
+            "message": "Enter an address, such as 203.0.113.25."
+          }
+        },
+        {
+          "id": "end",
+          "label": "End IPv4 address",
+          "type": "text",
+          "required": true,
+          "cli": "--end-ip-address",
+          "validation": {
+            "pattern": "^[0-9.]{7,15}$",
+            "message": "Enter an address, such as 203.0.113.25."
+          }
+        }
+      ]
+    }
+  ],
+  "armFixed": {
+    "properties.administrators.administratorType": "ActiveDirectory"
+  },
+  "armNote": "Databases, firewall rules and the admin's object ID are left out.",
+  "hooks": {
+    "check": "sql.check"
+  },
+  "facts": [
+    {
+      "label": "Server name",
+      "value": "{name}.database.windows.net"
+    }
+  ],
+  "tests": [
+    {
+      "id": "connect",
+      "label": "Connect to a database",
+      "help": "Tries to sign in from a place you choose, on port 1433.",
+      "handler": "sql.connect",
+      "fields": [
+        {
+          "id": "database",
+          "label": "Database",
+          "type": "select",
+          "source": "items:database"
+        },
+        {
+          "id": "from",
+          "label": "From",
+          "type": "select",
+          "default": "office",
+          "options": [
+            {
+              "value": "office",
+              "label": "The office computer (203.0.113.25)"
+            },
+            {
+              "value": "home",
+              "label": "The home computer (198.51.100.7)"
+            },
+            {
+              "value": "azure",
+              "label": "An app in Azure"
+            }
+          ]
+        },
+        {
+          "id": "who",
+          "label": "Sign in as",
+          "type": "select",
+          "source": "people",
+          "default": "you@practice.example"
+        }
+      ]
+    }
+  ],
+  "cost": {
+    "baseUsd": 0,
+    "basis": "The server is free. You pay for each database, by its size."
+  },
+  "labs": [
+    "portal-sql-first-database",
+    "portal-sql-right-size",
+    "portal-sql-firewall-blocks",
+    "portal-sql-exam"
+  ],
+  "help": [
+    {
+      "code": "40615",
+      "why": "The server firewall has no rule for the address you connect from.",
+      "fix": "Add a rule for that address. For an app in Azure, use 0.0.0.0 to 0.0.0.0.",
+      "section": "firewall-rule"
+    },
+    {
+      "code": "47073",
+      "why": "Public network access is switched off on the server.",
+      "fix": "Turn it on under Configuration, or use a private link.",
+      "section": "settings"
+    },
+    {
+      "code": "18456",
+      "why": "The server knows no login for that account.",
+      "fix": "Sign in with the Entra admin of the server."
+    },
+    {
+      "code": "ScopeLocked",
+      "why": "A lock is protecting this resource, or the group it sits in.",
+      "fix": "Look at the yellow part of the trail to see where the lock is set, then remove it there.",
+      "section": "locks"
+    }
+  ],
+  "lessons": [
+    {
+      "title": "Azure SQL security (SC-500)",
+      "url": "/sc-500/storage-databases-networking/azure-sql-security-and-auditing/"
+    }
+  ],
+  "sourceUrl": [
+    "https://learn.microsoft.com/azure/azure-sql/database/single-database-create-quickstart",
+    "https://learn.microsoft.com/azure/azure-sql/database/firewall-configure",
+    "https://learn.microsoft.com/azure/azure-sql/database/connectivity-settings",
+    "https://learn.microsoft.com/azure/azure-sql/database/serverless-tier-overview",
+    "https://learn.microsoft.com/azure/azure-sql/database/service-tiers-dtu",
+    "https://learn.microsoft.com/azure/azure-sql/database/resource-limits-dtu-single-databases",
+    "https://learn.microsoft.com/azure/azure-sql/database/troubleshoot-common-errors-issues",
+    "https://learn.microsoft.com/cli/azure/sql/server",
+    "https://learn.microsoft.com/cli/azure/sql/db",
+    "https://learn.microsoft.com/cli/azure/sql/server/firewall-rule",
+    "https://learn.microsoft.com/azure/templates/microsoft.sql/servers"
+  ],
+  "lastChecked": "2027-01-01"
+}

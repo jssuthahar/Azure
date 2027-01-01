@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-cosmos-first-items",
+  "title": "Store your first items",
+  "mode": "guided",
+  "exams": [
+    "AI-200",
+    "AZ-900"
+  ],
+  "minutes": 11,
+  "objective": "A toy shop wants its products in a database that takes any shape of data, without designing tables first.",
+  "wrap": "Account, database, container, item: four levels. The partition key is chosen on the container and stays for good.",
+  "startState": [
+    "az group create -n rg-toys -l centralindia"
+  ],
+  "tasks": [
+    {
+      "text": "Create a Cosmos DB account named **cosmos-toys-0042** in rg-toys.",
+      "hint": "The default consistency, Session, suits most apps.",
+      "cli": "az cosmosdb create -n cosmos-toys-0042 -g rg-toys",
+      "checks": [
+        {
+          "resource": "cosmos-account",
+          "name": "cosmos-toys-0042",
+          "group": "rg-toys"
+        }
+      ],
+      "show": {
+        "route": "#/create/cosmos-account",
+        "target": "f-name"
+      }
+    },
+    {
+      "text": "Add a database named **shop**.",
+      "hint": "Databases and items is under Data Explorer in the menu.",
+      "cli": "az cosmosdb sql database create -a cosmos-toys-0042 -g rg-toys -n shop",
+      "checks": [
+        {
+          "child": [
+            "shop"
+          ],
+          "of": "cosmos-account",
+          "in": "rg-toys"
+        }
+      ],
+      "show": {
+        "route": "#/first/cosmos-account/database",
+        "target": "new-child"
+      }
+    },
+    {
+      "text": "In shop, add a container named **products** with the partition key **/productId**.",
+      "hint": "Open shop first. 400 RU/s is the smallest throughput and plenty for a start.",
+      "cli": "az cosmosdb sql container create -a cosmos-toys-0042 -g rg-toys -d shop -n products --partition-key-path /productId --throughput 400",
+      "checks": [
+        {
+          "child": [
+            "shop",
+            "products"
+          ],
+          "of": "cosmos-account",
+          "in": "rg-toys",
+          "props": {
+            "partitionKey": "/productId"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/cosmos-account/database/shop",
+        "target": "new-child"
+      }
+    },
+    {
+      "text": "Add an item with the id **p-100** and the partition key value **p-100**.",
+      "hint": "Open products. In Azure you would type JSON in Data Explorer. Here a short form is enough.",
+      "cli": "",
+      "checks": [
+        {
+          "child": [
+            "shop",
+            "products",
+            "p-100"
+          ],
+          "of": "cosmos-account",
+          "in": "rg-toys",
+          "props": {
+            "key": "p-100"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/cosmos-account/database/shop/products",
+        "target": "new-child"
+      },
+      "portalOnly": {
+        "resource": "cosmos-account",
+        "name": "cosmos-toys-0042",
+        "item": "item",
+        "path": [
+          "shop",
+          "products",
+          "p-100"
+        ],
+        "props": {
+          "key": "p-100"
+        }
+      }
+    }
+  ]
+}

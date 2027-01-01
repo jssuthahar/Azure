@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-aca-exam",
+  "title": "Container Apps exam",
+  "mode": "exam",
+  "exams": [
+    "AZ-104",
+    "AI-200"
+  ],
+  "minutes": 18,
+  "objective": "A ticket shop moves to containers: a public shop and a private service behind it. Hints and commands are off.",
+  "wrap": "Public at the front, private behind, and no replica running that nobody needs.",
+  "startState": [
+    "az group create -n rg-tickets -l centralindia"
+  ],
+  "tasks": [
+    {
+      "text": "In **rg-tickets**, create an environment named **env-tickets**.",
+      "cli": "az containerapp env create -n env-tickets -g rg-tickets",
+      "checks": [
+        {
+          "resource": "container-env",
+          "name": "env-tickets",
+          "group": "rg-tickets"
+        }
+      ]
+    },
+    {
+      "text": "The app **ca-tickets** runs the **practice shop image** there, and anyone can open it.",
+      "cli": "az containerapp create -n ca-tickets -g rg-tickets --environment env-tickets --image registry.practice.example/shop:v1 --ingress external --target-port 8080",
+      "checks": [
+        {
+          "resource": "container-app",
+          "name": "ca-tickets",
+          "props": {
+            "environment": "env-tickets",
+            "image": "registry.practice.example/shop:v1"
+          }
+        },
+        {
+          "test": "containers.open",
+          "resource": "container-app",
+          "name": "ca-tickets",
+          "params": {
+            "url": "https://ca-tickets.practice.azurecontainerapps.io",
+            "from": "internet"
+          },
+          "expect": {
+            "status": 200
+          }
+        }
+      ]
+    },
+    {
+      "text": "The app **ca-seats** runs the **quickstart image** in the same environment. Only other apps there can reach it.",
+      "cli": "az containerapp create -n ca-seats -g rg-tickets --environment env-tickets --image mcr.microsoft.com/k8se/quickstart:latest --ingress internal --target-port 80",
+      "checks": [
+        {
+          "test": "containers.open",
+          "resource": "container-app",
+          "name": "ca-seats",
+          "params": {
+            "url": "https://ca-seats.practice.azurecontainerapps.io",
+            "from": "internet"
+          },
+          "expect": {
+            "status": 404
+          }
+        },
+        {
+          "test": "containers.open",
+          "resource": "container-app",
+          "name": "ca-seats",
+          "params": {
+            "url": "https://ca-seats.practice.azurecontainerapps.io",
+            "from": "inside"
+          },
+          "expect": {
+            "status": 200
+          }
+        }
+      ]
+    },
+    {
+      "text": "**ca-tickets** always has **2 replicas** ready and never more than **30**.",
+      "cli": "az containerapp update -n ca-tickets -g rg-tickets --min-replicas 2 --max-replicas 30",
+      "checks": [
+        {
+          "resource": "container-app",
+          "name": "ca-tickets",
+          "props": {
+            "minReplicas": 2,
+            "maxReplicas": 30
+          }
+        }
+      ]
+    },
+    {
+      "text": "Nothing in **rg-tickets** can be deleted by mistake.",
+      "cli": "az lock create -n keep -t CanNotDelete -g rg-tickets",
+      "checks": [
+        {
+          "resource": "container-app",
+          "name": "ca-tickets",
+          "lock": "CanNotDelete"
+        }
+      ]
+    }
+  ],
+  "timeLimit": 18
+}

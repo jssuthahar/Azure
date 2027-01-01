@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-monitor-exam",
+  "title": "Azure Monitor exam",
+  "mode": "exam",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 18,
+  "objective": "The payments server needs two alerts: one for trouble, one for a server that has gone quiet. Hints and commands are off.",
+  "wrap": "Alerts look both ways. Too little work can be as bad a sign as too much.",
+  "startState": [
+    "az group create -n rg-pay -l centralindia",
+    "az vm create -n vm-pay -g rg-pay --image Ubuntu2404"
+  ],
+  "tasks": [
+    {
+      "text": "In **rg-pay**, create an action group named **ag-pay** with an email receiver **oncall** at **oncall@practice.example**.",
+      "cli": "az monitor action-group create -n ag-pay -g rg-pay --action email oncall oncall@practice.example",
+      "checks": [
+        {
+          "resource": "action-group",
+          "name": "ag-pay",
+          "group": "rg-pay",
+          "props": {
+            "email": "oncall@practice.example",
+            "emailName": "oncall"
+          }
+        }
+      ]
+    },
+    {
+      "text": "A rule **alert-pay-high** fires when the **average CPU of vm-pay is greater than 85%** over 5 minutes, and it tells ag-pay.",
+      "cli": "az monitor metrics alert create -n alert-pay-high -g rg-pay --scopes /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-pay/providers/Microsoft.Compute/virtualMachines/vm-pay --condition \"avg Percentage CPU > 85\" --action ag-pay",
+      "checks": [
+        {
+          "resource": "metric-alert",
+          "name": "alert-pay-high",
+          "props": {
+            "threshold": 85,
+            "operator": ">",
+            "aggregation": "avg",
+            "window": "5m"
+          }
+        },
+        {
+          "test": "monitor.simulate",
+          "resource": "metric-alert",
+          "name": "alert-pay-high",
+          "params": {
+            "cpu": "100",
+            "minutes": "10"
+          },
+          "expect": {
+            "notified": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "It is **critical**.",
+      "cli": "az monitor metrics alert update -n alert-pay-high -g rg-pay --severity 0",
+      "checks": [
+        {
+          "resource": "metric-alert",
+          "name": "alert-pay-high",
+          "props": {
+            "severity": 0
+          }
+        }
+      ]
+    },
+    {
+      "text": "A rule **alert-pay-quiet** fires when the **highest CPU stays below 2%** for **30 minutes**.",
+      "cli": "az monitor metrics alert create -n alert-pay-quiet -g rg-pay --scopes /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-pay/providers/Microsoft.Compute/virtualMachines/vm-pay --condition \"max Percentage CPU < 2\" --window-size 30m",
+      "checks": [
+        {
+          "resource": "metric-alert",
+          "name": "alert-pay-quiet",
+          "props": {
+            "scope": "vm-pay",
+            "aggregation": "max",
+            "operator": "<",
+            "threshold": 2,
+            "window": "30m"
+          }
+        }
+      ]
+    },
+    {
+      "text": "During the move this week, **alert-pay-quiet** is switched off, but not deleted.",
+      "cli": "az monitor metrics alert update -n alert-pay-quiet -g rg-pay --enabled false",
+      "checks": [
+        {
+          "resource": "metric-alert",
+          "name": "alert-pay-quiet",
+          "props": {
+            "enabled": false
+          }
+        }
+      ]
+    }
+  ],
+  "timeLimit": 18
+}

@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-sql-first-database",
+  "title": "Create a database and connect to it",
+  "mode": "guided",
+  "exams": [
+    "AZ-900",
+    "AZ-305"
+  ],
+  "minutes": 10,
+  "objective": "A book club wants its member list in a real database, and the office computer must be able to open it.",
+  "wrap": "The server is the door, the database holds the data, and a firewall rule says who may come to the door.",
+  "startState": [
+    "az group create -n rg-books -l centralindia"
+  ],
+  "tasks": [
+    {
+      "text": "Create a SQL server named **sql-books-0042** in rg-books. You are the Entra admin.",
+      "hint": "Leave Entra-only sign-in on, so there is no password to look after.",
+      "cli": "az sql server create -n sql-books-0042 -g rg-books --enable-ad-only-auth --external-admin-principal-type User --external-admin-name you@practice.example --external-admin-sid 00000000-0000-0000-0000-00001ac99d9d",
+      "checks": [
+        {
+          "resource": "sql-server",
+          "name": "sql-books-0042",
+          "group": "rg-books",
+          "props": {
+            "admin": "you@practice.example"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/create/sql-server",
+        "target": "f-name"
+      }
+    },
+    {
+      "text": "Add a database named **members**. Choose the **serverless** size.",
+      "hint": "Serverless pauses when nobody uses it, which suits a list that is opened now and then.",
+      "cli": "az sql db create -g rg-books -s sql-books-0042 -n members --service-objective GP_S_Gen5_1",
+      "checks": [
+        {
+          "child": [
+            "members"
+          ],
+          "of": "sql-server",
+          "in": "rg-books",
+          "props": {
+            "size": "GP_S_Gen5_1"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/sql-server/database",
+        "target": "new-child"
+      }
+    },
+    {
+      "text": "Let the office computer in: add a firewall rule named **office** for the address **203.0.113.25**.",
+      "hint": "Use the same address for start and end. Then try Connect to a database.",
+      "cli": "az sql server firewall-rule create -g rg-books -s sql-books-0042 -n office --start-ip-address 203.0.113.25 --end-ip-address 203.0.113.25",
+      "checks": [
+        {
+          "test": "sql.connect",
+          "resource": "sql-server",
+          "name": "sql-books-0042",
+          "params": {
+            "database": "members",
+            "from": "office",
+            "who": "you@practice.example"
+          },
+          "expect": {
+            "connected": true
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/sql-server/firewall-rule",
+        "target": "new-child"
+      }
+    }
+  ]
+}

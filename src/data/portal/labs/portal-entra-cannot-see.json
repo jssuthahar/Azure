@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-entra-cannot-see",
+  "title": "Fix a user who cannot see a resource",
+  "mode": "break-fix",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 10,
+  "objective": "Ravi opens the portal and sees nothing of rg-reports. Everyone in sg-finance should be able to read it. Find every reason.",
+  "wrap": "Work in order: can the person sign in, are they in the group, and does the group have a role in the right place?",
+  "startState": [
+    "az group create -n rg-reports -l centralindia",
+    "az group create -n rg-archive -l centralindia",
+    "az storage account create -n streports0042 -g rg-reports",
+    "az ad user create --display-name \"Ravi Menon\" --user-principal-name ravi@practice.example --password Practice-Only-123",
+    "az ad user update --id ravi@practice.example --account-enabled false",
+    "az ad group create --display-name sg-finance --mail-nickname sg-finance",
+    "az role assignment create --assignee 00000000-0000-0000-0000-00002daea10e --role Reader --scope /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-archive"
+  ],
+  "tasks": [
+    {
+      "text": "**Ravi** can sign in.",
+      "hint": "Open the user and try Can this user see it? It names one reason at a time.",
+      "cli": "az ad user update --id ravi@practice.example --account-enabled true",
+      "checks": [
+        {
+          "resource": "entra-user",
+          "name": "ravi@practice.example",
+          "props": {
+            "accountEnabled": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "Ravi belongs to **sg-finance**.",
+      "hint": "Look at the members of the group.",
+      "cli": "az ad group member add --group sg-finance --member-id 00000000-0000-0000-0000-0000c6a70996",
+      "checks": [
+        {
+          "test": "entra.hasMember",
+          "resource": "entra-group",
+          "name": "sg-finance",
+          "params": {
+            "user": "ravi@practice.example"
+          },
+          "expect": {
+            "ok": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "The group can **read rg-reports**, and Ravi with it. Don't give Ravi a role of his own.",
+      "hint": "The group has a role, but where?",
+      "cli": "az role assignment create --assignee 00000000-0000-0000-0000-00002daea10e --role Reader --scope /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-reports",
+      "checks": [
+        {
+          "test": "entra.access",
+          "resource": "entra-user",
+          "name": "ravi@practice.example",
+          "params": {
+            "resource": "rg-reports"
+          },
+          "expect": {
+            "access": "Allow",
+            "via": "group",
+            "role": "Reader"
+          }
+        }
+      ]
+    }
+  ]
+}

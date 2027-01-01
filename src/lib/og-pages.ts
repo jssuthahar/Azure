@@ -3,6 +3,8 @@ import { getCollection } from 'astro:content';
 import { getNav } from './learn';
 import type { Card } from './og';
 import { ERROR_PAGES, SERVICE_PAGES } from '../data/portal-pages';
+import { LAB_PAGES } from '../data/portal-lab-pages';
+import { ORG_PAGES } from '../data/portal-orgs';
 import { getExam, liveExams } from '../data/exams';
 
 const exam = getExam();
@@ -46,6 +48,8 @@ export async function ogPages(): Promise<Map<string, Card>> {
   hub('/portal/', { eyebrow: 'Practice Azure portal', title: 'Create it, break it, fix it. Free', text: 'Your own practice portal and Cloud Shell in the browser. No Azure account, no bill. Not affiliated with Microsoft.', accent: '#8fcbf7' });
   for (const p of SERVICE_PAGES) hub(p.path, { eyebrow: 'Practice portal', title: p.h1, text: p.answer, accent: '#9fe870', badge: 'Free, no Azure account' });
   for (const p of ERROR_PAGES) hub(p.path, { eyebrow: 'Azure error', title: p.code.length > 24 ? p.code.replace(/([a-z])([A-Z])/g, '$1 $2') : p.code, text: p.answer, accent: '#ff9f7a', badge: 'Meaning and fix' });
+  for (const p of ORG_PAGES) hub(p.path, { eyebrow: 'Practice portal', title: p.h1, text: p.answer, accent: '#ffd75e', badge: 'Free, no accounts' });
+  for (const p of LAB_PAGES) hub(p.path, { eyebrow: 'Hands-on lab', title: p.h1.replace(/^Lab: (.)/, (_, c) => c.toUpperCase()), text: p.answer, accent: '#8fcbf7', badge: 'Free, no Azure account' });
   hub('/simulator/', { eyebrow: 'Azure Simulator', title: 'Break Azure on purpose, safely', text: 'Pull the plug on a datacenter, survive a Black Friday spike, see a forgotten-VM bill, measure latency.', accent: '#ff9f7a' });
   hub(`/${exam.slug}/compare/`, { eyebrow: 'Compare', title: 'Which Azure service should I use?', text: 'Blob vs Files vs Disk, VM vs App Service vs Functions, LRS vs GRS, Azure vs AWS and more.', accent: '#9fe870' });
   hub(`/${exam.slug}/services/`, { eyebrow: 'Reference', title: 'Every Azure service in 60 seconds', text: 'What it is, when to use it, price feel in your currency and a simulation.', accent: '#8fcbf7' });

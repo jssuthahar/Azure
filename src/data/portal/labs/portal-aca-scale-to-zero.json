@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-aca-scale-to-zero",
+  "title": "Scale to zero when it is quiet",
+  "mode": "challenge",
+  "exams": [
+    "AZ-104",
+    "AZ-305"
+  ],
+  "minutes": 10,
+  "objective": "Two apps run day and night. ca-news has readers in the morning only. ca-worker has no address and works through a list all day. Stop paying for what nobody uses.",
+  "wrap": "Scaling to zero saves money only if something can wake the app again. Without ingress or a rule, nothing does.",
+  "startState": [
+    "az group create -n rg-news -l centralindia",
+    "az containerapp env create -n env-news -g rg-news",
+    "az containerapp create -n ca-news -g rg-news --environment env-news --image mcr.microsoft.com/k8se/quickstart:latest --ingress external --target-port 80 --min-replicas 3",
+    "az containerapp create -n ca-worker -g rg-news --environment env-news --image mcr.microsoft.com/k8se/quickstart:latest --min-replicas 4"
+  ],
+  "tasks": [
+    {
+      "text": "**ca-news** costs nothing while nobody reads.",
+      "hint": "How many replicas? shows what runs at 0 requests.",
+      "cli": "az containerapp update -n ca-news -g rg-news --min-replicas 0",
+      "checks": [
+        {
+          "test": "containers.replicas",
+          "resource": "container-app",
+          "name": "ca-news",
+          "params": {
+            "requests": "0"
+          },
+          "expect": {
+            "replicas": 0,
+            "stuck": false
+          }
+        }
+      ]
+    },
+    {
+      "text": "On a big news day, **ca-news** grows to **20 replicas** and no further.",
+      "hint": "The Scale page has a limit on each side.",
+      "cli": "az containerapp update -n ca-news -g rg-news --max-replicas 20",
+      "checks": [
+        {
+          "resource": "container-app",
+          "name": "ca-news",
+          "props": {
+            "maxReplicas": 20
+          }
+        }
+      ]
+    },
+    {
+      "text": "**ca-worker** must never stop, but one replica is enough.",
+      "hint": "It has no address, so no request can wake it up.",
+      "cli": "az containerapp update -n ca-worker -g rg-news --min-replicas 1",
+      "checks": [
+        {
+          "test": "containers.replicas",
+          "resource": "container-app",
+          "name": "ca-worker",
+          "params": {
+            "requests": "0"
+          },
+          "expect": {
+            "replicas": 1,
+            "stuck": false
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-aca-first-container",
+  "title": "Run your first container",
+  "mode": "guided",
+  "exams": [
+    "AZ-104",
+    "AI-200"
+  ],
+  "minutes": 9,
+  "objective": "A developer hands you a container image. You want it online today, without a server or a cluster to look after.",
+  "wrap": "The environment is the shared space, the app runs the container, and ingress gives it an address.",
+  "startState": [
+    "az group create -n rg-web -l centralindia"
+  ],
+  "tasks": [
+    {
+      "text": "Create a Container Apps environment named **env-web** in rg-web.",
+      "hint": "Apps in the same environment can talk to each other.",
+      "cli": "az containerapp env create -n env-web -g rg-web",
+      "checks": [
+        {
+          "resource": "container-env",
+          "name": "env-web",
+          "group": "rg-web"
+        }
+      ],
+      "show": {
+        "route": "#/create/container-env",
+        "target": "f-name"
+      }
+    },
+    {
+      "text": "Create a container app named **ca-hello** in env-web. Use the **quickstart image**.",
+      "hint": "Ingress can wait for the next task.",
+      "cli": "az containerapp create -n ca-hello -g rg-web --environment env-web --image mcr.microsoft.com/k8se/quickstart:latest",
+      "checks": [
+        {
+          "resource": "container-app",
+          "name": "ca-hello",
+          "group": "rg-web",
+          "props": {
+            "environment": "env-web",
+            "image": "mcr.microsoft.com/k8se/quickstart:latest"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/create/container-app",
+        "target": "f-name"
+      }
+    },
+    {
+      "text": "Give ca-hello an address that **anyone** can open. The image listens on port **80**.",
+      "hint": "Choose Turn on ingress, then open the address with Open the app.",
+      "cli": "az containerapp ingress enable -n ca-hello -g rg-web --type external --target-port 80",
+      "checks": [
+        {
+          "test": "containers.open",
+          "resource": "container-app",
+          "name": "ca-hello",
+          "params": {
+            "url": "https://ca-hello.practice.azurecontainerapps.io",
+            "from": "internet"
+          },
+          "expect": {
+            "status": 200
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/container-app",
+        "target": "act-ingress-on"
+      }
+    }
+  ]
+}

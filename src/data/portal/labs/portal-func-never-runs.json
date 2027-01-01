@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-func-never-runs",
+  "title": "Fix a function that never runs",
+  "mode": "break-fix",
+  "exams": [
+    "AI-200"
+  ],
+  "minutes": 9,
+  "objective": "The clean-up job was deployed a week ago and has not run once. It should run every day at 02:00 UTC. Nothing shows an error. Find out why.",
+  "wrap": "A timer stays silent when it can't find its schedule, and also when it is disabled. Check the setting names letter by letter.",
+  "startState": [
+    "az group create -n rg-logs -l centralindia",
+    "az storage account create -n stlogs0042 -g rg-logs",
+    "az functionapp create -n func-logs-0042 -g rg-logs --storage-account stlogs0042 --flexconsumption-location centralindia --runtime node --runtime-version 24",
+    "az functionapp deployment source config-zip -n func-logs-0042 -g rg-logs --src cleanup.zip",
+    "az functionapp config appsettings set -n func-logs-0042 -g rg-logs --settings \"CLEANUP_SHEDULE=0 0 2 * * *\" \"AzureWebJobs.cleanup.Disabled=true\""
+  ],
+  "tasks": [
+    {
+      "text": "Give **cleanup** the schedule it looks for, so that the setting holds **every day at 02:00 UTC**.",
+      "hint": "When does it run? names the setting the code reads. Compare it with Environment variables.",
+      "cli": "az functionapp config appsettings set -n func-logs-0042 -g rg-logs --settings \"CLEANUP_SCHEDULE=0 0 2 * * *\"",
+      "checks": [
+        {
+          "child": [
+            "CLEANUP_SCHEDULE"
+          ],
+          "of": "function-app",
+          "in": "rg-logs",
+          "props": {
+            "value": "0 0 2 * * *"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Make **cleanup** run.",
+      "hint": "One setting in the list switches the function off.",
+      "cli": "az functionapp config appsettings set -n func-logs-0042 -g rg-logs --settings \"AzureWebJobs.cleanup.Disabled=false\"",
+      "checks": [
+        {
+          "test": "functions.schedule",
+          "resource": "function-app",
+          "name": "func-logs-0042",
+          "params": {
+            "function": "cleanup"
+          },
+          "expect": {
+            "daily": "02:00"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Remove the setting with the **typing mistake**.",
+      "hint": "Two names look almost the same. Only one of them is read.",
+      "cli": "az functionapp config appsettings delete -n func-logs-0042 -g rg-logs --setting-names CLEANUP_SHEDULE",
+      "checks": [
+        {
+          "test": "functions.hasSetting",
+          "resource": "function-app",
+          "name": "func-logs-0042",
+          "params": {
+            "name": "CLEANUP_SHEDULE"
+          },
+          "expect": {
+            "ok": false
+          }
+        }
+      ]
+    }
+  ]
+}

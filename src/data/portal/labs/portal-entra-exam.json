@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-entra-exam",
+  "title": "Microsoft Entra ID exam",
+  "mode": "exam",
+  "exams": [
+    "AZ-104",
+    "SC-500"
+  ],
+  "minutes": 18,
+  "objective": "One colleague arrives and another leaves. Hints and commands are off.",
+  "wrap": "Join the group, leave the group: that is the whole job when roles sit on groups.",
+  "startState": [
+    "az group create -n rg-app -l centralindia",
+    "az ad group create --display-name sg-app --mail-nickname sg-app",
+    "az ad user create --display-name \"Kiran Rao\" --user-principal-name kiran@practice.example --password Practice-Only-123",
+    "az ad group member add --group sg-app --member-id 00000000-0000-0000-0000-0000cbf21447",
+    "az role assignment create --assignee kiran@practice.example --role Owner --scope /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-app"
+  ],
+  "tasks": [
+    {
+      "text": "Create the user **lena@practice.example** with the display name **Lena Koch**.",
+      "cli": "az ad user create --display-name \"Lena Koch\" --user-principal-name lena@practice.example --password Practice-Only-123",
+      "checks": [
+        {
+          "resource": "entra-user",
+          "name": "lena@practice.example",
+          "props": {
+            "displayName": "Lena Koch"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Lena is a member of **sg-app**.",
+      "cli": "az ad group member add --group sg-app --member-id 00000000-0000-0000-0000-000037189544",
+      "checks": [
+        {
+          "test": "entra.hasMember",
+          "resource": "entra-group",
+          "name": "sg-app",
+          "params": {
+            "user": "lena@practice.example"
+          },
+          "expect": {
+            "ok": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "**sg-app** can see everything in **rg-app** and change nothing.",
+      "cli": "az role assignment create --assignee 00000000-0000-0000-0000-00003165cd37 --role Reader --scope /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-app",
+      "checks": [
+        {
+          "test": "entra.access",
+          "resource": "entra-user",
+          "name": "lena@practice.example",
+          "params": {
+            "resource": "rg-app"
+          },
+          "expect": {
+            "access": "Allow",
+            "via": "group",
+            "role": "Reader"
+          }
+        }
+      ]
+    },
+    {
+      "text": "**Kiran** leaves today: block the sign-in, but keep the account.",
+      "cli": "az ad user update --id kiran@practice.example --account-enabled false",
+      "checks": [
+        {
+          "resource": "entra-user",
+          "name": "kiran@practice.example",
+          "props": {
+            "accountEnabled": false
+          }
+        }
+      ]
+    },
+    {
+      "text": "Kiran's own role on **rg-app** is gone.",
+      "cli": "az role assignment delete --assignee kiran@practice.example --role Owner --scope /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-app",
+      "checks": [
+        {
+          "resource": "resource-group",
+          "name": "rg-app",
+          "role": {
+            "who": "kiran@practice.example",
+            "role": "Owner"
+          },
+          "absent": true
+        }
+      ]
+    }
+  ],
+  "timeLimit": 18
+}

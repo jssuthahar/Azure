@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-func-exam",
+  "title": "Functions exam",
+  "mode": "exam",
+  "exams": [
+    "AI-200"
+  ],
+  "minutes": 18,
+  "objective": "The shop takes orders through a function and clears old carts at night. Hints and commands are off.",
+  "wrap": "One app can hold functions with different triggers. Settings decide when and whether each one runs.",
+  "startState": [
+    "az group create -n rg-orders -l centralindia",
+    "az storage account create -n storders0042 -g rg-orders"
+  ],
+  "tasks": [
+    {
+      "text": "In **rg-orders**, create a function app named **func-orders-0042** with **Python** and the storage account **storders0042**.",
+      "cli": "az functionapp create -n func-orders-0042 -g rg-orders --storage-account storders0042 --flexconsumption-location centralindia --runtime python --runtime-version 3.14",
+      "checks": [
+        {
+          "resource": "function-app",
+          "name": "func-orders-0042",
+          "group": "rg-orders",
+          "props": {
+            "runtime": "python"
+          }
+        }
+      ]
+    },
+    {
+      "text": "The package **shop.zip** runs on it.",
+      "cli": "az functionapp deployment source config-zip -n func-orders-0042 -g rg-orders --src shop.zip",
+      "checks": [
+        {
+          "resource": "function-app",
+          "name": "func-orders-0042",
+          "props": {
+            "package": "shop.zip"
+          }
+        }
+      ]
+    },
+    {
+      "text": "**cleanup** runs every day at **03:15 UTC**. Its schedule is in the setting **CLEANUP_SCHEDULE**.",
+      "cli": "az functionapp config appsettings set -n func-orders-0042 -g rg-orders --settings \"CLEANUP_SCHEDULE=0 15 3 * * *\"",
+      "checks": [
+        {
+          "test": "functions.schedule",
+          "resource": "function-app",
+          "name": "func-orders-0042",
+          "params": {
+            "function": "cleanup"
+          },
+          "expect": {
+            "daily": "03:15"
+          }
+        }
+      ]
+    },
+    {
+      "text": "The shop is closed this week. **order** answers nobody, while cleanup keeps running.",
+      "cli": "az functionapp config appsettings set -n func-orders-0042 -g rg-orders --settings \"AzureWebJobs.order.Disabled=true\"",
+      "checks": [
+        {
+          "test": "functions.openUrl",
+          "resource": "function-app",
+          "name": "func-orders-0042",
+          "params": {
+            "url": "https://func-orders-0042.azurewebsites.net/api/order?code=practice-3154cd0b"
+          },
+          "expect": {
+            "status": 404
+          }
+        },
+        {
+          "test": "functions.schedule",
+          "resource": "function-app",
+          "name": "func-orders-0042",
+          "params": {
+            "function": "cleanup"
+          },
+          "expect": {
+            "daily": "03:15"
+          }
+        }
+      ]
+    },
+    {
+      "text": "The app can't be deleted by mistake.",
+      "cli": "az lock create -n keep -t CanNotDelete -g rg-orders --resource func-orders-0042 --resource-type Microsoft.Web/sites",
+      "checks": [
+        {
+          "resource": "function-app",
+          "name": "func-orders-0042",
+          "lock": "CanNotDelete"
+        }
+      ]
+    }
+  ],
+  "timeLimit": 18
+}

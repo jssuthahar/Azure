@@ -1,0 +1,30 @@
+---
+/** Shared body of /portal/for-education/ and /portal/for-companies/. Copy: src/data/portal-orgs.ts. */
+import PortalPage from './PortalPage.astro';
+import { ORG_PAGES } from '../data/portal-orgs';
+import { PACKS, packLabs } from '../data/portal-packs';
+import { labRows } from '../lib/portal/lab-index.server';
+interface Props { path: string }
+const page = ORG_PAGES.find((p) => p.path === Astro.props.path)!, other = ORG_PAGES.find((p) => p !== page)!;
+const mins = new Map(labRows().map((r) => [r.ref, r.minutes])), packs = page.packs.map((id) => PACKS.find((p) => p.id === id)!);
+---
+<PortalPage {...page} open={{ href: '/portal/assignment/', label: 'Make an assignment' }} learn="Teaching resource" exams={[]} sources={[]}>
+  <h2>How can we use it?</h2>
+  <table class="pg-facts"><tbody>{page.uses.map(([k, v]) => <tr><th scope="row">{k}</th><td>{v}</td></tr>)}</tbody></table>
+  <h2>How does an assignment work?</h2>
+  <ol class="pg-list">{page.steps.map((s) => <li>{s}</li>)}</ol>
+  <h2>Which lab packs are ready?</h2>
+  <p class="mt-3">Each pack has a printable guide with goals, timing and answers.</p>
+  <ul class="pg-links">{packs.map((p) => <li><a href={`/portal/teacher-guide/${p.id}/`}><strong>{p.title}</strong><small>{packLabs(p).length} labs · about {Math.round(packLabs(p).reduce((n, l) => n + mins.get(l)!, 0) / 60 * 2) / 2} hours</small><small>{p.who}</small></a></li>)}</ul>
+  <h2>What can’t it do?</h2>
+  <ul class="pg-list">{page.limits.map((s) => <li>{s}</li>)}</ul>
+  <h2>Which tools are there?</h2>
+  <ul class="pg-links">
+    <li><a href="/portal/assignment/"><strong>Assignment</strong><small>Labs, mode and due date in one link</small></a></li>
+    <li><a href="/portal/results/"><strong>Results</strong><small>Result files in, one CSV out</small></a></li>
+    <li><a href="/portal/present/"><strong>Presenter mode</strong><small>Large text, with a reset between groups</small></a></li>
+    <li><a href="/portal/#embed-h"><strong>Embed a lab</strong><small>For your own website or course</small></a></li>
+    <li><a href="/portal/it/"><strong>For IT teams</strong><small>Domains, data and browsers. Draft</small></a></li>
+    <li><a href={other.path}><strong>{other.h1}</strong><small>{other.short}</small></a></li>
+  </ul>
+</PortalPage>

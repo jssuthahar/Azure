@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-func-web-request",
+  "title": "Run code on a web request",
+  "mode": "guided",
+  "exams": [
+    "AZ-900",
+    "AI-200"
+  ],
+  "minutes": 9,
+  "objective": "A shop wants a small greeting service. It gets a few calls a day, so a server that runs all the time would be a waste.",
+  "wrap": "A function runs only when something starts it. Here that is a web request, and a key keeps strangers out.",
+  "startState": [
+    "az group create -n rg-greet -l centralindia",
+    "az storage account create -n stgreet0042 -g rg-greet"
+  ],
+  "tasks": [
+    {
+      "text": "Create a function app named **func-greet-0042** in rg-greet, with Node.js and the storage account **stgreet0042**.",
+      "hint": "The storage account is on its own tab. Every function app needs one.",
+      "cli": "az functionapp create -n func-greet-0042 -g rg-greet --storage-account stgreet0042 --flexconsumption-location centralindia --runtime node --runtime-version 24",
+      "checks": [
+        {
+          "resource": "function-app",
+          "name": "func-greet-0042",
+          "group": "rg-greet",
+          "props": {
+            "runtime": "node",
+            "storage": "stgreet0042"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/create/function-app",
+        "target": "f-name"
+      }
+    },
+    {
+      "text": "Deploy the sample package **hello.zip**.",
+      "hint": "Choose Deploy on the overview. Nothing is read from your device.",
+      "cli": "az functionapp deployment source config-zip -n func-greet-0042 -g rg-greet --src hello.zip",
+      "checks": [
+        {
+          "test": "functions.openUrl",
+          "resource": "function-app",
+          "name": "func-greet-0042",
+          "params": {
+            "url": "https://func-greet-0042.azurewebsites.net/api/hello?code=practice-1e5bc843"
+          },
+          "expect": {
+            "status": 200
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/function-app",
+        "target": "act-deploy"
+      }
+    },
+    {
+      "text": "Add the app setting **GREETING** with the value **Welcome to the shop**. The function reads it.",
+      "hint": "Open Environment variables. Then use Call a function to see the answer. You need the key from Show function key.",
+      "cli": "az functionapp config appsettings set -n func-greet-0042 -g rg-greet --settings \"GREETING=Welcome to the shop\"",
+      "checks": [
+        {
+          "test": "functions.openUrl",
+          "resource": "function-app",
+          "name": "func-greet-0042",
+          "params": {
+            "url": "https://func-greet-0042.azurewebsites.net/api/hello?code=practice-1e5bc843"
+          },
+          "expect": {
+            "greeting": "Welcome to the shop"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/function-app/setting",
+        "target": "new-child"
+      }
+    }
+  ]
+}

@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-entra-team-access",
+  "title": "Give a team access through a group",
+  "mode": "challenge",
+  "exams": [
+    "AZ-104",
+    "SC-500"
+  ],
+  "minutes": 10,
+  "objective": "Asha and Daniel both manage rg-web. Today Daniel has a role of his own, and Asha has none. Set it up so that the next colleague only has to join a group.",
+  "wrap": "One role for the group, and no roles for single people. Leaving the group takes the access away.",
+  "startState": [
+    "az group create -n rg-web -l centralindia",
+    "az role assignment create --assignee daniel@practice.example --role Contributor --scope /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-web"
+  ],
+  "tasks": [
+    {
+      "text": "Create a group named **sg-web-admins**.",
+      "hint": "Groups is under All services, Identity.",
+      "cli": "az ad group create --display-name sg-web-admins --mail-nickname sg-web-admins",
+      "checks": [
+        {
+          "resource": "entra-group",
+          "name": "sg-web-admins"
+        }
+      ]
+    },
+    {
+      "text": "**Asha** and **Daniel** are both members.",
+      "hint": "Add them one after the other under Members.",
+      "cli": "az ad group member add --group sg-web-admins --member-id 00000000-0000-0000-0000-00006e8c97a7",
+      "checks": [
+        {
+          "test": "entra.hasMember",
+          "resource": "entra-group",
+          "name": "sg-web-admins",
+          "params": {
+            "user": "asha@practice.example"
+          },
+          "expect": {
+            "ok": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "Daniel is in the group as well.",
+      "hint": "The same step for the second person.",
+      "cli": "az ad group member add --group sg-web-admins --member-id 00000000-0000-0000-0000-000090c44697",
+      "checks": [
+        {
+          "test": "entra.hasMember",
+          "resource": "entra-group",
+          "name": "sg-web-admins",
+          "params": {
+            "user": "daniel@practice.example"
+          },
+          "expect": {
+            "ok": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "The **group** can change everything in **rg-web**, but can't give access to others.",
+      "hint": "Access control (IAM) on rg-web. Pick the smallest role that does the job.",
+      "cli": "az role assignment create --assignee 00000000-0000-0000-0000-0000941504ed --role Contributor --scope /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-web",
+      "checks": [
+        {
+          "resource": "resource-group",
+          "name": "rg-web",
+          "role": {
+            "who": "sg-web-admins (group)",
+            "role": "Contributor"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Daniel's **own** role on rg-web is gone.",
+      "hint": "He keeps his access through the group.",
+      "cli": "az role assignment delete --assignee daniel@practice.example --role Contributor --scope /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-web",
+      "checks": [
+        {
+          "resource": "resource-group",
+          "name": "rg-web",
+          "role": {
+            "who": "daniel@practice.example",
+            "role": "Contributor"
+          },
+          "absent": true
+        }
+      ]
+    }
+  ]
+}

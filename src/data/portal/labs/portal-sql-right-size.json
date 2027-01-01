@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-sql-right-size",
+  "title": "Choose a size that fits the budget",
+  "mode": "challenge",
+  "exams": [
+    "AZ-305"
+  ],
+  "minutes": 10,
+  "objective": "Both databases on sql-retail-0042 run on two reserved vCores, and the bill is far too high. Give each one the size it needs.",
+  "wrap": "Steady and small: pay for a fixed size. Used now and then: serverless, which pauses in between.",
+  "startState": [
+    "az group create -n rg-retail -l centralindia",
+    "az sql server create -n sql-retail-0042 -g rg-retail --enable-ad-only-auth --external-admin-principal-type User --external-admin-name you@practice.example --external-admin-sid 00000000-0000-0000-0000-00001ac99d9d",
+    "az sql db create -g rg-retail -s sql-retail-0042 -n reports --service-objective GP_Gen5_2",
+    "az sql db create -g rg-retail -s sql-retail-0042 -n shop --service-objective GP_Gen5_2"
+  ],
+  "tasks": [
+    {
+      "text": "**reports** is used for one hour each morning. Nobody opens it for the rest of the day. Choose a size that **pauses by itself**.",
+      "hint": "One of the sizes costs nothing for compute while it is paused.",
+      "cli": "az sql db update -g rg-retail -s sql-retail-0042 -n reports --service-objective GP_S_Gen5_1",
+      "checks": [
+        {
+          "child": [
+            "reports"
+          ],
+          "of": "sql-server",
+          "in": "rg-retail",
+          "props": {
+            "size": "GP_S_Gen5_1"
+          }
+        }
+      ]
+    },
+    {
+      "text": "**reports** should pause after **30 minutes** without use.",
+      "hint": "The delay is a setting of the database, in minutes.",
+      "cli": "az sql db update -g rg-retail -s sql-retail-0042 -n reports --auto-pause-delay 30",
+      "checks": [
+        {
+          "test": "sql.pausesAfter",
+          "resource": "sql-server",
+          "name": "sql-retail-0042",
+          "params": {
+            "database": "reports"
+          },
+          "expect": {
+            "minutes": 30
+          }
+        }
+      ]
+    },
+    {
+      "text": "**shop** is busy day and night, but it never needs more than **10 DTUs**. Choose the cheapest size that is enough.",
+      "hint": "Look at the DTUs in the names. One size is too small.",
+      "cli": "az sql db update -g rg-retail -s sql-retail-0042 -n shop --service-objective S0",
+      "checks": [
+        {
+          "child": [
+            "shop"
+          ],
+          "of": "sql-server",
+          "in": "rg-retail",
+          "props": {
+            "size": "S0"
+          }
+        }
+      ]
+    }
+  ]
+}

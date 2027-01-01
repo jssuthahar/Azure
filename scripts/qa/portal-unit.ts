@@ -18,12 +18,23 @@ import * as network from '../../src/lib/portal/handlers/network';
 import * as vault from '../../src/lib/portal/handlers/vault';
 import * as app from '../../src/lib/portal/handlers/app';
 import * as lb from '../../src/lib/portal/handlers/lb';
+import * as functions from '../../src/lib/portal/handlers/functions';
+import * as sql from '../../src/lib/portal/handlers/sql';
+import * as cosmos from '../../src/lib/portal/handlers/cosmos';
+import * as entra from '../../src/lib/portal/handlers/entra';
+import * as monitor from '../../src/lib/portal/handlers/monitor';
+import * as containers from '../../src/lib/portal/handlers/containers';
 import * as vm from '../../src/lib/portal/handlers/vm';
 import { ERROR_PAGES, SERVICE_PAGES } from '../../src/data/portal-pages';
+import { LAB_PAGES } from '../../src/data/portal-lab-pages';
+import { ORG_PAGES } from '../../src/data/portal-orgs';
+import { PACKS, packLabs } from '../../src/data/portal-packs';
+import { decodeAssignment, encodeAssignment, isLate, makeResult, newestOnly, newId, readResult, toCsv, type Assignment } from '../../src/lib/portal/assign';
+import { labsForExam } from '../../src/lib/sim/labs';
 import { cidr, contains, evaluate, inCidr, overlaps, validAddress, validPorts, type Rule } from '../../src/lib/portal/net';
 
 const { resources, labs } = readPortalData();
-const handlers = new Map<string, Handler>(Object.entries({ storage, network, vm, vault, app, lb }).flatMap(([p, m]) => Object.entries(m).map(([k, h]) => [`${p}.${k}`, h as Handler] as const)));
+const handlers = new Map<string, Handler>(Object.entries({ storage, network, vm, vault, app, lb, functions, sql, cosmos, entra, monitor, containers }).flatMap(([p, m]) => Object.entries(m).map(([k, h]) => [`${p}.${k}`, h as Handler] as const)));
 const fresh = () => { const e = new Engine(new Map(resources.map((d) => [d.id, d])), handlers, emptyState()); return { e, sh: new Shell(e) }; };
 const code = (fn: () => unknown) => { try { fn(); } catch (x) { return (x as PortalError).code; } return 'no error'; };
 const ok = (sh: Shell, line: string) => { const r = sh.run(line); assert.equal(r.error, undefined, `${line}\n${r.error}`); return r.out ?? ''; };
@@ -118,26 +129,33 @@ test('portal and Cloud Shell share one state', () => {
   assert.doesNotMatch(ok(sh, 'az resource list'), /stone01/);
   assert.match(sh.run('az storage account show -n stone01 -g rg1').error!, /ResourceNotFound/);
 });
+/** What a required reference can point to, made before the resource itself. */
+const SETUP: Record<string, [name: string, cmd: string]> = { 'virtual-network': ['vnet-x', 'network vnet create -n vnet-x -g rgy --subnet-name web --subnet-prefixes 10.0.1.0/24'], 'app-service-plan': ['plan-x', 'appservice plan create -n plan-x -g rgy --sku S1'], 'storage-account': ['stx00001', 'storage account create -n stx00001 -g rgx'], 'virtual-machine': ['vm-x', 'vm create -n vm-x -g rgy --image Ubuntu2404'], 'container-env': ['env-x', 'containerapp env create -n env-x -g rgy'] };
 for (const d of resources) test(`${d.id}: create, use and delete by CLI`, () => {
-  const { e, sh } = fresh(), scope = d.nameScope === 'subscription', at = scope ? '-l eastus' : '-g rgx';
-  if (!scope) ok(sh, 'az group create -n rgx -l eastus');
-  ok(sh, 'az group create -n rgy -l eastus'); ok(sh, 'az network vnet create -n vnet-x -g rgy --subnet-name web --subnet-prefixes 10.0.1.0/24'); ok(sh, 'az appservice plan create -n plan-x -g rgy --sku S1');
-  const needed = (fields: typeof d.tabs[0]['fields']) => fields.filter((f) => f.cli && (f.cliRequired || (f.required && f.default === undefined))).map((f) => ` ${f.cli} ${f.source ? 'staging' : f.child ? 'web' : f.ref === 'app-service-plan' ? 'plan-x' : f.ref ? 'vnet-x' : f.options?.at(-1)!.value ?? f.validation?.max}`).join('');
-  ok(sh, `az ${d.cliGroup} create -n ${d.nameExample} ${at}${needed(d.tabs.flatMap((t) => t.fields))}`);
-  const g = scope ? '' : ' -g rgx';
+  const { e, sh } = fresh(), scope = d.nameScope === 'subscription', loose = scope || !!d.directory, g = loose ? '' : ' -g rgx', has = (v: string) => !d.cliVerbs || d.cliVerbs.includes(v as 'create');
+  if (!scope) ok(sh, 'az group create -n rgx -l eastus'); ok(sh, 'az group create -n rgy -l eastus');
+  const refs = new Set(d.tabs.flatMap((t) => t.fields).filter((f) => f.cliRequired || f.required).map((f) => f.ref!)); for (const [id, [, cmd]] of Object.entries(SETUP)) if (refs.has(id)) ok(sh, `az ${cmd}`);
+  const needed = (fields: typeof d.tabs[0]['fields']) => fields.filter((f) => f.cli && (f.cliRequired || (f.required && f.default === undefined))).map((f) => ` ${f.cli} ${f.type === 'toggle' ? '' : f.source === 'people' ? 'asha@practice.example' : f.source ? e.choices(f, e.find(d.id, d.nameExample!))[0] : f.child ? 'web' : f.ref ? SETUP[f.ref][0] : f.options?.at(-1)!.value ?? f.validation?.max ?? 'sample'}`).join('');
+  const place = scope ? ' -l eastus' : d.locationFlag?.startsWith('--') ? ` ${d.locationFlag} eastus` : '', use = d.cliNames?.use ?? '-n';
+  ok(sh, `az ${d.cliGroup} create ${d.cliNames?.create ?? '-n'} ${d.nameExample}${g}${place}${needed(d.tabs.flatMap((t) => t.fields))}${d.cliParts.filter((x) => x.required).map((x) => ` ${x.flag} ${x.example}`).join('')}`);
   if (d.actions.some((a) => a.fields.some((f) => f.source === 'items:slot' && f.required))) ok(sh, `az webapp deployment slot create -n ${d.nameExample} -g rgx --slot staging`);
-  ok(sh, `az ${d.cliGroup} show -n ${d.nameExample}${g} -o json`); ok(sh, `az ${d.cliGroup} update -n ${d.nameExample}${g} --tags a=b`);
-  for (const a of d.actions) if (a.cli) { const r = e.need(d.id, d.nameExample!); if (!e.canRun(r, a)) r.state = d.states!.changes.find((c) => c.action === a.id)!.from[0]; ok(sh, `az ${d.cliGroup} ${a.cli} -n ${d.nameExample}${g}${needed(a.fields)}`); }
-  const q = sh.run(`az ${d.cliGroup} delete -n ${d.nameExample}${g}`);
+  ok(sh, `az ${d.cliGroup} show ${use} ${d.nameExample}${g} -o json`);
+  if (d.updateTags && !d.directory) { if (has('update')) ok(sh, `az ${d.cliGroup} update ${use} ${d.nameExample}${g} --tags a=b`); } else if (has('update')) assert.ok(sh.run(`az ${d.cliGroup} update ${use} ${d.nameExample}${g} --tags a=b`).error, 'the real command has no --tags');
+  for (const a of d.actions) if (a.cli) { const r = e.need(d.id, d.nameExample!); if (!e.canRun(r, a)) r.state = d.states!.changes.find((c) => c.action === a.id)!.from[0]; ok(sh, `az ${d.cliGroup} ${a.cli} ${a.resourceFlag ?? '-n'} ${d.nameExample}${g}${needed(a.fields) || (a.cli.endsWith('update') ? ` ${a.fields.find((f) => f.validation?.min)?.cli} 80` : '')}`); }
+  const q = sh.run(`az ${d.cliGroup} delete ${use} ${d.nameExample}${g}`);
   assert.equal(!!q.confirm, d.cliConfirm, 'asks first'); if (q.confirm) { assert.ok(e.find(d.id, d.nameExample!)); q.confirm.then(); } else assert.equal(q.error, undefined);
   assert.equal(e.find(d.id, d.nameExample!), undefined);
 });
+/** Help must never show an example that fails for a reason other than a missing neighbour. */
+test('every example in the help is a command that exists, with flags it knows', () => {
+  for (const d of resources) { const { sh } = fresh(), cmds = (sh as unknown as { cmds: Map<string, { example: string }> }).cmds; for (const c of cmds.values()) assert.doesNotMatch(sh.run(c.example).error ?? '', /supported in this simulator|arguments are required/, `${d.id}: ${c.example}`); break; }
+});
 test('CLI never fakes success', () => {
   const { e, sh } = withAccount(), before = JSON.stringify(e.state.resources);
-  for (const l of ['az functionapp create -n x -g rg1', 'az vm create -n x -g rg1 --image Win2022', 'az vm create -n x -g rg1 --image Ubuntu2404 --admin-password x', 'az vm create -n x -g rg1', 'az storage account create -n stnew001 -g rg1 --enable-sftp true', 'az storage account create -n stnew001', 'az storage account update -n stone01 -g rg1 --sku Nope', 'az storage account failover -n stone01', 'az group list | grep x', 'rm -rf /'])
+  for (const l of ['az aks create -n x -g rg1', 'az vm create -n x -g rg1 --image Win2022', 'az vm create -n x -g rg1 --image Ubuntu2404 --admin-password x', 'az vm create -n x -g rg1', 'az storage account create -n stnew001 -g rg1 --enable-sftp true', 'az storage account create -n stnew001', 'az storage account update -n stone01 -g rg1 --sku Nope', 'az storage account failover -n stone01', 'az group list | grep x', 'rm -rf /'])
     assert.ok(sh.run(l).error, l);
   assert.equal(JSON.stringify(e.state.resources), before);
-  assert.match(sh.run('az functionapp create -n x').error!, /supported in this simulator/);
+  assert.match(sh.run('az aks create -n x').error!, /supported in this simulator/);
 });
 test('every command has help and Tab completes', () => {
   const { sh } = withAccount();
@@ -160,7 +178,7 @@ for (const lab of labs) test(`lab ${lab.id}: fails at the start, passes after th
   for (const c of lab.startState) ok(sh, c);
   assert.ok(taskStates(e, lab).some((x) => !x), 'already solved at the start');
   assert.ok(taskStates(e, lab).every((x) => !x), 'a task passes at the start');
-  lab.tasks.forEach((t, i) => { if (t.cli) { assert.equal(taskStates(e, lab)[i], false, `task ${i + 1} passes before it is done`); ok(sh, t.cli); } assert.ok(taskStates(e, lab)[i], `task ${i + 1}`); });
+  lab.tasks.forEach((t, i) => { if (t.portalOnly) { const o = t.portalOnly; assert.equal(taskStates(e, lab)[i], false, `task ${i + 1} passes before it is done`); e.addChild(e.need(o.resource, o.name), o.item, o.path.slice(0, -1), o.path.at(-1)!, o.props, 'portal'); } else if (t.cli) { assert.equal(taskStates(e, lab)[i], false, `task ${i + 1} passes before it is done`); ok(sh, t.cli); } assert.ok(taskStates(e, lab)[i], `task ${i + 1}`); });
   assert.ok(taskStates(e, lab).every(Boolean));
 });
 
@@ -169,7 +187,7 @@ test('every help entry points to a real section', () => {
 });
 test('resource menus follow the real portal: common pages, groups, Settings, Automation, then our own tools', () => {
   const menu = (id: string) => blades(resources.find((r) => r.id === id)!).map((b) => (b.group ? `${b.group} > ${b.label}` : b.label)).join(' | '), top = 'Overview | Activity log | Access control (IAM) | Tags | ';
-  for (const r of resources) { assert.ok(menu(r.id).startsWith(top), r.id); const ids = blades(r).map((b) => b.id); assert.equal(new Set(ids).size, ids.length, `${r.id}: repeated page`); }
+  for (const r of resources) { assert.ok(menu(r.id).startsWith(r.directory ? 'Overview | Activity log | ' : top), r.id); const ids = blades(r).map((b) => b.id); assert.equal(new Set(ids).size, ids.length, `${r.id}: repeated page`); }
   assert.equal(menu('storage-account'), `${top}Data storage > Containers | Data management > Redundancy | Security + networking > Networking | Settings > Configuration | Settings > Locks | Automation > Export template | Practice tools > Open a blob URL`);
   assert.match(menu('network-security-group'), /Settings > Inbound security rules \| Settings > Outbound security rules \| Settings > Locks/);
   assert.match(menu('web-app'), /Deployment > Deployment slots \| Settings > Environment variables/);
@@ -349,8 +367,88 @@ test('a shared setup brings back vaults, apps and load balancers, whatever order
   ok(sh, GIVE(e.principalId('app-t-01 (app identity)'), 'Key Vault Secrets User'));
   const back = new Engine(e.defs, e.handlers, rebuild(await readPacked(await pack(e.state, 'x')), e.defs, e.handlers).state), v = back.need('key-vault', 'kv-t-01'); assert.ok(visit(back).ok); assert.ok(back.runTest({ handler: 'vault.readSecret' }, v, { who: 'app-t-01 (app identity)', secret: 'pw' }).ok); has(curl(new Shell(back), 'app-t-01-staging'), /version 2/); assert.equal(back.state.resources.length, e.state.resources.length);
 });
+test('Peering: two links connect, one does not, and the portal and the CLI delete them differently', () => {
+  const { e, sh } = setup('az network vnet create -n va -g rg1 --address-prefixes 10.1.0.0/16', 'az network vnet create -n vb -g rg1 --address-prefixes 10.2.0.0/16', 'az network vnet create -n vc -g rg1 --address-prefixes 10.1.5.0/24');
+  const go = (f: string, t: string, more = ' --allow-vnet-access') => `az network vnet peering create -g rg1 --vnet-name ${f} -n ${f}-${t} --remote-vnet ${t}${more}`, net = (n: string) => e.need(VNET, n), stat = (n: string) => net(n).children.filter((x) => x.def === 'peering').map((x) => x.props.status).join();
+  const reach = (f: string, t: string) => e.runTest({ handler: 'network.checkPeer' }, net(f), { remote: t }).ok;
+  has(err(sh, go('va', 'vc')), /VnetAddressSpacesOverlap/); has(err(sh, go('va', 'va')), /itself/);
+  ok(sh, go('va', 'vb')); assert.equal(stat('va'), 'Initiated'); assert.equal(reach('va', 'vb'), false);
+  ok(sh, go('vb', 'va', '')); assert.equal(stat('va') + stat('vb'), 'ConnectedConnected'); assert.equal(reach('va', 'vb'), false, 'one side blocks traffic');
+  ok(sh, 'az network vnet peering update -g rg1 --vnet-name vb -n vb-va --allow-vnet-access true'); assert.ok(reach('va', 'vb') && reach('vb', 'va'));
+  has(err(sh, 'az network vnet delete -n va -g rg1'), /in use by vb\/vb-va/); has(err(sh, 'az network vnet update -n va -g rg1 --address-prefixes 10.9.0.0/16'), /no peerings/);
+  ok(sh, 'az network vnet peering delete -g rg1 --vnet-name va -n va-vb'); assert.equal(stat('vb'), 'Disconnected'); has(err(sh, go('va', 'vb')), /disconnected peering/);
+  ok(sh, 'az network vnet peering delete -g rg1 --vnet-name vb -n vb-va');
+  e.addChild(net('va'), 'peering', [], 'out', { remoteVnet: 'vb', remoteName: 'back' }, 'portal'); assert.equal(stat('va') + stat('vb'), 'ConnectedConnected', 'the portal makes both links');
+  e.removeChild(net('va'), ['out'], 'portal'); assert.equal(stat('va') + stat('vb'), '', 'and deletes both');
+  e.addChild(net('vb'), 'subnet', [], 'back', { prefix: '10.2.0.0/24' }, 'portal');
+  assert.equal(code(() => e.addChild(net('va'), 'peering', [], 'out', { remoteVnet: 'vb', remoteName: 'back' }, 'portal')), 'Conflict'); assert.equal(stat('va'), '', 'nothing half made');
+});
+test('Peering: security groups see the other network, and a shared setup keeps its links', async () => {
+  const { e, sh } = setup('az network nsg create -n g -g rg1', 'az network vnet create -n va -g rg1 --address-prefixes 10.1.0.0/16 --subnet-name s --subnet-prefixes 10.1.0.0/24', 'az network vnet create -n vb -g rg1 --address-prefixes 10.2.0.0/16', 'az network vnet subnet update -g rg1 --vnet-name va -n s --network-security-group g');
+  const from = () => e.runTest({ handler: 'network.checkTraffic' }, e.need(NSG, 'g'), { direction: 'Inbound', source: '10.2.0.9', port: '22', protocol: 'Tcp' }).ok;
+  assert.equal(from(), false); for (const [x, y] of [['va', 'vb'], ['vb', 'va']]) ok(sh, `az network vnet peering create -g rg1 --vnet-name ${x} -n ${x}${y} --remote-vnet ${y} --allow-vnet-access`); assert.equal(from(), true);
+  const back = rebuild(await readPacked(await pack(e.state, 'x')), e.defs, e.handlers).state; assert.equal(back.resources.flatMap((r) => r.children).filter((c) => c.props.status === 'Connected').length, 2);
+  ok(sh, 'az group create -n rg2 -l eastus'); ok(sh, 'az network vnet create -n far -g rg2 --address-prefixes 10.3.0.0/16'); ok(sh, 'az network vnet peering create -g rg1 --vnet-name va -n afar --remote-vnet far'); has(err(sh, 'az group delete -n rg2 --yes'), /in use by va\/afar/);
+});
+test('Public IP: use one that exists, move it, and never delete it while it is attached', () => {
+  const { e, sh } = setup('az network public-ip create -n ip1 -g rg1', 'az vm create -n v1 -g rg1 --image Ubuntu2404 --public-ip-address ip1', 'az vm create -n v2 -g rg1 --image Ubuntu2404 --public-ip-address ""', 'az network public-ip create -n ip2 -g rg1 -l westeurope');
+  const set = (v: string, ip: string) => `az network nic ip-config update -g rg1 --nic-name ${v}VMNic -n ipconfig1 --public-ip-address ${ip}`, IP = 'public-ip', act = (n: string, id: string, p = {}) => e.runAction(e.need(IP, n), e.def(IP).actions.find((a) => a.id === id)!, p, 'portal');
+  has(err(sh, 'az network public-ip delete -n ip1 -g rg1'), /PublicIPAddressCannotBeDeleted/); has(err(sh, set('v2', 'ip1')), /already used by v1VMNic/); has(err(sh, set('v2', 'ip2')), /another region/); has(err(sh, set('v2', 'ip1').replace('ipconfig1', 'other')), /not offered/); has(err(sh, set('v2', 'nope')), /InvalidResourceReference/);
+  act('ip1', 'dissociate'); assert.equal(code(() => act('ip1', 'dissociate')), undefined); act('ip1', 'associate', { nic: 'v2VMNic' }); assert.equal(e.need('network-interface', 'v2VMNic').props.publicIp, 'ip1');
+  ok(sh, set('v2', 'null')); ok(sh, 'az network public-ip delete -n ip1 -g rg1');
+});
+test('Subnets: resizing keeps the addresses in use', () => {
+  const { sh } = setup('az network vnet create -n va -g rg1 --address-prefixes 10.1.0.0/16 --subnet-name s --subnet-prefixes 10.1.0.0/23', 'az vm create -n v1 -g rg1 --image Ubuntu2404 --vnet-name va --subnet s'), up = (r: string) => `az network vnet subnet update -g rg1 --vnet-name va -n s --address-prefixes ${r}`;
+  ok(sh, up('10.1.0.0/24')); has(err(sh, up('10.1.8.0/24')), /in use/); has(err(sh, 'az network vnet update -n va -g rg1 --address-prefixes 10.2.0.0/16'), /isn't inside/); ok(sh, 'az network vnet update -n va -g rg1 --address-prefixes 10.1.0.0/17');
+});
+const person = (n: string) => `${n}@practice.example`;
+test('Entra users and groups live outside the subscription, and a group passes its role on', () => {
+  const { e, sh } = withAccount();
+  ok(sh, `az ad user create --display-name Meera --user-principal-name ${person('meera')} --password Practice-Only-1`); ok(sh, 'az ad group create --display-name sg-a --mail-nickname sg-a');
+  assert.equal(JSON.stringify(e.state).includes('Practice-Only-1'), false, 'a password is never stored');
+  assert.equal(e.list().length, 1, 'users are not resources of the subscription'); assert.doesNotMatch(ok(sh, 'az resource list'), /meera/);
+  const meera = e.need('entra-user', person('meera')), group = e.need('entra-group', 'sg-a'), rg = e.needGroup('rg1');
+  assert.throws(() => e.addChild(group, 'member', [], person('nobody'), {}, 'portal'), /no user/);
+  e.addChild(group, 'member', [], person('meera'), {}, 'portal'); e.addRole(rg, 'sg-a (group)', 'Reader', 'portal');
+  const see = () => e.runTest(e.def('entra-user').tests[0], meera, { resource: 'stone01' });
+  assert.equal(see().data!.via, 'group'); assert.ok(e.hasRole(e.need(SA, 'stone01'), person('meera'), ['Reader']));
+  e.update(meera, { accountEnabled: false }, 'portal'); assert.equal(see().data!.access, 'Deny'); e.update(meera, { accountEnabled: true }, 'portal');
+  e.removeChild(group, [person('meera')], 'portal'); assert.equal(see().ok, false);
+  e.addChild(group, 'member', [], person('meera'), {}, 'portal'); e.remove(meera, 'portal'); assert.equal(group.children.length, 0, 'a deleted user leaves the group'); e.remove(group, 'portal'); assert.equal(rg.roles.length, 0);
+});
+test('function schedules: six parts, UTC, and dates that never come', () => {
+  const at = (s: string) => functions.nextRuns(s, new Date('2027-01-01T10:00:00Z'))?.map((d) => d.toISOString().slice(0, 16));
+  assert.deepEqual(at('0 30 9 * * *'), ['2027-01-02T09:30', '2027-01-03T09:30', '2027-01-04T09:30']); assert.deepEqual(at('*/20 * * * *'), ['2027-01-01T10:20', '2027-01-01T10:40', '2027-01-01T11:00'], 'five parts');
+  assert.deepEqual(at('0 0 8 * * 1-5')![0], '2027-01-04T08:00', 'the next Monday'); assert.deepEqual(at('0 0 0 31 2 *'), []); for (const bad of ['', 'daily', '0 61 * * * *', '0 0 25 * * *', '* * *']) assert.equal(at(bad), undefined, bad);
+});
+test('function packages replace each other, keep settings, and a function can only come from a package', () => {
+  const { e, sh } = withAccount(); ok(sh, 'az functionapp create -n func-t1 -g rg1 --storage-account stone01 --flexconsumption-location eastus --runtime node --runtime-version 24'); const f = e.need('function-app', 'func-t1');
+  assert.throws(() => e.addChild(f, 'function', [], 'x', {}, 'portal'), /when you deploy/); ok(sh, 'az functionapp config appsettings set -n func-t1 -g rg1 --settings GREETING=Hi'); ok(sh, 'az functionapp deployment source config-zip -n func-t1 -g rg1 --src shop.zip'); ok(sh, 'az functionapp deployment source config-zip -n func-t1 -g rg1 --src hello.zip');
+  assert.deepEqual(f.children.map((c) => c.name).sort(), ['GREETING', 'hello']); assert.match(sh.run('curl https://func-t1.azurewebsites.net/api/hello').error!, /401/);
+  const key = JSON.parse(ok(sh, 'az functionapp function keys list -n func-t1 -g rg1 --function-name hello'))[0].value; assert.match(ok(sh, `curl "https://func-t1.azurewebsites.net/api/hello?code=${key}"`), /Hi/);
+  assert.match(sh.run('az functionapp create -n func-t2 -g rg1 --storage-account stone01 --flexconsumption-location eastus --runtime python --runtime-version 24').error!, /3\.14/);
+});
+test('Cosmos DB, SQL and Container Apps: cost follows what is inside, and limits hold', () => {
+  const { e, sh } = withAccount(), base = e.total(); ok(sh, 'az cosmosdb create -n cosmos-t1 -g rg1'); ok(sh, 'az cosmosdb sql database create -a cosmos-t1 -g rg1 -n d'); ok(sh, 'az cosmosdb sql container create -a cosmos-t1 -g rg1 -d d -n c -p /id --throughput 400');
+  const one = e.total() - base; assert.ok(one > 0); ok(sh, 'az cosmosdb sql container throughput update -a cosmos-t1 -g rg1 -d d -n c --throughput 800'); assert.equal(e.total() - base, one * 2);
+  for (const bad of ['450', '300']) assert.ok(sh.run(`az cosmosdb sql container throughput update -a cosmos-t1 -g rg1 -d d -n c --throughput ${bad}`).error, bad); assert.throws(() => e.updateChild(e.need('cosmos-account', 'cosmos-t1'), ['d', 'c'], { partitionKey: '/x' }, 'portal'), /new container/);
+  assert.match(sh.run('az sql server create -n sql-t1 -g rg1 --external-admin-name asha@practice.example').error!, /required/); assert.match(sh.run('az sql server create -n sql-t1 -g rg1 --enable-ad-only-auth false --external-admin-name asha@practice.example').error!, /Entra sign-in only/); assert.ok(sh.run('az sql server create -n sql-t1 -g rg1 --admin-user a --admin-password b').error);
+  ok(sh, 'az sql server create -n sql-t1 -g rg1 --enable-ad-only-auth --external-admin-name asha@practice.example'); assert.ok(sh.run('az sql server firewall-rule create -g rg1 -s sql-t1 -n r --start-ip-address 10.0.0.9 --end-ip-address 10.0.0.1').error); assert.ok(sh.run('az sql db create -g rg1 -s sql-t1 -n d --service-objective GP_S_Gen5_1 --auto-pause-delay 5').error);
+  ok(sh, 'az containerapp env create -n env-t -g rg1'); ok(sh, 'az containerapp create -n ca-t -g rg1 --environment env-t --image mcr.microsoft.com/k8se/quickstart:latest'); assert.match(sh.run('az containerapp env delete -n env-t -g rg1 --yes').error!, /ca-t/); assert.ok(sh.run('az containerapp update -n ca-t -g rg1 --min-replicas 20').error, 'more than the maximum');
+});
+test('an alert needs a practice address, a running VM and enough busy minutes', () => {
+  const { e, sh } = withAccount(); assert.ok(sh.run('az monitor action-group create -n ag -g rg1 --action email me me@gmail.com').error, 'no real address'); ok(sh, 'az vm create -n vm1 -g rg1 --image Ubuntu2404'); ok(sh, 'az monitor metrics alert create -n a1 -g rg1 --scopes vm1 --condition "avg Percentage CPU > 50" --window-size 1h');
+  const a = e.need('metric-alert', 'a1'), sim = (cpu: number, minutes: number) => e.runTest(e.def('metric-alert').tests[0], a, { cpu, minutes }).data!; assert.equal(sim(100, 10).fires, false); assert.equal(sim(100, 60).fires, true); assert.equal(sim(100, 60).notified, false); assert.equal(a.location, 'global'); assert.equal(a.props.severity, 2, 'the default of the command');
+  ok(sh, 'az vm deallocate -n vm1 -g rg1'); assert.equal(sim(100, 60).fires, false); assert.ok(sh.run('az monitor metrics alert create -n a2 -g rg1 --scopes vm1 --condition "sum of bytes"').error);
+  const b = bicepFor(e, a); assert.match(b, /'odata\.type': 'Microsoft\.Azure\.Monitor\.SingleResourceMultipleMetricCriteria'/); assert.match(b, /windowSize: 'PT1H'/); assert.match(b, /location: 'global'/); assert.match(b, /scopes: \[\s+resourceId\(/);
+});
+test('a shared setup brings users, groups, functions and nested items back', async () => {
+  const { e, sh } = withAccount(); for (const c of ['az ad group create --display-name sg-a --mail-nickname x', `az ad user create --display-name M --user-principal-name ${person('meera')} --password x`, `az ad group member add --group sg-a --member-id ${person('meera')}`, 'az functionapp create -n func-t1 -g rg1 --storage-account stone01 --flexconsumption-location eastus --runtime node --runtime-version 24', 'az functionapp deployment source config-zip -n func-t1 -g rg1 --src shop.zip', 'az cosmosdb create -n cosmos-t1 -g rg1', 'az cosmosdb sql database create -a cosmos-t1 -g rg1 -n d', 'az cosmosdb sql container create -a cosmos-t1 -g rg1 -d d -n c -p /id', 'az containerapp env create -n env-t -g rg1', 'az containerapp create -n ca-t -g rg1 --environment env-t --image registry.practice.example/shop:v1']) ok(sh, c);
+  e.addRole(e.needGroup('rg1'), 'sg-a (group)', 'Reader', 'portal'); const plain = (s: typeof e.state) => JSON.stringify([...s.resources].sort((a, b) => a.name.localeCompare(b.name)), (k, v) => (k === 'created' ? 0 : v));
+  assert.equal(plain(rebuild(await readPacked(await pack(e.state, 't')), e.defs, e.handlers).state), plain(e.state));
+});
 test('planned labs are listed once and never repeat a finished lab', () => {
-  const { soon } = readPortalData(); assert.ok(soon.length);
+  const { soon } = readPortalData();
   for (const s of soon) assert.ok(s.labs.length, `${s.name} has no planned lab, so remove it`);
   const titles = [...labs.map((l) => l.title), ...soon.flatMap((s) => s.labs.map((l) => l.title))]; assert.equal(new Set(titles).size, titles.length);
 });
@@ -365,5 +463,30 @@ test('service and error pages: commands run, labs and codes exist, answers fit i
   const codes = new Set(ERROR_PAGES.map((e) => e.code)), ids = new Set(labs.map((l) => l.id)), n = (s: string) => s.split(/\s+/).length;
   for (const p of SERVICE_PAGES) { const { sh } = fresh(); for (const c of p.cli) ok(sh, c); assert.ok(resources.some((r) => r.id === p.resource)); for (const c of p.errors) assert.ok(codes.has(c), c); }
   for (const p of ERROR_PAGES) for (const l of p.labs) assert.ok(ids.has(l), l);
-  for (const p of [...SERVICE_PAGES, ...ERROR_PAGES]) { assert.ok(n(p.answer) >= 40 && n(p.answer) <= 60, `${p.path}: ${n(p.answer)} words`); assert.ok(p.title.length <= 65 && p.description.length >= 70 && p.description.length <= 165, `${p.path}: title ${p.title.length}, description ${p.description.length}`); }
+  assert.deepEqual(LAB_PAGES.map((p) => p.lab).sort(), labs.filter((l) => l.mode !== 'exam').map((l) => l.id).sort(), 'every lab has one page, and exam labs have none');
+  for (const k of ['path', 'title', 'description', 'h1'] as const) assert.equal(new Set(LAB_PAGES.map((p) => p[k])).size, LAB_PAGES.length, `two lab pages share a ${k}`);
+  for (const p of LAB_PAGES) assert.ok(resources.some((r) => r.id === p.resource), p.resource);
+  for (const p of [...SERVICE_PAGES, ...ERROR_PAGES, ...LAB_PAGES, ...ORG_PAGES]) { assert.ok(n(p.answer) >= 40 && n(p.answer) <= 60, `${p.path}: ${n(p.answer)} words`); assert.ok(p.title.length <= 65 && p.description.length >= 70 && p.description.length <= 165, `${p.path}: title ${p.title.length}, description ${p.description.length}`); }
+});
+test('lab packs: six of them, and every lab exists once per pack', () => {
+  assert.equal(PACKS.length, 6);
+  for (const p of PACKS) { const l = packLabs(p); assert.equal(new Set(l).size, l.length, p.id); for (const r of l) assert.ok(r.startsWith('portal-') ? labs.some((x) => x.id === r) : labsForExam(r.split('/')[0]).some((x) => x.id === r.split('/')[1]), `${p.id}: ${r}`); }
+  for (const o of ORG_PAGES) for (const p of o.packs) assert.ok(PACKS.some((x) => x.id === p), p);
+});
+const homework: Assignment = { v: 1, id: 'abcd1234', title: 'Week 3: café & storage', labs: ['portal-storage-publish-image', 'az-900/locks-and-tags'], mode: 'exam', due: '2027-02-01' };
+test('an assignment link comes back the same, and damaged or odd links are refused', () => {
+  const code = encodeAssignment(homework); assert.match(code, /^[\w-]+$/); assert.deepEqual(decodeAssignment(code), homework); assert.match(newId(), /^[a-z0-9]{8}$/);
+  const raw = (o: unknown) => btoa(JSON.stringify(o)), good = { v: 1, i: 'abcd1234', t: 'x', l: ['portal-a'], m: 'p' }; assert.ok(decodeAssignment(raw(good)));
+  for (const bad of ['', 'zzz', code.slice(0, 20), raw({ ...good, v: 2 }), raw({ ...good, l: [] }), raw({ ...good, l: ['../evil'] }), raw({ ...good, l: ['javascript:alert(1)'] }), raw({ ...good, l: Array.from({ length: 41 }, (_, i) => `portal-${i}`) }), raw({ ...good, d: '2027-02-31' }), raw({ ...good, i: '<b>' })]) assert.equal(decodeAssignment(bad), null, bad);
+});
+test('a result file is read back, edits are noticed, and the newest copy wins', () => {
+  const r = makeResult(homework, 'Seat 12', [{ id: 'portal-storage-publish-image', done: true, score: 75, minutes: 9, at: '2027-01-30T10:00:00.000Z' }], new Date('2027-01-30T11:00:00Z')), text = JSON.stringify(r, null, 2);
+  assert.equal(readResult(text)!.intact, true); assert.equal(readResult(text.replace('75', '100'))!.intact, false); assert.equal(readResult(text.replace('Seat 12', 'Seat 13'))!.intact, false);
+  for (const bad of ['', '[]', '{}', 'null', text.replace('portal-storage-publish-image', '<img src=x>')]) assert.equal(readResult(bad), null);
+  const later = makeResult(homework, 'seat 12', r.labs, new Date('2027-01-31T11:00:00Z')); assert.deepEqual(newestOnly([{ file: later }, { file: r }]).map((x) => x.file.created), [later.created]);
+  assert.equal(isLate('2027-02-01T12:00:00', '2027-02-01'), false); assert.equal(isLate('2027-02-02T00:00:01', '2027-02-01'), true); assert.equal(isLate(null, '2027-02-01'), false);
+});
+test('the CSV is labelled as not verified and cannot start a formula', () => {
+  const csv = toCsv([{ file: makeResult({ ...homework, title: 'A, "B"' }, '=HYPERLINK("x")', [{ id: 'portal-vm-exam', done: false, score: null, minutes: null, at: null }]), intact: true }], () => '+lab'), row = csv.split('\r\n')[1];
+  assert.equal(row, `"A, ""B""","'=HYPERLINK(""x"")",'+lab,No,,,,,Unchanged,"Self-reported, not verified"`); assert.ok(csv.startsWith('\ufeff'));
 });

@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-ip-fixed-address",
+  "title": "Give a VM a fixed public address",
+  "mode": "guided",
+  "exams": [
+    "AZ-900",
+    "AZ-104"
+  ],
+  "minutes": 7,
+  "objective": "vm-game has no public address. Players need one that stays the same, also when the VM is off for the night.",
+  "wrap": "A Standard public IP address is static. It stays yours until you delete it, and you pay for it until then.",
+  "startState": [
+    "az group create -n rg-game -l centralindia",
+    "az vm create -n vm-game -g rg-game --image Ubuntu2404 --public-ip-address \"\""
+  ],
+  "tasks": [
+    {
+      "text": "Create a public IP address named **ip-game** in rg-game.",
+      "hint": "Use the same region as the VM. It's the group's region.",
+      "cli": "az network public-ip create -n ip-game -g rg-game",
+      "checks": [
+        {
+          "resource": "public-ip",
+          "name": "ip-game",
+          "group": "rg-game"
+        }
+      ],
+      "show": {
+        "route": "#/create/public-ip",
+        "target": "f-name"
+      }
+    },
+    {
+      "text": "Attach it to the network interface of **vm-game**.",
+      "hint": "Open ip-game and choose Associate. A VM gets its addresses through its network interface.",
+      "cli": "az network nic ip-config update -g rg-game --nic-name vm-gameVMNic -n ipconfig1 --public-ip-address ip-game",
+      "checks": [
+        {
+          "resource": "network-interface",
+          "group": "rg-game",
+          "props": {
+            "publicIp": "ip-game"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/public-ip",
+        "target": "act-associate"
+      }
+    },
+    {
+      "text": "Stop **vm-game** so that compute isn't billed, then look at ip-game. It keeps its address.",
+      "hint": "Choose Stop on the VM's overview.",
+      "cli": "az vm deallocate -n vm-game -g rg-game",
+      "checks": [
+        {
+          "resource": "virtual-machine",
+          "name": "vm-game",
+          "state": "deallocated"
+        },
+        {
+          "resource": "network-interface",
+          "group": "rg-game",
+          "props": {
+            "publicIp": "ip-game"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/virtual-machine",
+        "target": "act-deallocate"
+      }
+    }
+  ]
+}

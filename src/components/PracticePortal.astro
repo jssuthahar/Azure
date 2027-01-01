@@ -1,5 +1,5 @@
 ---
-/** The practice portal itself. Used by /portal/app/ and, with `embedded`, by /embed/practice-portal/. */
+/** The practice portal itself: /portal/app/. `embedded` = on other people's sites, `kind` = a classroom page. Anything but /portal/app/ has no ads, sign-in, breaks or sharing. */
 import '../styles/portal-app.css';
 import '../styles/portal-look.css';
 import BrandLine from './BrandLine.astro';
@@ -10,16 +10,17 @@ import { SITE, SUPPORT } from '../config';
 import { MONETIZATION } from '../lib/monetization/config';
 import { readPortalData, manifest, labCards, NOTICE } from '../lib/portal/registry.server';
 import { icon } from '../lib/portal/ui/html';
-interface Props { embedded?: boolean }
-const { embedded = false } = Astro.props;
-const on = MONETIZATION.portal, { resources, labs, soon } = readPortalData(), man = manifest(resources), cards = labCards(labs);
-const coffee = on.coffee, footerCoffee = embedded ? coffee.embeds : coffee.footer;
-const options = { site: SITE.url, embedded, embed: on.embed && !embedded, breaks: on.breaks.on && !embedded ? { everyMinutes: on.breaks.everyMinutes, maxPerDay: on.breaks.maxPerDay } : null, profile: { url: BRAND.myProfile, home: on.profile.home && !embedded, labComplete: on.profile.labComplete && !embedded, breakCard: on.profile.breakCard }, coffee: { url: SUPPORT.url, label: SUPPORT.label, home: coffee.home && !embedded, labComplete: coffee.labComplete && (!embedded || coffee.embeds) } };
+interface Props { embedded?: boolean; kind?: 'present' | 'assignment' }
+const { embedded: framed = false, kind } = Astro.props, embedded = framed || !!kind;
+const on = MONETIZATION.portal, { resources, labs, soon } = readPortalData(), man = manifest(resources), cards = labCards(labs, resources);
+const coffee = on.coffee, footerCoffee = !kind && (embedded ? coffee.embeds : coffee.footer);
+const options = { kind: kind ?? (framed ? 'embed' : ''), site: SITE.url, embedded: framed, embed: on.embed && !embedded, breaks: on.breaks.on && !embedded ? { everyMinutes: on.breaks.everyMinutes, maxPerDay: on.breaks.maxPerDay } : null, profile: { url: BRAND.myProfile, home: on.profile.home && !embedded, labComplete: on.profile.labComplete && !embedded, breakCard: on.profile.breakCard }, coffee: { url: SUPPORT.url, label: SUPPORT.label, home: coffee.home && !embedded, labComplete: coffee.labComplete && !kind && (!embedded || coffee.embeds) } };
 const rail = [['#/create', 'add', 'Create a resource', 'Create'], ['#/home', 'home', 'Home', 'Home'], ['#/services', 'grid', 'All services', 'Services'], ['#/all', 'list', 'All resources', 'Resources'], [`#/list/${man.find((m) => m.scope)!.id}`, 'group', 'Resource groups', 'Groups'], ['#/cost', 'cost', 'Cost Management', 'Cost'], ['#/labs', 'lab', 'Labs', 'Labs']];
+if (kind === 'assignment') rail.pop();
 const mainHome = NETWORK.find((n) => n.id === 'home')!.href;
 const places = [['#/home', 'grid', 'Portal home'], [mainHome, 'home', 'MSDEVBUILD home'], ['/', 'vm', 'Azure site home'], ['/portal/', 'sub', 'About this portal'], ['/certifications/', 'list', 'Certification courses'], ['/progress/', 'check', 'My progress']];
 ---
-<div id="portal-app" class="pp" data-look={on.look} data-manifest={JSON.stringify(man)} data-labs={JSON.stringify(cards)} data-soon={JSON.stringify(soon)} data-options={JSON.stringify(options)} data-no-annotate>
+<div id="portal-app" class="pp" data-look={on.look} data-kind={kind} data-manifest={JSON.stringify(man)} data-labs={JSON.stringify(cards)} data-soon={JSON.stringify(soon)} data-options={JSON.stringify(options)} data-no-annotate>
   <header class="pp-top">
     <a class="pp-skip" href="#pp-h" data-skip>Skip to content</a>
     <a class="pp-brand" href="#/home"><img src={SITE.authorImageSmall} alt="" width="36" height="36" /><span><small>{SITE.org}</small>Practice portal</span><span class="pp-sim">Simulation<span class="pp-full"> · Education only</span></span></a>
@@ -33,7 +34,7 @@ const places = [['#/home', 'grid', 'Portal home'], [mainHome, 'home', 'MSDEVBUIL
     <a class="pp-costchip" href="#/cost"><small>Sample price</small><strong id="pp-cost">…</strong><span class="sr-only"> a month</span></a>
     <button type="button" class="pp-ib" id="pp-shellbtn" data-do="shell" aria-expanded="false" aria-controls="pp-shell" aria-label="Cloud Shell" title="Cloud Shell"><Fragment set:html={icon('shell').s} /></button>
     <div class="pp-pop pp-bellwrap"><button type="button" class="pp-ib" id="pp-bell" data-do="bell" aria-expanded="false" aria-controls="pp-notes" aria-label="Notifications" title="Notifications"><Fragment set:html={icon('bell').s} /><b id="pp-unread"></b></button><div id="pp-notes" class="pp-panel" hidden></div></div>
-    {embedded
+    {kind ? <a class="pp-ib" href={kind === 'assignment' ? '#/leave-lab' : '/portal/'} aria-label={kind === 'assignment' ? 'Back to the assignment' : 'Leave presenter mode'} title={kind === 'assignment' ? 'Back to the assignment' : 'Leave presenter mode'}><Fragment set:html={icon('exit').s} /></a> : embedded
       ? <a class="pp-ib" href={`${SITE.url}/portal/?utm_source=embed`} target="_blank" rel="noopener" aria-label="Open on MSDEVBUILD in a new tab" title="Open full page"><Fragment set:html={icon('open').s} /></a>
       : <div class="pp-pop pp-gowrap"><button type="button" class="pp-ib" id="pp-gobtn" data-do="goto" aria-expanded="false" aria-controls="pp-go" aria-label="Go to" title="Go to"><Fragment set:html={icon('exit').s} /></button>
         <nav id="pp-go" class="pp-panel" aria-label="Go to" hidden>{places.map(([h, i, t]) => <a href={h}><Fragment set:html={icon(i).s} />{t}</a>)}</nav></div>}
@@ -43,6 +44,7 @@ const places = [['#/home', 'grid', 'Portal home'], [mainHome, 'home', 'MSDEVBUIL
     {rail.map(([h, i, t, s]) => <a href={h} data-wide={i === 'group' || i === 'add' ? '' : undefined}><Fragment set:html={icon(i).s} /><span class="pp-full">{t}</span><span class="pp-short">{s}</span></a>)}
     {!embedded && <a class="pp-site" href={mainHome} data-wide><Fragment set:html={icon('exit').s} /><span class="pp-full">MSDEVBUILD home</span><span class="pp-short">Site home</span></a>}
     {options.embed && <button type="button" data-do="embed" data-wide><Fragment set:html={icon('code').s} /><span class="pp-full">Embed or share</span><span class="pp-short">Embed</span></button>}
+    {kind === 'present' && <button type="button" data-do="new-class"><Fragment set:html={icon('trash').s} /><span class="pp-full">Reset for next class</span><span class="pp-short">New class</span></button>}
     <button type="button" data-do="reset"><Fragment set:html={icon('reset').s} /><span class="pp-full" id="pp-reset-t">Reset environment</span><span class="pp-short" id="pp-reset-s">Reset</span></button>
   </nav>
   <main class="pp-main" id="pp-main"><div id="pp-view"><h1 id="pp-h" tabindex="-1">Practice portal</h1><p>Loading…</p></div>
@@ -55,7 +57,7 @@ const places = [['#/home', 'grid', 'Portal home'], [mainHome, 'home', 'MSDEVBUIL
   </section>
   <footer class="pp-legal"><span>{NOTICE}</span>
     {footerCoffee && <a class="pp-footcoffee" href={SUPPORT.url} target="_blank" rel="noopener" data-msdb-feature="supportCoffee"><span aria-hidden="true">☕</span> {SUPPORT.label}<span class="sr-only"> (opens in a new tab)</span></a>}
-    {embedded ? <a class="pp-by" href={`${SITE.url}/portal/?utm_source=embed`} target="_blank" rel="noopener">Powered by {SITE.brandLine}</a> : <span class="pp-by"><BrandLine variant="inline" /></span>}</footer>
+    {framed ? <a class="pp-by" href={`${SITE.url}/portal/?utm_source=embed`} target="_blank" rel="noopener">Powered by {SITE.brandLine}</a> : <span class="pp-by"><BrandLine variant="inline" /></span>}</footer>
   {on.nimbus && <aside class="pp-nimbus" id="pp-nimbus" aria-labelledby="pp-nimbus-h" hidden><div class="pp-nhead"><NimbusBot size={44} /><h2 id="pp-nimbus-h" tabindex="-1">Ask Nimbus</h2><button type="button" class="pp-ib" data-do="nimbus" aria-label="Close Nimbus"><Fragment set:html={icon('close').s} /></button></div><div id="pp-nimbus-b" aria-live="polite"></div></aside>}
   <dialog class="pp-dialog" id="pp-dialog" aria-labelledby="pp-dt"></dialog>
   <div class="pp-toasts" id="pp-toasts" aria-hidden="true"></div>

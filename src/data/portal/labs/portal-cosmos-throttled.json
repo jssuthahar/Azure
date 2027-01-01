@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-cosmos-throttled",
+  "title": "Fix requests that are throttled",
+  "mode": "break-fix",
+  "exams": [
+    "AI-200"
+  ],
+  "minutes": 9,
+  "objective": "Since the sale began, a third of all requests to shop/products fail with error 429. The app needs 1500 RU/s at its peak. Meanwhile, the bill for an old test container is high.",
+  "wrap": "429 means: too much work for the throughput you set. Raise it where the work is, lower it where there is none.",
+  "startState": [
+    "az group create -n rg-sale -l centralindia",
+    "az cosmosdb create -n cosmos-sale-0042 -g rg-sale",
+    "az cosmosdb sql database create -a cosmos-sale-0042 -g rg-sale -n shop",
+    "az cosmosdb sql container create -a cosmos-sale-0042 -g rg-sale -d shop -n products --partition-key-path /productId --throughput 1000",
+    "az cosmosdb sql container create -a cosmos-sale-0042 -g rg-sale -d shop -n test --partition-key-path /id --throughput 4000"
+  ],
+  "tasks": [
+    {
+      "text": "**products** answers every request at the peak, and you don't pay for more than it needs.",
+      "hint": "Open the container and look at its throughput. Send requests shows what happens at 1500 RU/s.",
+      "cli": "az cosmosdb sql container throughput update -a cosmos-sale-0042 -g rg-sale -d shop -n products --throughput 1500",
+      "checks": [
+        {
+          "test": "cosmos.load",
+          "resource": "cosmos-account",
+          "name": "cosmos-sale-0042",
+          "params": {
+            "container": "shop/products",
+            "need": "1500"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "child": [
+            "shop",
+            "products"
+          ],
+          "of": "cosmos-account",
+          "in": "rg-sale",
+          "props": {
+            "partitionKey": "/productId"
+          }
+        },
+        {
+          "test": "cosmos.throughput",
+          "resource": "cosmos-account",
+          "name": "cosmos-sale-0042",
+          "params": {
+            "container": "shop/products"
+          },
+          "expect": {
+            "value": 1500
+          }
+        }
+      ]
+    },
+    {
+      "text": "Nobody uses **test** at the moment, but its data must stay. Lower its throughput to the **minimum**.",
+      "hint": "Manual throughput can't go below 400 RU/s.",
+      "cli": "az cosmosdb sql container throughput update -a cosmos-sale-0042 -g rg-sale -d shop -n test --throughput 400",
+      "checks": [
+        {
+          "test": "cosmos.throughput",
+          "resource": "cosmos-account",
+          "name": "cosmos-sale-0042",
+          "params": {
+            "container": "shop/test"
+          },
+          "expect": {
+            "value": 400
+          }
+        }
+      ]
+    }
+  ]
+}

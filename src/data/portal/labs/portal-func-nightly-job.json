@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-func-nightly-job",
+  "title": "Run a clean-up job every night",
+  "mode": "challenge",
+  "exams": [
+    "AI-200",
+    "AZ-305"
+  ],
+  "minutes": 10,
+  "objective": "Old carts fill up the shop's database. A job must clear them every night at 01:30 Indian time, when nobody is shopping.",
+  "wrap": "Timers use UTC on this plan, and India is 5 hours 30 minutes ahead. So 01:30 in India is 20:00 UTC on the day before.",
+  "startState": [
+    "az group create -n rg-carts -l centralindia",
+    "az storage account create -n stcarts0042 -g rg-carts",
+    "az functionapp create -n func-carts-0042 -g rg-carts --storage-account stcarts0042 --flexconsumption-location centralindia --runtime node --runtime-version 24"
+  ],
+  "tasks": [
+    {
+      "text": "Put the sample job **cleanup.zip** on func-carts-0042.",
+      "hint": "Deploy is on the overview of the app.",
+      "cli": "az functionapp deployment source config-zip -n func-carts-0042 -g rg-carts --src cleanup.zip",
+      "checks": [
+        {
+          "child": [
+            "cleanup"
+          ],
+          "of": "function-app",
+          "in": "rg-carts"
+        }
+      ]
+    },
+    {
+      "text": "Make **cleanup** run **every day at 01:30 Indian time**. It reads its schedule from the app setting **CLEANUP_SCHEDULE**.",
+      "hint": "Six parts: second, minute, hour, day, month, weekday. The time is UTC. Check it with When does it run?",
+      "cli": "az functionapp config appsettings set -n func-carts-0042 -g rg-carts --settings \"CLEANUP_SCHEDULE=0 0 20 * * *\"",
+      "checks": [
+        {
+          "test": "functions.schedule",
+          "resource": "function-app",
+          "name": "func-carts-0042",
+          "params": {
+            "function": "cleanup"
+          },
+          "expect": {
+            "daily": "20:00"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Nobody may delete the app by mistake.",
+      "hint": "Look at Locks in the menu of the app.",
+      "cli": "az lock create -n keep -t CanNotDelete -g rg-carts --resource func-carts-0042 --resource-type Microsoft.Web/sites",
+      "checks": [
+        {
+          "resource": "function-app",
+          "name": "func-carts-0042",
+          "lock": "CanNotDelete"
+        }
+      ]
+    }
+  ]
+}

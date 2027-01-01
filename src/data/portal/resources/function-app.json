@@ -1,0 +1,437 @@
+{
+  "schemaVersion": 1,
+  "id": "function-app",
+  "name": "Function app",
+  "plural": "Function apps",
+  "category": "Compute",
+  "icon": "bolt",
+  "summary": "Runs small pieces of code when something happens.",
+  "armType": "Microsoft.Web/sites",
+  "apiVersion": "2025-03-01",
+  "cliGroup": "functionapp",
+  "cliVerbs": [
+    "create",
+    "list",
+    "show",
+    "delete"
+  ],
+  "locationFlag": "--flexconsumption-location",
+  "cliConfirm": false,
+  "nameRule": "^[A-Za-z0-9][A-Za-z0-9-]{0,58}[A-Za-z0-9]$",
+  "nameScope": "global",
+  "nameError": {
+    "text": "Use 2 to 60 letters, numbers and hyphens. It can't start or end with a hyphen."
+  },
+  "takenNames": [
+    "func",
+    "functionapp",
+    "myfunction",
+    "test",
+    "demo",
+    "contoso"
+  ],
+  "takenError": {
+    "text": "The name {name} is not available."
+  },
+  "nameExample": "func-hello-0142",
+  "nameLabel": "Function App name",
+  "tabs": [
+    {
+      "id": "basics",
+      "label": "Basics",
+      "fields": [
+        {
+          "id": "runtime",
+          "label": "Runtime stack",
+          "type": "select",
+          "required": true,
+          "default": "node",
+          "cli": "--runtime",
+          "cliRequired": true,
+          "arm": "properties.functionAppConfig.runtime.name",
+          "editable": false,
+          "changeError": {
+            "text": "This simulator sets the runtime when you create the app."
+          },
+          "options": [
+            {
+              "value": "node",
+              "label": "Node.js"
+            },
+            {
+              "value": "python",
+              "label": "Python"
+            },
+            {
+              "value": "dotnet-isolated",
+              "label": ".NET, isolated worker model"
+            }
+          ]
+        },
+        {
+          "id": "version",
+          "label": "Version",
+          "type": "select",
+          "required": true,
+          "default": "24",
+          "cli": "--runtime-version",
+          "cliRequired": true,
+          "arm": "properties.functionAppConfig.runtime.version",
+          "editable": false,
+          "changeError": {
+            "text": "This simulator sets the version when you create the app."
+          },
+          "options": [
+            {
+              "value": "24",
+              "label": "24 (Node.js)"
+            },
+            {
+              "value": "3.14",
+              "label": "3.14 (Python)"
+            },
+            {
+              "value": "10.0",
+              "label": "10.0 (.NET)"
+            }
+          ]
+        },
+        {
+          "id": "memory",
+          "label": "Instance size",
+          "type": "select",
+          "default": "2048",
+          "cli": "--instance-memory",
+          "editable": false,
+          "changeError": {
+            "text": "This simulator sets the instance size when you create the app."
+          },
+          "options": [
+            {
+              "value": "512",
+              "label": "512 MB",
+              "arm": {
+                "properties.functionAppConfig.scaleAndConcurrency.instanceMemoryMB": 512
+              }
+            },
+            {
+              "value": "2048",
+              "label": "2,048 MB",
+              "arm": {
+                "properties.functionAppConfig.scaleAndConcurrency.instanceMemoryMB": 2048
+              }
+            },
+            {
+              "value": "4096",
+              "label": "4,096 MB",
+              "arm": {
+                "properties.functionAppConfig.scaleAndConcurrency.instanceMemoryMB": 4096
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "storage",
+      "label": "Storage",
+      "fields": [
+        {
+          "id": "storage",
+          "label": "Storage account",
+          "type": "reference",
+          "ref": "storage-account",
+          "required": true,
+          "cliRequired": true,
+          "cli": "--storage-account",
+          "editable": false,
+          "changeError": {
+            "text": "This simulator sets the storage account when you create the app."
+          },
+          "help": "The app keeps its code and timer records there. It must be in the same resource group."
+        },
+        {
+          "id": "package",
+          "label": "Deployed package",
+          "type": "text",
+          "system": true
+        }
+      ]
+    }
+  ],
+  "children": [
+    {
+      "id": "function",
+      "name": "Function",
+      "plural": "Functions",
+      "cliGroup": "functionapp function",
+      "nameFlag": "--function-name",
+      "grouped": true,
+      "cliOnly": [
+        "list",
+        "show",
+        "delete"
+      ],
+      "madeBy": "Functions appear when you deploy code. Use Deploy on the overview.",
+      "planes": {
+        "create": "control",
+        "update": "control",
+        "delete": "control"
+      },
+      "nameRule": "^[A-Za-z][A-Za-z0-9_-]{0,126}$",
+      "nameError": {
+        "text": "Use letters, numbers, hyphens and underscores."
+      },
+      "nameExample": "hello",
+      "menu": "Functions",
+      "about": "Each function has one trigger: what starts it. Here that is a web request or a timer.",
+      "link": {
+        "url": "https://{resource}.azurewebsites.net/api/{path}",
+        "test": "open-url"
+      },
+      "fields": [
+        {
+          "id": "trigger",
+          "label": "Trigger",
+          "type": "text",
+          "system": true
+        }
+      ]
+    },
+    {
+      "id": "setting",
+      "name": "App setting",
+      "plural": "App settings",
+      "menuLabel": "Environment variables",
+      "cliGroup": "functionapp config appsettings",
+      "resourceFlag": "--name",
+      "grouped": true,
+      "upsert": true,
+      "pairs": {
+        "set": "--settings",
+        "remove": "--setting-names",
+        "field": "value"
+      },
+      "planes": {
+        "create": "control",
+        "update": "control",
+        "delete": "control"
+      },
+      "nameRule": "^[A-Za-z0-9._]{1,128}$",
+      "nameError": {
+        "text": "Use letters, numbers, periods and underscores."
+      },
+      "nameExample": "GREETING",
+      "about": "Settings reach your code as environment variables. A timer can read its schedule from one, and a setting can switch a function off.",
+      "fields": [
+        {
+          "id": "value",
+          "label": "Value",
+          "type": "text",
+          "required": true,
+          "validation": {
+            "pattern": "^.{1,300}$",
+            "message": "Use up to 300 characters."
+          },
+          "help": "Practice values only. hello.zip reads GREETING. The timer reads CLEANUP_SCHEDULE, such as 0 30 9 * * *"
+        }
+      ]
+    }
+  ],
+  "armFixed": {
+    "kind": "functionapp,linux"
+  },
+  "armNote": "The Flex Consumption plan, settings, storage link and code are left out.",
+  "hooks": {
+    "check": "functions.check",
+    "facts": "functions.facts"
+  },
+  "facts": [
+    {
+      "label": "Default domain",
+      "value": "https://{name}.azurewebsites.net"
+    }
+  ],
+  "states": {
+    "initial": "running",
+    "list": [
+      {
+        "id": "running",
+        "label": "Running",
+        "tone": "ok"
+      },
+      {
+        "id": "stopped",
+        "label": "Stopped",
+        "tone": "warn"
+      }
+    ],
+    "changes": [
+      {
+        "action": "start",
+        "from": [
+          "stopped"
+        ],
+        "to": "running"
+      },
+      {
+        "action": "stop",
+        "from": [
+          "running"
+        ],
+        "to": "stopped"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "deploy",
+      "label": "Deploy",
+      "cli": "deployment source config-zip",
+      "help": "Put sample functions online. Nothing is read from your device.",
+      "handler": "functions.deploy",
+      "plane": "control",
+      "kind": "change",
+      "fields": [
+        {
+          "id": "package",
+          "label": "Sample package",
+          "type": "select",
+          "required": true,
+          "cli": "--src",
+          "options": [
+            {
+              "value": "hello.zip",
+              "label": "hello.zip (answers a web request)"
+            },
+            {
+              "value": "cleanup.zip",
+              "label": "cleanup.zip (runs on a timer)"
+            },
+            {
+              "value": "shop.zip",
+              "label": "shop.zip (one of each)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "keys",
+      "label": "Show function key",
+      "cli": "function keys list",
+      "help": "Show the key that callers of a function need.",
+      "handler": "functions.keys",
+      "plane": "control",
+      "kind": "read",
+      "fields": [
+        {
+          "id": "function",
+          "label": "Function",
+          "type": "select",
+          "source": "items:function",
+          "required": true,
+          "cli": "--function-name"
+        }
+      ]
+    },
+    {
+      "id": "start",
+      "label": "Start",
+      "cli": "start",
+      "help": "Start the function app.",
+      "handler": "functions.start",
+      "plane": "control",
+      "kind": "change"
+    },
+    {
+      "id": "stop",
+      "label": "Stop",
+      "cli": "stop",
+      "help": "Stop the function app.",
+      "handler": "functions.stop",
+      "plane": "control",
+      "kind": "change"
+    }
+  ],
+  "tests": [
+    {
+      "id": "open-url",
+      "label": "Call a function",
+      "help": "Sends a web request to a function.",
+      "handler": "functions.openUrl",
+      "shell": "curl",
+      "match": "\\.azurewebsites\\.net/api/",
+      "fields": [
+        {
+          "id": "url",
+          "label": "Address",
+          "type": "text",
+          "required": true,
+          "default": "https://{name}.azurewebsites.net/api/hello",
+          "help": "Add ?code= and the function key."
+        }
+      ]
+    },
+    {
+      "id": "schedule",
+      "label": "When does it run?",
+      "help": "Reads the schedule of a timer and shows the next runs.",
+      "handler": "functions.schedule",
+      "fields": [
+        {
+          "id": "function",
+          "label": "Function",
+          "type": "select",
+          "source": "items:function",
+          "required": true
+        }
+      ]
+    }
+  ],
+  "cost": {
+    "baseUsd": 1,
+    "basis": "Sample for a small app. You pay while functions run, and for the storage account."
+  },
+  "labs": [
+    "portal-func-web-request",
+    "portal-func-nightly-job",
+    "portal-func-never-runs",
+    "portal-func-exam"
+  ],
+  "help": [
+    {
+      "code": "ScopeLocked",
+      "why": "A lock is protecting this resource, or the group it sits in.",
+      "fix": "Look at the yellow part of the trail to see where the lock is set, then remove it there.",
+      "section": "locks"
+    },
+    {
+      "code": "ResourceGroupNotFound",
+      "why": "No resource group has that name.",
+      "fix": "Create the group first, or check the spelling."
+    }
+  ],
+  "lessons": [
+    {
+      "title": "Azure Functions (AZ-900)",
+      "url": "/az-900/azure-architecture-and-services/azure-functions/"
+    },
+    {
+      "title": "Triggers and bindings (AI-200)",
+      "url": "/ai-200/messaging-and-functions/functions-triggers-and-bindings/"
+    }
+  ],
+  "sourceUrl": [
+    "https://learn.microsoft.com/azure/azure-functions/flex-consumption-how-to",
+    "https://learn.microsoft.com/azure/azure-functions/flex-consumption-plan",
+    "https://learn.microsoft.com/azure/azure-functions/functions-bindings-timer",
+    "https://learn.microsoft.com/azure/azure-functions/functions-bindings-http-webhook-trigger",
+    "https://learn.microsoft.com/azure/azure-functions/disable-function",
+    "https://learn.microsoft.com/azure/azure-functions/supported-languages",
+    "https://learn.microsoft.com/cli/azure/functionapp",
+    "https://learn.microsoft.com/cli/azure/functionapp/function/keys",
+    "https://learn.microsoft.com/azure/templates/microsoft.web/sites"
+  ],
+  "lastChecked": "2027-01-01"
+}

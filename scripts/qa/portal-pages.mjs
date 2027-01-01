@@ -1,14 +1,14 @@
-/** Practice portal service and error pages: no sideways scroll, accessible in light and dark, readable without JavaScript, buttons open the right screen. */
+/** Practice portal service, lab and error pages: no sideways scroll, accessible in light and dark, readable without JavaScript, buttons open the right screen. */
 import { readFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { launch, BASE, watch, finish } from './lib.mjs';
 
-const paths = [...readFileSync('src/data/portal-pages.ts', 'utf8').matchAll(/^ {4}path: '([^']+)'/gm)].map((m) => m[1]);
+const paths = ['portal-pages', 'portal-lab-pages', 'portal-orgs'].flatMap((f) => [...readFileSync(`src/data/${f}.ts`, 'utf8').matchAll(/^ {4}path: '([^']+)'/gm)].map((m) => m[1]));
 const axe = readFileSync('node_modules/axe-core/axe.min.js', 'utf8'), shots = join(tmpdir(), 'msdb-qa-shots'), fail = [];
 mkdirSync(shots, { recursive: true });
 const browser = await launch();
-if (paths.length < 14) fail.push(`only ${paths.length} pages found`);
+if (paths.length < 34) fail.push(`only ${paths.length} pages found`);
 for (const [w, theme] of [[320, 'light'], [390, 'dark'], [820, 'light'], [1280, 'dark']]) {
   const ctx = await browser.newContext({ viewport: { width: w, height: 900 } });
   await ctx.addInitScript((t) => localStorage.setItem('theme', t), theme);
@@ -21,7 +21,7 @@ for (const [w, theme] of [[320, 'light'], [390, 'dark'], [820, 'light'], [1280, 
     await p.addScriptTag({ content: axe });
     const bad = await p.evaluate(async () => (await window.axe.run('article.pg', { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] })).violations.map((v) => `${v.id}: ${v.nodes[0].html.slice(0, 90)}`));
     if (bad.length) fail.push(`${u} at ${w}px ${theme}: ${bad.join(' | ')}`);
-    if (/load-balancer|forbiddenbyrbac|inusenetwork/.test(u) && (w === 320 || w === 1280)) await p.screenshot({ path: join(shots, `pages-${u.split('/').at(-2)}-${w}.png`), fullPage: true });
+    if (/load-balancer|forbiddenbyrbac|inusenetwork|failing-health-probe|first-web-app|for-education/.test(u) && (w === 320 || w === 1280)) await p.screenshot({ path: join(shots, `pages-${u.split('/').at(-2)}-${w}.png`), fullPage: true });
   }
   await ctx.close();
 }
@@ -40,4 +40,4 @@ for (const u of ['/portal/app/', '/embed/practice-portal/']) for (const width of
   if (!(await go.evaluate(() => { const r = document.querySelector('.pp-sim').getBoundingClientRect(); return r.width > 20 && r.left >= 0 && r.right <= innerWidth && /for education only/.test(document.querySelector('.pp-legal').innerText); }))) fail.push(`${u} at ${width}px: it does not say it is a simulation for education only`);
 }
 await browser.close();
-finish(`${paths.length} portal service and error pages`, fail);
+finish(`${paths.length} portal service, lab and error pages`, fail);

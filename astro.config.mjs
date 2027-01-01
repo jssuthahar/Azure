@@ -21,7 +21,7 @@ const walk = (dir) => readdirSync(dir).forEach((f) => {
 });
 walk(new URL('./src/content/tutorials', import.meta.url).pathname);
 // Practice portal pages carry their own `updated` date beside their path.
-for (const [, path, date] of readFileSync(new URL('./src/data/portal-pages.ts', import.meta.url), 'utf8').matchAll(/path: '([^']+)',\s*updated: '([^']+)'/g)) lastmod.set(SITE_URL + path, new Date(date).toISOString());
+for (const file of ['portal-pages', 'portal-lab-pages', 'portal-orgs']) for (const [, path, date] of readFileSync(new URL(`./src/data/${file}.ts`, import.meta.url), 'utf8').matchAll(/path: '([^']+)',\s*updated: '([^']+)'/g)) lastmod.set(SITE_URL + path, new Date(date).toISOString());
 // Pages without a date of their own: a course hub gets its newest lesson's date, everything else gets none.
 // A made-up date teaches search engines to ignore all of them.
 for (const [url, date] of [...lastmod]) {
@@ -36,7 +36,7 @@ export default defineConfig({
   integrations: [
     mdx(),
     sitemap({
-      filter: (page) => !page.includes('/404') && !page.includes('/offline/') && !page.includes('/progress/') && !page.includes('/embed/3d/') && !page.includes('/embed/portal/') && !page.includes('/embed/lab/') && !page.includes('/portal/app/') && !page.includes('/embed/practice-portal/'),
+      filter: (page) => !page.includes('/404') && !page.includes('/offline/') && !page.includes('/progress/') && !page.includes('/embed/3d/') && !page.includes('/embed/portal/') && !page.includes('/embed/lab/') && !/\/portal\/(app|assignment|results|present|teacher-guide|it)\//.test(page) && !page.includes('/embed/practice-portal/'),
       serialize(item) {
         item.lastmod = lastmod.get(item.url);
         return item;

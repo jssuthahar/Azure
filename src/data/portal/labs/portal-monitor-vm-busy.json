@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-monitor-vm-busy",
+  "title": "Get told when a VM is too busy",
+  "mode": "challenge",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 10,
+  "objective": "vm-api slows down when its CPU stays above 90% for a quarter of an hour. Short peaks are normal, and the team is tired of false alarms.",
+  "wrap": "The lookback period decides how patient a rule is. A longer one ignores short peaks.",
+  "startState": [
+    "az group create -n rg-api -l centralindia",
+    "az vm create -n vm-api -g rg-api --image Ubuntu2404",
+    "az monitor action-group create -n ag-team -g rg-api --action email team team@practice.example"
+  ],
+  "tasks": [
+    {
+      "text": "Create a rule named **alert-busy** that fires when the average CPU of **vm-api** is above **90%** over the last **15 minutes**.",
+      "hint": "The lookback period is on the Condition tab.",
+      "cli": "az monitor metrics alert create -n alert-busy -g rg-api --scopes /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-api/providers/Microsoft.Compute/virtualMachines/vm-api --condition \"avg Percentage CPU > 90\" --window-size 15m",
+      "checks": [
+        {
+          "test": "monitor.simulate",
+          "resource": "metric-alert",
+          "name": "alert-busy",
+          "params": {
+            "cpu": "100",
+            "minutes": "15"
+          },
+          "expect": {
+            "fires": true
+          }
+        },
+        {
+          "test": "monitor.simulate",
+          "resource": "metric-alert",
+          "name": "alert-busy",
+          "params": {
+            "cpu": "100",
+            "minutes": "5"
+          },
+          "expect": {
+            "fires": false
+          }
+        },
+        {
+          "resource": "metric-alert",
+          "name": "alert-busy",
+          "props": {
+            "threshold": 90,
+            "window": "15m"
+          }
+        }
+      ]
+    },
+    {
+      "text": "The rule tells **ag-team**.",
+      "hint": "The Actions page of the rule.",
+      "cli": "az monitor metrics alert update -n alert-busy -g rg-api --add-action ag-team",
+      "checks": [
+        {
+          "test": "monitor.simulate",
+          "resource": "metric-alert",
+          "name": "alert-busy",
+          "params": {
+            "cpu": "100",
+            "minutes": "20"
+          },
+          "expect": {
+            "notified": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "A slow API loses orders, so this is an **error**: severity **1**.",
+      "hint": "The lower the number, the worse it is.",
+      "cli": "az monitor metrics alert update -n alert-busy -g rg-api --severity 1",
+      "checks": [
+        {
+          "resource": "metric-alert",
+          "name": "alert-busy",
+          "props": {
+            "severity": 1
+          }
+        }
+      ]
+    }
+  ]
+}

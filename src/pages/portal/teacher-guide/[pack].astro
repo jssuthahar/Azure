@@ -1,0 +1,32 @@
+---
+/** /portal/teacher-guide/<pack>/ : printable goals, timing and answers for one lab pack. */
+import ToolLayout from '../../../layouts/ToolLayout.astro';
+import { PACKS, packLabs, type Pack } from '../../../data/portal-packs';
+import { labDetail, labRows } from '../../../lib/portal/lab-index.server';
+import { html, md } from '../../../lib/portal/ui/html';
+export const getStaticPaths = () => PACKS.map((pack) => ({ params: { pack: pack.id }, props: { pack } }));
+const { pack } = Astro.props as { pack: Pack };
+const rows = new Map(labRows().map((r) => [r.ref, r])), labs = packLabs(pack), total = labs.reduce((n, l) => n + rows.get(l)!.minutes, 0);
+const rich = (t: string) => html`${md(t)}`.s;
+---
+<ToolLayout title={`${pack.title}: teacher guide | MSDEVBUILD`} description={`Goals, timing and an answer key for the ${pack.title}. Print it or save it as a PDF.`}>
+  <h1>{pack.title}: teacher guide</h1>
+  <p>For: {pack.who}. {labs.length} labs, about {total} minutes of lab time.</p>
+  <div class="tl-row no-print"><button type="button" class="tl-btn is-main" id="tg-print">Print or save as PDF</button><a class="tl-btn" href="/portal/assignment/">Make an assignment</a></div>
+  <p class="tl-muted">This guide holds the answers. The page is hidden from search engines, but anyone with the address can open it.</p>
+  <h2>Goals</h2>
+  <p>After this pack, learners can:</p>
+  <ul class="tl-list">{pack.goals.map((g) => <li>{g}</li>)}</ul>
+  <h2>Plan</h2>
+  <p>Add a few minutes before each lab for an introduction, and ten after it to compare solutions.</p>
+  <div class="tl-wrap" tabindex="0" role="region" aria-label="Plan"><table><thead><tr>{pack.parts.length > 1 && <th scope="col">When</th>}<th scope="col">Lab</th><th scope="col">Type</th><th scope="col">Minutes</th></tr></thead>
+    <tbody>{pack.parts.flatMap((p) => p.labs.map((l, i) => <tr>{pack.parts.length > 1 && <td>{i === 0 ? p.title : ''}</td>}<td>{rows.get(l)!.title}</td><td>{rows.get(l)!.kind}</td><td>{rows.get(l)!.minutes}</td></tr>))}</tbody></table></div>
+  <h2>Answers</h2>
+  <p>There is often more than one right way. The labs check the result, not the path.</p>
+  {labs.map((l, i) => { const d = labDetail(l); return <section class="tg-lab"><h3>{i + 1}. {rows.get(l)!.title}</h3><p>{d.objective}</p>
+    <ol class="tl-list">{d.tasks.map((t) => <li><Fragment set:html={rich(t.text)} />{t.hint && <span class="tl-muted"> {t.hint}</span>}{t.cli && <code>{t.cli}</code>}</li>)}</ol><p><strong>To discuss:</strong> {d.wrap}</p></section>; })}
+</ToolLayout>
+<style>
+  .tg-lab { break-inside: avoid-page; } .tg-lab code { display: block; margin-top: .3rem; padding: .4rem .6rem; border-radius: .4rem; background: var(--card); border: 1px solid var(--border); font-size: .82rem; overflow-wrap: anywhere; }
+</style>
+<script>document.getElementById('tg-print')!.addEventListener('click', () => window.print());</script>

@@ -8,8 +8,8 @@ const handlerFiles = import.meta.glob<Record<string, Handler>>('/src/lib/portal/
 
 /** The build already validated the file, so this only fills the optional lists the validator would add. */
 function withDefaults(raw: any): ResourceDef {
-  const child = (c: any): any => ({ createVerb: 'create', updateVerb: 'update', deleteVerb: 'delete', upsert: false, menu: 'Settings', ignoredFlags: [], fields: [], builtIn: [], ...c, children: (c.children ?? []).map(child) });
-  return { nameLabel: 'Name', takenNames: [], armFixed: {}, facts: [], tests: [], labs: [], help: [], lessons: [], roles: [], ignoredFlags: [], hooks: {}, supporting: false, cliConfirm: true, ...raw,
+  const child = (c: any): any => ({ createVerb: 'create', updateVerb: 'update', deleteVerb: 'delete', upsert: false, menu: 'Settings', ignoredFlags: [], fields: [], builtIn: [], ...c, children: (c.children ?? []).map(child), ...(c.cost ? { cost: { multiply: {}, ...c.cost } } : {}) });
+  return { nameLabel: 'Name', takenNames: [], armFixed: {}, facts: [], tests: [], labs: [], help: [], lessons: [], roles: [], ignoredFlags: [], hooks: {}, supporting: false, cliConfirm: true, cliParts: [], updateTags: true, ...raw,
     states: raw.states ? { ...raw.states, list: raw.states.list.map((s: any) => ({ tone: 'ok', ...s })) } : null,
     actions: (raw.actions ?? []).map((a: any) => ({ fields: [], ignoredFlags: [], ...a })), cost: { multiply: {}, ...raw.cost }, children: (raw.children ?? []).map(child) };
 }
@@ -25,7 +25,7 @@ export async function loadResource(id: string, defs: Map<string, ResourceDef>, h
 }
 /** From their exact places: a security rule also has an "access", and that one is Allow or Deny. */
 function handlerNames(d: ResourceDef): string[] {
-  const items = (l: ChildDef[]): string[] => l.flatMap((c) => [c.guard ?? '', c.access ?? '', ...items(c.children)]);
+  const items = (l: ChildDef[]): string[] => l.flatMap((c) => [c.guard ?? '', c.access ?? '', c.after ?? '', ...items(c.children)]);
   return [...Object.values(d.hooks), ...[...d.actions, ...d.tests].map((x) => x.handler), ...items(d.children)].filter(Boolean);
 }
 async function loadOne(id: string, defs: Map<string, ResourceDef>, handlers: Map<string, Handler>) {

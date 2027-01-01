@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-entra-user-and-group",
+  "title": "Add a user and a group",
+  "mode": "guided",
+  "exams": [
+    "AZ-900",
+    "AZ-104"
+  ],
+  "minutes": 8,
+  "objective": "Meera joins the support team on Monday. She needs an account, and she belongs in a group with the others.",
+  "wrap": "Accounts are for people and groups are for access. New colleagues then need one step instead of ten.",
+  "startState": [],
+  "tasks": [
+    {
+      "text": "Create a user with the name **meera@practice.example** and the display name **Meera Iyer**.",
+      "hint": "In Azure you also get a temporary password. This simulator has none, so never type a real one.",
+      "cli": "az ad user create --display-name \"Meera Iyer\" --user-principal-name meera@practice.example --password Practice-Only-123",
+      "checks": [
+        {
+          "resource": "entra-user",
+          "name": "meera@practice.example",
+          "props": {
+            "displayName": "Meera Iyer"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/create/entra-user",
+        "target": "f-name"
+      }
+    },
+    {
+      "text": "Create a group named **sg-support**.",
+      "hint": "A prefix such as sg- tells people that it is a security group.",
+      "cli": "az ad group create --display-name sg-support --mail-nickname sg-support",
+      "checks": [
+        {
+          "resource": "entra-group",
+          "name": "sg-support"
+        }
+      ],
+      "show": {
+        "route": "#/create/entra-group",
+        "target": "f-name"
+      }
+    },
+    {
+      "text": "Add **Meera** to sg-support.",
+      "hint": "Open the group and choose Members. Cloud Shell wants the object ID, which the user's overview shows.",
+      "cli": "az ad group member add --group sg-support --member-id 00000000-0000-0000-0000-0000518e3794",
+      "checks": [
+        {
+          "test": "entra.hasMember",
+          "resource": "entra-group",
+          "name": "sg-support",
+          "params": {
+            "user": "meera@practice.example"
+          },
+          "expect": {
+            "ok": true
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/entra-group/member",
+        "target": "new-child"
+      }
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-vnet-fix-overlap",
+  "title": "Fix subnets that overlap",
+  "mode": "break-fix",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 8,
+  "objective": "The shop needs a new subnet, data, with the range 10.5.1.0/24. Azure refuses it and says it overlaps, yet nobody uses 10.5.1.x. Find out why and add it.",
+  "wrap": "The subnet web was a /23, so it covered 10.5.0.0 to 10.5.1.255. One smaller number after the slash doubles the range.",
+  "startState": [
+    "az group create -n rg-shop -l centralindia",
+    "az network vnet create -n vnet-shop -g rg-shop --address-prefixes 10.5.0.0/16 --subnet-name web --subnet-prefixes 10.5.0.0/23"
+  ],
+  "tasks": [
+    {
+      "text": "Make room: change the existing subnet **web** so that it covers **10.5.0.0 to 10.5.0.255** only.",
+      "hint": "Look at the number after the slash. A /24 has 256 addresses, and a /23 has twice as many.",
+      "cli": "az network vnet subnet update -g rg-shop --vnet-name vnet-shop -n web --address-prefixes 10.5.0.0/24",
+      "checks": [
+        {
+          "child": [
+            "web"
+          ],
+          "of": "virtual-network",
+          "in": "rg-shop",
+          "props": {
+            "prefix": "10.5.0.0/24"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Add the subnet **data** with the range **10.5.1.0/24**.",
+      "hint": "Now the range is free.",
+      "cli": "az network vnet subnet create -g rg-shop --vnet-name vnet-shop -n data --address-prefixes 10.5.1.0/24",
+      "checks": [
+        {
+          "child": [
+            "data"
+          ],
+          "of": "virtual-network",
+          "in": "rg-shop",
+          "props": {
+            "prefix": "10.5.1.0/24"
+          }
+        }
+      ]
+    }
+  ]
+}

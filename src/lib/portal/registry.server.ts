@@ -32,8 +32,9 @@ export function readPortalData(): { resources: ResourceDef[]; labs: LabDef[]; so
       const [kind, of] = (f.source ?? '').split(':');
       if ((kind === 'items' && !kids.has(of)) || (kind === 'prop' && !own.some((x) => x.id === of))) errors.push(`${r.id}: ${f.id} gets its options from unknown "${of}"`);
     }
-    for (const c of walk(r.children)) { if (c.nameFrom && !ids.has(c.nameFrom)) errors.push(`${r.id}: ${c.id} takes names from unknown resource "${c.nameFrom}"`); if (c.pairs && !c.fields.some((f) => f.id === c.pairs!.field)) errors.push(`${r.id}: ${c.id} has no field "${c.pairs.field}"`); }
+    for (const c of walk(r.children)) { if (c.nameFrom && c.nameFrom !== 'people' && !ids.has(c.nameFrom)) errors.push(`${r.id}: ${c.id} takes names from unknown resource "${c.nameFrom}"`); if (c.pairs && !c.fields.some((f) => f.id === c.pairs!.field)) errors.push(`${r.id}: ${c.id} has no field "${c.pairs.field}"`); }
     for (const c of r.states?.changes ?? []) if (!r.actions.some((a) => a.id === c.action) || [c.to, ...c.from].some((s) => !r.states!.list.some((x) => x.id === s))) errors.push(`${r.id}: state change "${c.action}" names an unknown action or state`);
+    for (const x of r.cliParts) for (const i of x.into) if (!own.some((f) => f.id === i)) errors.push(`${r.id}: ${x.flag} fills unknown field "${i}"`);
     if (groups.has(r.cliGroup)) errors.push(`${r.id}: cliGroup "${r.cliGroup}" is already used by ${groups.get(r.cliGroup)}`);
     groups.set(r.cliGroup, r.id);
   }
@@ -51,6 +52,6 @@ export function readPortalData(): { resources: ResourceDef[]; labs: LabDef[]; so
 }
 export const NOTICE = 'Practice portal, for education only. Nothing is created in Azure. Not affiliated with Microsoft.';
 const ORDER = ['guided', 'challenge', 'break-fix', 'exam'];
-/** Easiest kind first. */
-export const labCards = (labs: LabDef[]) => [...labs].sort((a, b) => ORDER.indexOf(a.mode) - ORDER.indexOf(b.mode)).map(({ id, title, mode, minutes, exams, objective }) => ({ id, title, mode, minutes, exams, objective }));
-export const manifest = (r: ResourceDef[]): ManifestEntry[] => r.map(({ id, name, plural, category, icon, summary, armType, nameScope, supporting }) => ({ id, name, plural, category, icon, summary, armType, scope: nameScope === 'subscription', supporting }));
+/** Easiest kind first. With the resources, each card also says which service it belongs to. */
+export const labCards = (labs: LabDef[], of: ResourceDef[] = []) => [...labs].sort((a, b) => ORDER.indexOf(a.mode) - ORDER.indexOf(b.mode)).map(({ id, title, mode, minutes, exams, objective }) => ({ id, title, mode, minutes, exams, objective, topic: [...of].sort((a, b) => Number(a.supporting) - Number(b.supporting)).find((r) => r.labs.includes(id))?.plural ?? '' }));
+export const manifest = (r: ResourceDef[]): ManifestEntry[] => r.map(({ id, name, plural, category, icon, summary, armType, nameScope, supporting, directory }) => ({ id, name, plural, category, icon, summary, armType, scope: nameScope === 'subscription', supporting, directory: !!directory }));

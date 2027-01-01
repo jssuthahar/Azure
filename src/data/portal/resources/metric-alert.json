@@ -1,0 +1,362 @@
+{
+  "schemaVersion": 1,
+  "id": "metric-alert",
+  "name": "Metric alert rule",
+  "plural": "Alert rules",
+  "category": "Monitoring",
+  "icon": "alert",
+  "summary": "Azure Monitor: tells you when a number goes too high.",
+  "armType": "Microsoft.Insights/metricAlerts",
+  "apiVersion": "2026-01-01",
+  "cliGroup": "monitor metrics alert",
+  "globalLocation": true,
+  "cliConfirm": false,
+  "nameRule": "^[^*#&+:<>?@%{}\\\\/|]{0,259}[^*#&+:<>?@%{}\\\\/|. ]$",
+  "nameScope": "resourceGroup",
+  "nameError": {
+    "text": "Use up to 260 characters, without * # & + : < > ? @ % { } \\ / | and without a period or space at the end."
+  },
+  "nameExample": "alert-cpu",
+  "nameLabel": "Alert rule name",
+  "cliParts": [
+    {
+      "flag": "--condition",
+      "pattern": "^(avg|min|max) (Percentage CPU) (>=|<=|>|<) (\\d{1,3})$",
+      "into": [
+        "aggregation",
+        "metric",
+        "operator",
+        "threshold"
+      ],
+      "example": "\"avg Percentage CPU > 80\"",
+      "error": "write it as \"avg Percentage CPU > 80\". This simulator knows the metric Percentage CPU.",
+      "required": true
+    }
+  ],
+  "tabs": [
+    {
+      "id": "basics",
+      "label": "Basics",
+      "fields": [
+        {
+          "id": "scope",
+          "label": "Virtual machine to watch",
+          "type": "reference",
+          "ref": "virtual-machine",
+          "required": true,
+          "cliRequired": true,
+          "cli": "--scopes",
+          "cliOn": "create",
+          "arm": "properties.scopes[]",
+          "armId": true
+        },
+        {
+          "id": "severity",
+          "label": "Severity",
+          "type": "number",
+          "required": true,
+          "default": 3,
+          "cliDefault": 2,
+          "cli": "--severity",
+          "arm": "properties.severity",
+          "validation": {
+            "min": 0,
+            "max": 4,
+            "message": "Use 0 (critical) to 4 (verbose)."
+          },
+          "help": "0 critical, 1 error, 2 warning, 3 informational, 4 verbose."
+        },
+        {
+          "id": "enabled",
+          "label": "Enable upon creation",
+          "type": "toggle",
+          "default": true,
+          "cli": "--enabled",
+          "cliOn": "update",
+          "arm": "properties.enabled"
+        }
+      ]
+    },
+    {
+      "id": "condition",
+      "label": "Condition",
+      "menu": {
+        "group": "Settings",
+        "label": "Condition"
+      },
+      "fields": [
+        {
+          "id": "metric",
+          "label": "Signal",
+          "type": "select",
+          "default": "Percentage CPU",
+          "arm": "properties.criteria.allOf[].metricName",
+          "options": [
+            {
+              "value": "Percentage CPU",
+              "label": "Percentage CPU"
+            }
+          ]
+        },
+        {
+          "id": "aggregation",
+          "label": "Aggregation type",
+          "type": "select",
+          "default": "avg",
+          "options": [
+            {
+              "value": "avg",
+              "label": "Average",
+              "arm": {
+                "properties.criteria.allOf[].timeAggregation": "Average"
+              }
+            },
+            {
+              "value": "max",
+              "label": "Maximum",
+              "arm": {
+                "properties.criteria.allOf[].timeAggregation": "Maximum"
+              }
+            },
+            {
+              "value": "min",
+              "label": "Minimum",
+              "arm": {
+                "properties.criteria.allOf[].timeAggregation": "Minimum"
+              }
+            }
+          ]
+        },
+        {
+          "id": "operator",
+          "label": "Operator",
+          "type": "select",
+          "default": ">",
+          "options": [
+            {
+              "value": ">",
+              "label": "Greater than",
+              "arm": {
+                "properties.criteria.allOf[].operator": "GreaterThan"
+              }
+            },
+            {
+              "value": ">=",
+              "label": "Greater than or equal to",
+              "arm": {
+                "properties.criteria.allOf[].operator": "GreaterThanOrEqual"
+              }
+            },
+            {
+              "value": "<",
+              "label": "Less than",
+              "arm": {
+                "properties.criteria.allOf[].operator": "LessThan"
+              }
+            },
+            {
+              "value": "<=",
+              "label": "Less than or equal to",
+              "arm": {
+                "properties.criteria.allOf[].operator": "LessThanOrEqual"
+              }
+            }
+          ]
+        },
+        {
+          "id": "threshold",
+          "label": "Threshold (%)",
+          "type": "number",
+          "required": true,
+          "default": 80,
+          "arm": "properties.criteria.allOf[].threshold",
+          "validation": {
+            "min": 0,
+            "max": 100,
+            "message": "Use 0 to 100."
+          }
+        },
+        {
+          "id": "frequency",
+          "label": "Check every",
+          "type": "select",
+          "default": "1m",
+          "cli": "--evaluation-frequency",
+          "options": [
+            {
+              "value": "1m",
+              "label": "1 minute",
+              "arm": {
+                "properties.evaluationFrequency": "PT1M"
+              }
+            },
+            {
+              "value": "5m",
+              "label": "5 minutes",
+              "arm": {
+                "properties.evaluationFrequency": "PT5M"
+              }
+            },
+            {
+              "value": "15m",
+              "label": "15 minutes",
+              "arm": {
+                "properties.evaluationFrequency": "PT15M"
+              }
+            },
+            {
+              "value": "30m",
+              "label": "30 minutes",
+              "arm": {
+                "properties.evaluationFrequency": "PT30M"
+              }
+            },
+            {
+              "value": "1h",
+              "label": "1 hour",
+              "arm": {
+                "properties.evaluationFrequency": "PT1H"
+              }
+            }
+          ]
+        },
+        {
+          "id": "window",
+          "label": "Lookback period",
+          "type": "select",
+          "default": "5m",
+          "cli": "--window-size",
+          "options": [
+            {
+              "value": "1m",
+              "label": "1 minute",
+              "arm": {
+                "properties.windowSize": "PT1M"
+              }
+            },
+            {
+              "value": "5m",
+              "label": "5 minutes",
+              "arm": {
+                "properties.windowSize": "PT5M"
+              }
+            },
+            {
+              "value": "15m",
+              "label": "15 minutes",
+              "arm": {
+                "properties.windowSize": "PT15M"
+              }
+            },
+            {
+              "value": "30m",
+              "label": "30 minutes",
+              "arm": {
+                "properties.windowSize": "PT30M"
+              }
+            },
+            {
+              "value": "1h",
+              "label": "1 hour",
+              "arm": {
+                "properties.windowSize": "PT1H"
+              }
+            }
+          ],
+          "help": "The rule looks at this much time at once."
+        }
+      ]
+    },
+    {
+      "id": "actions",
+      "label": "Actions",
+      "menu": {
+        "group": "Settings",
+        "label": "Actions"
+      },
+      "fields": [
+        {
+          "id": "actionGroup",
+          "label": "Action group",
+          "type": "reference",
+          "ref": "action-group",
+          "cli": "--action",
+          "cliUpdate": "--add-action",
+          "arm": "properties.actions[].actionGroupId",
+          "armId": true,
+          "help": "Without one, the alert shows in the portal and nobody is told."
+        }
+      ]
+    }
+  ],
+  "armFixed": {
+    "properties.criteria.odata\\.type": "Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria",
+    "properties.criteria.allOf[].name": "cond0",
+    "properties.criteria.allOf[].criterionType": "StaticThresholdCriterion"
+  },
+  "hooks": {
+    "check": "monitor.alertCheck"
+  },
+  "tests": [
+    {
+      "id": "simulate",
+      "label": "Keep the VM busy",
+      "help": "Puts the VM under load and shows whether the rule fires. Nothing is really sent.",
+      "handler": "monitor.simulate",
+      "fields": [
+        {
+          "id": "cpu",
+          "label": "CPU (%)",
+          "type": "number",
+          "required": true,
+          "default": 95,
+          "validation": {
+            "min": 0,
+            "max": 100,
+            "message": "Use 0 to 100."
+          }
+        },
+        {
+          "id": "minutes",
+          "label": "For how long (minutes)",
+          "type": "number",
+          "required": true,
+          "default": 10,
+          "validation": {
+            "min": 1,
+            "max": 120,
+            "message": "Use 1 to 120."
+          }
+        }
+      ]
+    }
+  ],
+  "cost": {
+    "baseUsd": 0.1,
+    "basis": "Sample for one rule that watches one metric."
+  },
+  "labs": [
+    "portal-monitor-first-alert",
+    "portal-monitor-vm-busy",
+    "portal-monitor-never-fires",
+    "portal-monitor-exam"
+  ],
+  "lessons": [
+    {
+      "title": "Azure Monitor (AZ-900)",
+      "url": "/az-900/management-and-governance/azure-monitor/"
+    },
+    {
+      "title": "Alerts and action groups (AZ-104)",
+      "url": "/az-104/monitor-and-backup/alerts-action-groups-processing-rules/"
+    }
+  ],
+  "sourceUrl": [
+    "https://learn.microsoft.com/azure/azure-monitor/alerts/alerts-create-metric-alert-rule",
+    "https://learn.microsoft.com/azure/azure-monitor/alerts/alerts-troubleshoot-metric",
+    "https://learn.microsoft.com/cli/azure/monitor/metrics/alert",
+    "https://learn.microsoft.com/azure/templates/microsoft.insights/metricalerts",
+    "https://learn.microsoft.com/azure/azure-resource-manager/management/resource-name-rules"
+  ],
+  "lastChecked": "2027-01-01"
+}

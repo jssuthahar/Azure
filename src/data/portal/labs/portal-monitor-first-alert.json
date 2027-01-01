@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-monitor-first-alert",
+  "title": "Create your first alert",
+  "mode": "guided",
+  "exams": [
+    "AZ-900",
+    "AZ-104"
+  ],
+  "minutes": 9,
+  "objective": "vm-shop ran at full speed all night, and nobody knew. Next time Azure should send a message.",
+  "wrap": "The rule watches, the action group tells people. You need both, and one group can serve many rules.",
+  "startState": [
+    "az group create -n rg-shop -l centralindia",
+    "az vm create -n vm-shop -g rg-shop --image Ubuntu2404"
+  ],
+  "tasks": [
+    {
+      "text": "Create an action group named **ag-ops** in rg-shop that sends an email to **ops@practice.example**. Call the receiver **ops**.",
+      "hint": "The receiver is on the Notifications tab. Nothing is really sent.",
+      "cli": "az monitor action-group create -n ag-ops -g rg-shop --action email ops ops@practice.example",
+      "checks": [
+        {
+          "resource": "action-group",
+          "name": "ag-ops",
+          "group": "rg-shop",
+          "props": {
+            "email": "ops@practice.example"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/create/action-group/notifications",
+        "target": "f-emailName"
+      }
+    },
+    {
+      "text": "Create an alert rule named **alert-cpu** for **vm-shop**. It fires when the **average CPU is greater than 80%**, and it uses **ag-ops**.",
+      "hint": "Go through the tabs Basics, Condition and Actions. Then try Keep the VM busy.",
+      "cli": "az monitor metrics alert create -n alert-cpu -g rg-shop --scopes /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-shop/providers/Microsoft.Compute/virtualMachines/vm-shop --condition \"avg Percentage CPU > 80\" --action ag-ops",
+      "checks": [
+        {
+          "resource": "metric-alert",
+          "name": "alert-cpu",
+          "group": "rg-shop",
+          "props": {
+            "scope": "vm-shop",
+            "aggregation": "avg",
+            "operator": ">",
+            "threshold": 80
+          }
+        },
+        {
+          "test": "monitor.simulate",
+          "resource": "metric-alert",
+          "name": "alert-cpu",
+          "params": {
+            "cpu": "95",
+            "minutes": "10"
+          },
+          "expect": {
+            "fires": true,
+            "notified": true
+          }
+        }
+      ],
+      "show": {
+        "route": "#/create/metric-alert",
+        "target": "f-name"
+      }
+    },
+    {
+      "text": "A busy shop is worth a **warning**: set the severity to **2** and tag the rule with **env** = **prod**.",
+      "hint": "0 is critical and 4 is verbose. Tags have their own page.",
+      "cli": "az monitor metrics alert update -n alert-cpu -g rg-shop --severity 2 --tags env=prod",
+      "checks": [
+        {
+          "resource": "metric-alert",
+          "name": "alert-cpu",
+          "props": {
+            "severity": 2
+          },
+          "tags": {
+            "env": "prod"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/metric-alert/settings",
+        "target": "f-severity"
+      }
+    }
+  ]
+}

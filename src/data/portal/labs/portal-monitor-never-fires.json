@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-monitor-never-fires",
+  "title": "Fix an alert that never fires",
+  "mode": "break-fix",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 10,
+  "objective": "vm-batch hits 100% CPU for ten minutes every hour, and alert-batch should tell the night team. It never has. There is more than one reason.",
+  "wrap": "A rule can be silent for three reasons: it is off, it looks at too long a time, or it has nobody to tell.",
+  "startState": [
+    "az group create -n rg-batch -l centralindia",
+    "az vm create -n vm-batch -g rg-batch --image Ubuntu2404",
+    "az monitor action-group create -n ag-night -g rg-batch --action email night night@practice.example",
+    "az monitor metrics alert create -n alert-batch -g rg-batch --scopes /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-batch/providers/Microsoft.Compute/virtualMachines/vm-batch --condition \"avg Percentage CPU > 80\" --window-size 1h",
+    "az monitor metrics alert update -n alert-batch -g rg-batch --enabled false"
+  ],
+  "tasks": [
+    {
+      "text": "The rule is **on**.",
+      "hint": "Look at the overview of the rule.",
+      "cli": "az monitor metrics alert update -n alert-batch -g rg-batch --enabled true",
+      "checks": [
+        {
+          "resource": "metric-alert",
+          "name": "alert-batch",
+          "props": {
+            "enabled": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "It fires when the VM is at **100% for 10 minutes**. Keep the average and the 80%.",
+      "hint": "Over a whole hour, ten busy minutes are a small part.",
+      "cli": "az monitor metrics alert update -n alert-batch -g rg-batch --window-size 5m",
+      "checks": [
+        {
+          "test": "monitor.simulate",
+          "resource": "metric-alert",
+          "name": "alert-batch",
+          "params": {
+            "cpu": "100",
+            "minutes": "10"
+          },
+          "expect": {
+            "fires": true
+          }
+        },
+        {
+          "resource": "metric-alert",
+          "name": "alert-batch",
+          "props": {
+            "aggregation": "avg",
+            "threshold": 80
+          }
+        }
+      ]
+    },
+    {
+      "text": "The **night team** hears about it.",
+      "hint": "A group exists already. Does the rule use it?",
+      "cli": "az monitor metrics alert update -n alert-batch -g rg-batch --add-action ag-night",
+      "checks": [
+        {
+          "test": "monitor.simulate",
+          "resource": "metric-alert",
+          "name": "alert-batch",
+          "params": {
+            "cpu": "100",
+            "minutes": "10"
+          },
+          "expect": {
+            "fires": true,
+            "notified": true
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-vnet-two-subnets",
+  "title": "Plan a network with two subnets",
+  "mode": "guided",
+  "exams": [
+    "AZ-900",
+    "AZ-104"
+  ],
+  "minutes": 9,
+  "objective": "An office app needs a private network: one part for web servers and one part for the database.",
+  "wrap": "One address space, cut into two subnets that don't overlap. Each subnet can have its own security group.",
+  "startState": [
+    "az group create -n rg-office -l centralindia",
+    "az network nsg create -n nsg-data -g rg-office"
+  ],
+  "tasks": [
+    {
+      "text": "Create a virtual network named **vnet-office** with the address space **10.1.0.0/16**.",
+      "hint": "On the IP addresses tab you can make the subnet of the next task at the same time: web, 10.1.1.0/24.",
+      "cli": "az network vnet create -n vnet-office -g rg-office --address-prefixes 10.1.0.0/16",
+      "checks": [
+        {
+          "resource": "virtual-network",
+          "name": "vnet-office",
+          "group": "rg-office",
+          "props": {
+            "addressPrefix": "10.1.0.0/16"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/create/virtual-network/addresses",
+        "target": "f-addressPrefix"
+      }
+    },
+    {
+      "text": "Add a subnet named **web** with the range **10.1.1.0/24**.",
+      "hint": "A /24 has 256 addresses. Azure keeps five of them, so 251 are left for you.",
+      "cli": "az network vnet subnet create -g rg-office --vnet-name vnet-office -n web --address-prefixes 10.1.1.0/24",
+      "checks": [
+        {
+          "child": [
+            "web"
+          ],
+          "of": "virtual-network",
+          "in": "rg-office",
+          "props": {
+            "prefix": "10.1.1.0/24"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/virtual-network/subnet",
+        "target": "new-child"
+      }
+    },
+    {
+      "text": "Add a subnet named **data** with the range **10.1.2.0/24**.",
+      "hint": "It starts where the first one ends, so the two don't overlap.",
+      "cli": "az network vnet subnet create -g rg-office --vnet-name vnet-office -n data --address-prefixes 10.1.2.0/24",
+      "checks": [
+        {
+          "child": [
+            "data"
+          ],
+          "of": "virtual-network",
+          "in": "rg-office",
+          "props": {
+            "prefix": "10.1.2.0/24"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/virtual-network/subnet",
+        "target": "new-child"
+      }
+    },
+    {
+      "text": "Protect **data** with the security group **nsg-data**.",
+      "hint": "Open the subnet and choose the group.",
+      "cli": "az network vnet subnet update -g rg-office --vnet-name vnet-office -n data --network-security-group nsg-data",
+      "checks": [
+        {
+          "child": [
+            "data"
+          ],
+          "of": "virtual-network",
+          "in": "rg-office",
+          "props": {
+            "nsg": "nsg-data"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/virtual-network/subnet/data",
+        "target": "e-nsg"
+      }
+    }
+  ]
+}

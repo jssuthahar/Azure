@@ -1,0 +1,134 @@
+---
+/** /portal/assignment/ : without a code after # a teacher makes an assignment; with one, a learner works through it. */
+import ToolLayout from '../../../layouts/ToolLayout.astro';
+import { PACKS, packLabs } from '../../../data/portal-packs';
+import { labRows } from '../../../lib/portal/lab-index.server';
+import { SITE } from '../../../config';
+const rows = labRows(), groups = [...new Set(rows.map((r) => r.group))];
+const packs = PACKS.map((p) => ({ id: p.id, title: p.title, labs: packLabs(p) }));
+---
+<ToolLayout title="Lab assignment for your class | MSDEVBUILD" description="Choose Azure labs, a mode and a due date, and get one link for your class. No accounts. Learners hand in a small result file.">
+  <noscript><p>This page needs JavaScript. Nothing you type here leaves your browser.</p></noscript>
+  <div id="as" data-site={SITE.url} data-packs={JSON.stringify(packs)}>
+  <h1 id="as-h" tabindex="-1">Make a lab assignment</h1>
+  <section id="as-make" hidden>
+    <p>Choose labs and send your class one link. Nobody needs an account. Learners download a small result file and hand it in to you.</p>
+    <form id="as-form" autocomplete="off">
+      <div class="tl-field"><label for="as-title">Title</label><input id="as-title" maxlength="80" placeholder="Week 3: storage" /></div>
+      <div class="tl-field"><label for="as-pack">Start from a pack</label><select id="as-pack"><option value="">No pack, I’ll choose labs</option>{PACKS.map((p) => <option value={p.id}>{p.title} ({packLabs(p).length} labs)</option>)}</select></div>
+      <fieldset class="mt-6"><legend>Labs</legend>
+        <p class="tl-muted" id="as-count" role="status"></p>
+        {groups.map((g, i) => <details class="tl-box" open={i === 0} data-group><summary class="flex min-h-10 cursor-pointer items-center gap-2 font-semibold">{g} <span class="tl-muted" data-picked></span></summary>
+          {rows.filter((r) => r.group === g).map((r) => <label class="tl-check"><input type="checkbox" value={r.ref} data-min={r.minutes} /><span>{r.title}</span><small>{r.kind} · {r.minutes} min</small></label>)}</details>)}
+      </fieldset>
+      <fieldset class="mt-6"><legend>Mode</legend>
+        <label class="tl-check"><input type="radio" name="mode" value="practice" checked /><span><strong>Practice.</strong> Steps and hints, as the lab was made.</span></label>
+        <label class="tl-check"><input type="radio" name="mode" value="exam" /><span><strong>Test.</strong> No hints, a clock and a score at the end.</span></label>
+        <p class="tl-muted">Test mode works for practice portal labs. The older labs always run with their steps.</p>
+      </fieldset>
+      <div class="tl-field"><label for="as-due">Due date <span class="tl-muted">(optional)</span></label><input id="as-due" type="date" /></div>
+    </form>
+    <div class="tl-box" id="as-out" hidden>
+      <h2>Your link</h2>
+      <div class="tl-field"><label class="sr-only" for="as-link">Assignment link</label><input id="as-link" readonly /></div>
+      <div class="tl-row"><button type="button" class="tl-btn is-main" id="as-copy">Copy link</button><a class="tl-btn" id="as-open" target="_blank" rel="noopener">See it as a learner<span class="sr-only"> (opens in a new tab)</span></a><a class="tl-btn" id="as-guide" hidden>Teacher guide</a></div>
+      <p class="tl-muted">The choices are inside the link, after the # sign. They’re never sent to a server, so keep a copy of the link. If you change something here, copy it again.</p>
+    </div>
+    <h2>What happens next?</h2>
+    <ol class="tl-list"><li>Learners open the link and do the labs in their browser.</li><li>They download a result file and send it to you the way you normally collect work.</li><li>Open the files on the <a href="/portal/results/">results page</a> and save one CSV for the class.</li></ol>
+    <p>Results are self-reported. A learner who tries hard enough can change them, so don’t use them as an official grade.</p>
+  </section>
+
+  <section id="as-do" hidden>
+    <p id="as-sub"></p>
+    <h2>Labs</h2>
+    <ol id="as-labs" class="as-labs"></ol>
+    <h2>Hand in your results</h2>
+    <div class="tl-field"><label for="as-label">Nickname or class number</label><input id="as-label" maxlength="40" autocomplete="off" /><small>Ask your teacher what to use. Don’t type your full name.</small></div>
+    <div class="tl-row"><button type="button" class="tl-btn is-main" id="as-save">Download result file</button></div>
+    <p id="as-note" role="status"></p>
+    <p class="tl-muted">The file holds the nickname, the labs, scores and times. It stays on this computer until you send it to someone.</p>
+    <h2>Using a shared computer?</h2>
+    <p>Download your file first. Then remove your work, so the next person starts clean.</p>
+    <div class="tl-row"><button type="button" class="tl-btn" data-clear-device>Clear this device</button></div>
+  </section>
+
+  <section id="as-bad" hidden><p>Part of it may be missing. Ask your teacher to send it again, and open it by clicking it.</p><p><a href="/portal/assignment/">Make a new assignment</a></p></section>
+  </div>
+</ToolLayout>
+
+<style>
+  .as-labs :global(li) { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .8rem 0; border-top: 1px solid var(--border); } .as-labs :global(li > span) { flex: 1 1 14rem; } .as-labs :global(small) { display: block; color: var(--text-muted); }
+</style>
+
+<script>
+  import { CLASS_KEY, decodeAssignment, encodeAssignment, isLate, isPortal, makeResult, newId, readClass, writeClass, type Assignment, type LabResult } from '../../../lib/portal/assign';
+  import { html } from '../../../lib/portal/ui/html';
+  import { download, wireClear } from '../../../lib/portal/ui/tools';
+
+  const root = document.getElementById('as')!, $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as unknown as T;
+  const boxes = [...root.querySelectorAll<HTMLInputElement>('[type=checkbox]')], packs = JSON.parse(root.dataset.packs!) as { id: string; title: string; labs: string[] }[];
+  const info = (ref: string) => { const b = boxes.find((x) => x.value === ref); return b && { title: b.nextElementSibling!.textContent!, sub: b.parentElement!.querySelector('small')!.textContent! }; };
+  const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  let id = newId(), picked: string[] = [];
+
+  /* ---------- teacher ---------- */
+  function build() {
+    const min = picked.reduce((n, r) => n + Number(boxes.find((b) => b.value === r)!.dataset.min), 0);
+    boxes.forEach((b) => { b.checked = picked.includes(b.value); });
+    root.querySelectorAll('[data-group]').forEach((g) => { const n = g.querySelectorAll(':checked').length; g.querySelector('[data-picked]')!.textContent = n ? `(${n} chosen)` : ''; });
+    $('as-count').textContent = picked.length ? `${picked.length} ${picked.length === 1 ? 'lab' : 'labs'}, about ${min} minutes${picked.length > 40 ? '. Choose 40 or fewer.' : ''}` : 'No labs chosen yet.';
+    const ok = picked.length > 0 && picked.length <= 40, pack = packs.find((p) => p.id === $('as-pack').value);
+    $('as-out').hidden = !ok; if (!ok) return;
+    const mode = root.querySelector<HTMLInputElement>('[name=mode]:checked')!.value === 'exam' ? 'exam' : 'practice';
+    const code = encodeAssignment({ v: 1, id, title: $('as-title').value || pack?.title || 'Assignment', labs: picked, mode, due: $('as-due').value });
+    $('as-link').value = `${root.dataset.site}/portal/assignment/#${code}`; $<HTMLAnchorElement>('as-open').href = `/portal/assignment/#${code}`;
+    $('as-guide').hidden = !pack; if (pack) $<HTMLAnchorElement>('as-guide').href = `/portal/teacher-guide/${pack.id}/`;
+    $('as-copy').textContent = 'Copy link';
+  }
+  $('as-form').addEventListener('submit', (e) => e.preventDefault());
+  $('as-form').addEventListener('input', (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.id === 'as-pack') picked = [...(packs.find((p) => p.id === t.value)?.labs ?? [])];
+    if (t.type === 'checkbox') picked = t.checked ? [...picked, t.value] : picked.filter((x) => x !== t.value);
+    build();
+  });
+  $('as-copy').addEventListener('click', () => { $('as-link').select(); navigator.clipboard.writeText($('as-link').value).then(() => { $('as-copy').textContent = 'Copied'; }, () => { $('as-copy').textContent = 'Press Ctrl/⌘ + C'; }); });
+
+  /* ---------- learner ---------- */
+  let now: Assignment | null = null, code = '';
+  /** What this browser knows about each lab. Older labs only record that they were finished, and when. */
+  function results(a: Assignment): LabResult[] {
+    const runs = readClass()[a.id]?.runs ?? {}; let old: Record<string, string> = {};
+    try { old = JSON.parse(localStorage.getItem('msdb-azure-progress-v1') ?? '{}').labs ?? {}; } catch { /* nothing saved */ }
+    return a.labs.map((ref) => {
+      if (!isPortal(ref)) { const at = old[ref.split('/')[1]] ?? null; return { id: ref, done: !!at, score: null, minutes: null, at }; }
+      const r = runs[ref]; return { id: ref, done: !!r?.done, score: r ? r.score : null, minutes: r?.at ? Math.max(1, Math.round((r.at - r.started) / 60000)) : null, at: r?.at ? new Date(r.at).toISOString() : null };
+    });
+  }
+  function learner(a: Assignment) {
+    const res = results(a), done = res.filter((r) => r.done).length;
+    document.title = `${a.title} | Lab assignment`; $('as-h').textContent = a.title;
+    $('as-sub').textContent = `${done} of ${a.labs.length} done.${a.due ? ` Due ${day(a.due)}.` : ''}${a.mode === 'exam' ? ' Practice portal labs run as a test: no hints, and a score at the end.' : ''}`;
+    $('as-labs').innerHTML = html`${a.labs.map((ref, i) => { const x = info(ref), r = res[i], href = isPortal(ref) ? `/portal/assignment/lab/#/lab/${ref}/${a.mode}/${a.id}` : `/${ref.replace('/', '/labs/')}/`;
+      return x ? html`<li data-lab="${ref}" data-done="${r.done}"><span><strong>${i + 1}. ${x.title}</strong><small>${isPortal(ref) && a.mode === 'exam' ? x.sub.replace(/^[^·]+/, 'Test ') : x.sub}</small></span><span>${r.done ? '✓ Done' : r.score !== null ? 'Started' : 'Not started'}${r.score !== null ? `, ${r.score}%` : ''}${isLate(r.at, a.due) ? ', late' : ''}</span><a class="tl-btn ${r.done ? '' : 'is-main'}" href="${href}">${r.done ? 'Open again' : r.score !== null ? 'Continue' : 'Start'}<span class="sr-only">: ${x.title}</span></a></li>` : html`<li><span><strong>${i + 1}. This lab no longer exists</strong><small>Tell your teacher.</small></span></li>`; })}`.s;
+  }
+  $('as-save').addEventListener('click', () => {
+    const label = $('as-label').value.trim(), note = $('as-note'); if (!now) return;
+    if (!label) { note.textContent = 'Type a nickname or class number first.'; $('as-label').focus(); return; }
+    const s = readClass(); s[now.id] = { runs: {}, ...s[now.id], code, label }; writeClass(s);
+    const safe = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'x', name = `result-${safe(now.title)}-${safe(label)}.json`;
+    download(name, JSON.stringify(makeResult(now, label, results(now)), null, 2), 'application/json');
+    note.textContent = `Saved as ${name}. Send this file to your teacher.`;
+  });
+
+  function show() {
+    code = location.hash.slice(1); now = code ? decodeAssignment(code) : null;
+    $('as-make').hidden = !!code; $('as-do').hidden = !now; $('as-bad').hidden = !code || !!now;
+    if (!now) $('as-h').textContent = code ? 'This link doesn’t work' : 'Make a lab assignment';
+    if (now) { const s = readClass(); s[now.id] = { runs: {}, ...s[now.id], code }; const ok = writeClass(s); learner(now); if (s[now.id].label && !$('as-label').value) $('as-label').value = s[now.id].label!; if (!ok) $('as-note').textContent = 'This browser is blocking storage, so your work can’t be saved here. Try another browser.'; } else if (!code) build();
+  }
+  wireClear(); show();
+  addEventListener('hashchange', show); addEventListener('pageshow', (e) => { if (e.persisted) show(); });
+  addEventListener('storage', (e) => { if (now && (!e.key || e.key === CLASS_KEY || e.key === 'msdb-azure-progress-v1')) learner(now); });
+</script>

@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-vnet-exam",
+  "title": "Virtual networks exam",
+  "mode": "exam",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 18,
+  "objective": "A branch office gets its own network and must reach head office. Hints and commands are off.",
+  "wrap": "A range that doesn't clash, subnets that fit, and a link on each side: that's a network you can still connect to others next year.",
+  "startState": [
+    "az group create -n rg-branch -l centralindia",
+    "az network vnet create -n vnet-hq -g rg-branch --address-prefixes 10.0.0.0/16"
+  ],
+  "tasks": [
+    {
+      "text": "In **rg-branch**, create **vnet-branch** with the address space **10.40.0.0/16**.",
+      "cli": "az network vnet create -n vnet-branch -g rg-branch --address-prefixes 10.40.0.0/16",
+      "checks": [
+        {
+          "resource": "virtual-network",
+          "name": "vnet-branch",
+          "group": "rg-branch",
+          "props": {
+            "addressPrefix": "10.40.0.0/16"
+          }
+        }
+      ]
+    },
+    {
+      "text": "It has a subnet **staff** with the range **10.40.1.0/24**.",
+      "cli": "az network vnet subnet create -g rg-branch --vnet-name vnet-branch -n staff --address-prefixes 10.40.1.0/24",
+      "checks": [
+        {
+          "child": [
+            "staff"
+          ],
+          "of": "virtual-network",
+          "in": "rg-branch",
+          "props": {
+            "prefix": "10.40.1.0/24"
+          }
+        }
+      ]
+    },
+    {
+      "text": "It has a subnet **guests** that starts at **10.40.3.0**. Use the smallest range that still fits **100 devices**.",
+      "cli": "az network vnet subnet create -g rg-branch --vnet-name vnet-branch -n guests --address-prefixes 10.40.3.0/25",
+      "checks": [
+        {
+          "child": [
+            "guests"
+          ],
+          "of": "virtual-network",
+          "in": "rg-branch",
+          "props": {
+            "prefix": "10.40.3.0/25"
+          }
+        }
+      ]
+    },
+    {
+      "text": "**vnet-branch** has a link to **vnet-hq**.",
+      "cli": "az network vnet peering create -g rg-branch --vnet-name vnet-branch -n branch-to-hq --remote-vnet vnet-hq --allow-vnet-access",
+      "checks": [
+        {
+          "test": "network.checkPeer",
+          "resource": "virtual-network",
+          "name": "vnet-branch",
+          "params": {
+            "remote": "vnet-hq"
+          },
+          "expect": {
+            "linked": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "VMs in both networks can reach each other.",
+      "cli": "az network vnet peering create -g rg-branch --vnet-name vnet-hq -n hq-to-branch --remote-vnet vnet-branch --allow-vnet-access",
+      "checks": [
+        {
+          "test": "network.checkPeer",
+          "resource": "virtual-network",
+          "name": "vnet-branch",
+          "params": {
+            "remote": "vnet-hq"
+          },
+          "expect": {
+            "reach": true
+          }
+        }
+      ]
+    }
+  ],
+  "timeLimit": 18
+}

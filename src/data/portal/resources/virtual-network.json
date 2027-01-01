@@ -2,7 +2,8 @@
   "schemaVersion": 1,
   "id": "virtual-network",
   "name": "Virtual network",
-  "plural": "Virtual networks", "nameLabel": "Virtual network name",
+  "plural": "Virtual networks",
+  "nameLabel": "Virtual network name",
   "category": "Networking",
   "icon": "network",
   "summary": "Your private network, split into subnets.",
@@ -25,7 +26,11 @@
     },
     {
       "id": "addresses",
-      "label": "IP addresses", "menu": { "group": "Settings", "label": "Address space" },
+      "label": "IP addresses",
+      "menu": {
+        "group": "Settings",
+        "label": "Address space"
+      },
       "fields": [
         {
           "id": "addressPrefix",
@@ -35,10 +40,6 @@
           "default": "10.0.0.0/16",
           "cli": "--address-prefixes",
           "arm": "properties.addressSpace.addressPrefixes[]",
-          "editable": false,
-          "changeError": {
-            "text": "This simulator sets the address space when you create the network."
-          },
           "help": "The range every subnet is cut from."
         },
         {
@@ -114,6 +115,68 @@
           "arm": "properties.networkSecurityGroup"
         }
       ]
+    },
+    {
+      "id": "peering",
+      "name": "Peering",
+      "plural": "Peerings",
+      "cliGroup": "network vnet peering",
+      "createLabel": "Add",
+      "planes": {
+        "create": "control",
+        "update": "control",
+        "delete": "control"
+      },
+      "nameRule": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?$",
+      "nameError": {
+        "text": "Use 1 to 80 letters, numbers, underscores, periods or hyphens. Start with a letter or number, and end with one or an underscore."
+      },
+      "nameExample": "app-to-data",
+      "arm": "properties.virtualNetworkPeerings",
+      "about": "A peering joins two networks over Microsoft's own network. It needs a link on each side, and it isn't passed on to a third network.",
+      "guard": "network.peerGuard",
+      "after": "network.peerAfter",
+      "fields": [
+        {
+          "id": "remoteVnet",
+          "label": "Remote virtual network",
+          "type": "reference",
+          "ref": "virtual-network",
+          "required": true,
+          "cli": "--remote-vnet",
+          "arm": "properties.remoteVirtualNetwork",
+          "editable": false
+        },
+        {
+          "id": "remoteName",
+          "label": "Remote peering link name",
+          "type": "text",
+          "column": false,
+          "editable": false,
+          "help": "The name of the link back. Leave it empty to create this side only.",
+          "validation": {
+            "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?$",
+            "message": "Use 1 to 80 letters, numbers, underscores, periods or hyphens. Start with a letter or number, and end with one or an underscore."
+          }
+        },
+        {
+          "id": "allowVnetAccess",
+          "label": "Allow access to the remote virtual network",
+          "type": "toggle",
+          "default": true,
+          "cliDefault": false,
+          "cli": "--allow-vnet-access",
+          "arm": "properties.allowVirtualNetworkAccess"
+        },
+        {
+          "id": "status",
+          "label": "Peering status",
+          "type": "text",
+          "default": "Initiated",
+          "system": true,
+          "arm": "properties.peeringState"
+        }
+      ]
     }
   ],
   "hooks": {
@@ -130,6 +193,12 @@
       "why": "A network interface still sits in this subnet.",
       "fix": "Delete the VM and its network interface first.",
       "section": "subnet"
+    },
+    {
+      "code": "VnetAddressSpacesOverlap",
+      "why": "Both networks use some of the same addresses, so Azure couldn't tell where traffic should go.",
+      "fix": "Change the address space of one network, then add the peering again.",
+      "section": "settings-addresses"
     }
   ],
   "lessons": [
@@ -140,13 +209,47 @@
     {
       "title": "VNets, subnets and public IPs (AZ-104)",
       "url": "/az-104/networking/vnets-subnets-and-public-ips/"
+    },
+    {
+      "title": "VNet peering (AZ-104)",
+      "url": "/az-104/networking/configure-vnet-peering/"
     }
   ],
   "sourceUrl": [
     "https://learn.microsoft.com/azure/templates/microsoft.network/virtualnetworks",
     "https://learn.microsoft.com/cli/azure/network/vnet",
     "https://learn.microsoft.com/azure/virtual-network/virtual-networks-faq",
-    "https://learn.microsoft.com/troubleshoot/azure/virtual-network/virtual-network-troubleshoot-cannot-delete-modify-subnet"
+    "https://learn.microsoft.com/troubleshoot/azure/virtual-network/virtual-network-troubleshoot-cannot-delete-modify-subnet",
+    "https://learn.microsoft.com/cli/azure/network/vnet/peering",
+    "https://learn.microsoft.com/azure/virtual-network/virtual-network-manage-peering",
+    "https://learn.microsoft.com/troubleshoot/azure/virtual-network/virtual-network-troubleshoot-peering-issues",
+    "https://learn.microsoft.com/azure/virtual-network/manage-virtual-network"
   ],
-  "lastChecked": "2027-01-01"
+  "lastChecked": "2027-01-01",
+  "tests": [
+    {
+      "id": "reach",
+      "label": "Check a connection",
+      "help": "Can a VM in this network reach one in another network?",
+      "handler": "network.checkPeer",
+      "fields": [
+        {
+          "id": "remote",
+          "label": "Other virtual network",
+          "type": "reference",
+          "ref": "virtual-network",
+          "required": true
+        }
+      ]
+    }
+  ],
+  "inUseError": {
+    "text": "Cannot delete virtual network {name} because it is in use by {user}."
+  },
+  "labs": [
+    "portal-vnet-two-subnets",
+    "portal-vnet-connect-two",
+    "portal-vnet-fix-overlap",
+    "portal-vnet-exam"
+  ]
 }

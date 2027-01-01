@@ -19,10 +19,16 @@ export const nsgsFor = (e: Engine, nic: ResourceState) => {
   if (b) out.push({ at: `Network interface ${nic.name}`, nsg: b });
   return out;
 };
+/** The networks a network is peered with. `open`: both links are connected and both let traffic through. */
+export const peersOf = (e: Engine, net: ResourceState) => net.children.filter((c) => c.def === 'peering').flatMap((link) => {
+  const far = near(e, 'virtual-network', link.props.remoteVnet, net.group), back = far?.children.find((c) => c.def === 'peering' && near(e, 'virtual-network', c.props.remoteVnet, far.group) === net);
+  return far ? [{ net: far, link, back, open: !!back && link.props.status === 'Connected' && link.props.allowVnetAccess === true && back.props.allowVnetAccess === true }] : [];
+});
+/** The VirtualNetwork tag covers peered networks too. */
 export function judge(e: Engine, nsg: ResourceState, f: Flow) {
   const d = e.childDef(e.def(nsg.def), 'rule'), rule = (name: string, p: Props) => ({ ...p, name, priority: Number(p.priority) } as unknown as Rule);
   const users = e.usersOf(nsg).map((u) => u.res), nets = users.flatMap((u) => (u.def === 'virtual-network' ? [u] : vnetOf(e, u) ?? []));
-  return evaluate([...nsg.children.map((c) => rule(c.name, c.props)), ...d.builtIn.map((c) => rule(c.name, c.props))], f, nets.map((n) => String(n.props.addressPrefix)));
+  return evaluate([...nsg.children.map((c) => rule(c.name, c.props)), ...d.builtIn.map((c) => rule(c.name, c.props))], f, nets.flatMap((n) => [n, ...peersOf(e, n).filter((p) => p.open).map((p) => p.net)]).map((n) => String(n.props.addressPrefix)));
 }
 /** Reads the test form. */
 export function flowFrom(p: Props, local = ''): Flow {

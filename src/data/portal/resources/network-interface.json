@@ -20,7 +20,11 @@
   "tabs": [
     {
       "id": "basics",
-      "label": "Basics", "menu": { "group": "Settings", "label": "IP configurations" },
+      "label": "Basics",
+      "menu": {
+        "group": "Settings",
+        "label": "IP configurations"
+      },
       "fields": [
         {
           "id": "vnet",
@@ -64,7 +68,7 @@
           "arm": "properties.ipConfigurations[].properties.publicIPAddress",
           "editable": false,
           "changeError": {
-            "text": "This simulator sets the public IP address when you create the interface."
+            "text": "Use Change public IP address at the top of this page."
           }
         }
       ]
@@ -78,7 +82,9 @@
     "code": "NicInUse",
     "text": "Network interface {name} is used by {user}, so it cannot be deleted."
   },
-  "hooks": { "remove": "network.nicRemove", "check": "network.nicCheck",
+  "hooks": {
+    "remove": "network.nicRemove",
+    "check": "network.nicCheck",
     "create": "network.nicCreate",
     "facts": "network.nicFacts"
   },
@@ -109,7 +115,44 @@
     "https://learn.microsoft.com/azure/templates/microsoft.network/networkinterfaces",
     "https://learn.microsoft.com/cli/azure/network/nic",
     "https://learn.microsoft.com/azure/virtual-network/ip-services/private-ip-addresses",
-    "https://learn.microsoft.com/azure/azure-resource-manager/troubleshooting/common-deployment-errors"
+    "https://learn.microsoft.com/azure/azure-resource-manager/troubleshooting/common-deployment-errors",
+    "https://learn.microsoft.com/azure/virtual-network/ip-services/remove-public-ip-address-vm"
   ],
-  "lastChecked": "2027-01-01"
+  "lastChecked": "2027-01-01",
+  "actions": [
+    {
+      "id": "set-ip",
+      "label": "Change public IP address",
+      "cli": "ip-config update",
+      "resourceFlag": "--nic-name",
+      "help": "Attach a public IP address, or choose None to remove it. The address itself isn't deleted.",
+      "handler": "network.nicSetIp",
+      "plane": "control",
+      "kind": "change",
+      "fields": [
+        {
+          "id": "config",
+          "label": "IP configuration",
+          "type": "select",
+          "default": "ipconfig1",
+          "options": [
+            {
+              "value": "ipconfig1",
+              "label": "ipconfig1"
+            }
+          ],
+          "cli": "--name",
+          "cliRequired": true
+        },
+        {
+          "id": "publicIp",
+          "label": "Public IP address",
+          "type": "reference",
+          "ref": "public-ip",
+          "default": "",
+          "cli": "--public-ip-address"
+        }
+      ]
+    }
+  ]
 }

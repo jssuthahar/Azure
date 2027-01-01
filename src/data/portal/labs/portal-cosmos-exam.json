@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-cosmos-exam",
+  "title": "Cosmos DB exam",
+  "mode": "exam",
+  "exams": [
+    "AI-200",
+    "AZ-305"
+  ],
+  "minutes": 18,
+  "objective": "A game needs a place for its players' scores. Hints and commands are off.",
+  "wrap": "Pick the key first, because it stays. Throughput is the easy part: you can change it any time.",
+  "startState": [
+    "az group create -n rg-play -l centralindia"
+  ],
+  "tasks": [
+    {
+      "text": "In **rg-play**, create a Cosmos DB account named **cosmos-play-0042**.",
+      "cli": "az cosmosdb create -n cosmos-play-0042 -g rg-play",
+      "checks": [
+        {
+          "resource": "cosmos-account",
+          "name": "cosmos-play-0042",
+          "group": "rg-play"
+        }
+      ]
+    },
+    {
+      "text": "It has a database named **game**.",
+      "cli": "az cosmosdb sql database create -a cosmos-play-0042 -g rg-play -n game",
+      "checks": [
+        {
+          "child": [
+            "game"
+          ],
+          "of": "cosmos-account",
+          "in": "rg-play"
+        }
+      ]
+    },
+    {
+      "text": "In it, a container **carts** suits an app that always searches by **customerId**.",
+      "cli": "az cosmosdb sql container create -a cosmos-play-0042 -g rg-play -d game -n carts --partition-key-path /customerId --throughput 400",
+      "checks": [
+        {
+          "test": "cosmos.spread",
+          "resource": "cosmos-account",
+          "name": "cosmos-play-0042",
+          "params": {
+            "container": "game/carts",
+            "by": "customerId"
+          },
+          "expect": {
+            "ok": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "**carts** handles **800 RU/s** without errors, and not a step more than needed.",
+      "cli": "az cosmosdb sql container throughput update -a cosmos-play-0042 -g rg-play -d game -n carts --throughput 800",
+      "checks": [
+        {
+          "test": "cosmos.throughput",
+          "resource": "cosmos-account",
+          "name": "cosmos-play-0042",
+          "params": {
+            "container": "game/carts"
+          },
+          "expect": {
+            "value": 800
+          }
+        }
+      ]
+    },
+    {
+      "text": "Readers may see changes a little late, as long as they see them **in the right order**. Set the weakest default consistency that promises this.",
+      "cli": "az cosmosdb update -n cosmos-play-0042 -g rg-play --default-consistency-level ConsistentPrefix",
+      "checks": [
+        {
+          "resource": "cosmos-account",
+          "name": "cosmos-play-0042",
+          "props": {
+            "consistency": "ConsistentPrefix"
+          }
+        }
+      ]
+    }
+  ],
+  "timeLimit": 18
+}

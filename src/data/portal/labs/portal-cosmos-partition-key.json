@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-cosmos-partition-key",
+  "title": "Pick a good partition key",
+  "mode": "challenge",
+  "exams": [
+    "AI-200",
+    "AZ-305"
+  ],
+  "minutes": 11,
+  "objective": "Orders in cosmos-sales-0042 are slow. The container is split by country, and nearly every customer lives in the same one. The app always searches by customer.",
+  "wrap": "A good key has many values and is what your app searches by. You can't change it later, so a new container is the way out.",
+  "startState": [
+    "az group create -n rg-sales -l centralindia",
+    "az cosmosdb create -n cosmos-sales-0042 -g rg-sales",
+    "az cosmosdb sql database create -a cosmos-sales-0042 -g rg-sales -n sales",
+    "az cosmosdb sql container create -a cosmos-sales-0042 -g rg-sales -d sales -n orders --partition-key-path /country --throughput 1000"
+  ],
+  "tasks": [
+    {
+      "text": "Create a container named **orders-v2** in the database sales, with a partition key that fits how the app searches.",
+      "hint": "Each order has orderId, customerId, country and status. Check the partition key tells you how well yours fits.",
+      "cli": "az cosmosdb sql container create -a cosmos-sales-0042 -g rg-sales -d sales -n orders-v2 --partition-key-path /customerId --throughput 400",
+      "checks": [
+        {
+          "test": "cosmos.spread",
+          "resource": "cosmos-account",
+          "name": "cosmos-sales-0042",
+          "params": {
+            "container": "sales/orders-v2",
+            "by": "customerId"
+          },
+          "expect": {
+            "ok": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "The app keeps visits in a container named **sessions**, and it always looks one up by **sessionId**. Create it.",
+      "hint": "The same rule as before, with another property.",
+      "cli": "az cosmosdb sql container create -a cosmos-sales-0042 -g rg-sales -d sales -n sessions --partition-key-path /sessionId --throughput 400",
+      "checks": [
+        {
+          "test": "cosmos.spread",
+          "resource": "cosmos-account",
+          "name": "cosmos-sales-0042",
+          "params": {
+            "container": "sales/sessions",
+            "by": "sessionId"
+          },
+          "expect": {
+            "ok": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "The orders have been copied. Delete the **old** container, so you stop paying for it.",
+      "hint": "You pay for the throughput of every container, used or not.",
+      "cli": "az cosmosdb sql container delete -a cosmos-sales-0042 -g rg-sales -d sales -n orders --yes",
+      "checks": [
+        {
+          "test": "cosmos.containers",
+          "resource": "cosmos-account",
+          "name": "cosmos-sales-0042",
+          "params": {
+            "database": "sales"
+          },
+          "expect": {
+            "old": false,
+            "count": 2
+          }
+        }
+      ]
+    }
+  ]
+}

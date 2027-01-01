@@ -1,0 +1,377 @@
+{
+  "schemaVersion": 1,
+  "id": "container-app",
+  "name": "Container app",
+  "plural": "Container apps",
+  "category": "Compute",
+  "icon": "box",
+  "summary": "Runs a container and scales it, with no servers to manage.",
+  "armType": "Microsoft.App/containerApps",
+  "apiVersion": "2026-07-01",
+  "cliGroup": "containerapp",
+  "nameRule": "^[a-z]([a-z0-9-]{0,30}[a-z0-9])$",
+  "nameScope": "resourceGroup",
+  "nameError": {
+    "text": "Use 2 to 32 lowercase letters, numbers and hyphens. Start with a letter."
+  },
+  "nameExample": "ca-shop",
+  "nameLabel": "Container app name",
+  "tabs": [
+    {
+      "id": "basics",
+      "label": "Basics",
+      "fields": [
+        {
+          "id": "environment",
+          "label": "Container Apps environment",
+          "type": "reference",
+          "ref": "container-env",
+          "allowNew": true,
+          "required": true,
+          "default": "(new)",
+          "cliRequired": true,
+          "cli": "--environment",
+          "cliOn": "create",
+          "arm": "properties.managedEnvironmentId",
+          "armId": true,
+          "editable": false,
+          "changeError": {
+            "text": "An app stays in the environment it was created in."
+          }
+        }
+      ]
+    },
+    {
+      "id": "container",
+      "label": "Container",
+      "menu": {
+        "group": "Application",
+        "label": "Containers"
+      },
+      "fields": [
+        {
+          "id": "image",
+          "label": "Image",
+          "type": "select",
+          "required": true,
+          "default": "mcr.microsoft.com/k8se/quickstart:latest",
+          "cliRequired": true,
+          "cli": "--image",
+          "arm": "properties.template.containers[].image",
+          "options": [
+            {
+              "value": "mcr.microsoft.com/k8se/quickstart:latest",
+              "label": "Quickstart image (listens on port 80)"
+            },
+            {
+              "value": "registry.practice.example/shop:v1",
+              "label": "Practice shop image (listens on port 8080)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ingress",
+      "label": "Ingress",
+      "menu": {
+        "group": "Networking",
+        "label": "Ingress"
+      },
+      "fields": [
+        {
+          "id": "ingress",
+          "label": "Ingress traffic",
+          "type": "select",
+          "default": "",
+          "cli": "--ingress",
+          "cliOn": "create",
+          "options": [
+            {
+              "value": "",
+              "label": "Disabled"
+            },
+            {
+              "value": "external",
+              "label": "Accepting traffic from anywhere",
+              "arm": {
+                "properties.configuration.ingress.external": true
+              }
+            },
+            {
+              "value": "internal",
+              "label": "Limited to Container Apps Environment",
+              "arm": {
+                "properties.configuration.ingress.external": false
+              }
+            }
+          ],
+          "help": "Without ingress the app has no address."
+        },
+        {
+          "id": "targetPort",
+          "label": "Target port",
+          "type": "number",
+          "default": 80,
+          "cli": "--target-port",
+          "cliOn": "create",
+          "dependsOn": {
+            "field": "ingress",
+            "not": ""
+          },
+          "arm": "properties.configuration.ingress.targetPort",
+          "validation": {
+            "min": 1,
+            "max": 65535,
+            "message": "Use 1 to 65535."
+          },
+          "help": "The port your container listens on."
+        }
+      ]
+    },
+    {
+      "id": "scale",
+      "label": "Scale",
+      "menu": {
+        "group": "Application",
+        "label": "Scale"
+      },
+      "fields": [
+        {
+          "id": "minReplicas",
+          "label": "Min replicas",
+          "type": "number",
+          "required": true,
+          "default": 0,
+          "cli": "--min-replicas",
+          "arm": "properties.template.scale.minReplicas",
+          "validation": {
+            "min": 0,
+            "max": 1000,
+            "message": "Use 0 to 1000."
+          },
+          "help": "0 lets the app scale to zero when it is quiet."
+        },
+        {
+          "id": "maxReplicas",
+          "label": "Max replicas",
+          "type": "number",
+          "required": true,
+          "default": 10,
+          "cli": "--max-replicas",
+          "arm": "properties.template.scale.maxReplicas",
+          "validation": {
+            "min": 1,
+            "max": 1000,
+            "message": "Use 1 to 1000."
+          }
+        }
+      ]
+    }
+  ],
+  "armFixed": {
+    "properties.template.containers[].name": "{name}"
+  },
+  "armNote": "Here, the address and the registry are for practice only.",
+  "hooks": {
+    "check": "containers.check",
+    "create": "containers.create",
+    "facts": "containers.facts"
+  },
+  "actions": [
+    {
+      "id": "ingress-on",
+      "label": "Turn on ingress",
+      "cli": "ingress enable",
+      "help": "Give the app an address, or change who can reach it.",
+      "handler": "containers.ingressOn",
+      "plane": "control",
+      "kind": "change",
+      "fields": [
+        {
+          "id": "type",
+          "label": "Ingress traffic",
+          "type": "select",
+          "required": true,
+          "cli": "--type",
+          "options": [
+            {
+              "value": "external",
+              "label": "Accepting traffic from anywhere"
+            },
+            {
+              "value": "internal",
+              "label": "Limited to Container Apps Environment"
+            }
+          ]
+        },
+        {
+          "id": "targetPort",
+          "label": "Target port",
+          "type": "number",
+          "required": true,
+          "cliRequired": true,
+          "cli": "--target-port",
+          "default": 80,
+          "validation": {
+            "min": 1,
+            "max": 65535,
+            "message": "Use 1 to 65535."
+          }
+        }
+      ]
+    },
+    {
+      "id": "ingress-update",
+      "label": "Change ingress",
+      "cli": "ingress update",
+      "help": "Change who can reach the app, or the port.",
+      "handler": "containers.ingressChange",
+      "plane": "control",
+      "kind": "change",
+      "fields": [
+        {
+          "id": "type",
+          "label": "Ingress traffic",
+          "type": "select",
+          "default": "",
+          "cli": "--type",
+          "options": [
+            {
+              "value": "",
+              "label": "Keep as it is"
+            },
+            {
+              "value": "external",
+              "label": "Accepting traffic from anywhere"
+            },
+            {
+              "value": "internal",
+              "label": "Limited to Container Apps Environment"
+            }
+          ]
+        },
+        {
+          "id": "targetPort",
+          "label": "Target port",
+          "type": "number",
+          "cli": "--target-port",
+          "validation": {
+            "min": 1,
+            "max": 65535,
+            "message": "Use 1 to 65535."
+          },
+          "help": "Empty keeps the port."
+        }
+      ]
+    },
+    {
+      "id": "ingress-off",
+      "label": "Turn off ingress",
+      "cli": "ingress disable",
+      "help": "Take the address away.",
+      "handler": "containers.ingressOff",
+      "plane": "control",
+      "kind": "change"
+    }
+  ],
+  "tests": [
+    {
+      "id": "open",
+      "label": "Open the app",
+      "help": "Opens the address from the internet, or from another app in the same environment.",
+      "handler": "containers.open",
+      "shell": "curl",
+      "match": "\\.azurecontainerapps\\.io",
+      "fields": [
+        {
+          "id": "url",
+          "label": "Address",
+          "type": "text",
+          "required": true,
+          "default": "https://{name}.practice.azurecontainerapps.io"
+        },
+        {
+          "id": "from",
+          "label": "From",
+          "type": "select",
+          "default": "internet",
+          "options": [
+            {
+              "value": "internet",
+              "label": "The internet"
+            },
+            {
+              "value": "inside",
+              "label": "Another app in the environment"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "replicas",
+      "label": "How many replicas?",
+      "help": "Shows how many copies run for a number of requests.",
+      "handler": "containers.replicas",
+      "fields": [
+        {
+          "id": "requests",
+          "label": "Requests at the same time",
+          "type": "number",
+          "required": true,
+          "default": 0,
+          "validation": {
+            "min": 0,
+            "max": 100000,
+            "message": "Use 0 to 100000."
+          }
+        }
+      ]
+    }
+  ],
+  "cost": {
+    "baseUsd": 0.5,
+    "per": {
+      "field": "minReplicas",
+      "units": 1,
+      "usd": 15
+    },
+    "basis": "Sample: each replica you keep running adds to the bill. At zero replicas there is no usage charge."
+  },
+  "labs": [
+    "portal-aca-first-container",
+    "portal-aca-scale-to-zero",
+    "portal-aca-cannot-reach",
+    "portal-aca-exam"
+  ],
+  "help": [
+    {
+      "code": "ScopeLocked",
+      "why": "A lock is protecting this resource, or the group it sits in.",
+      "fix": "Look at the yellow part of the trail to see where the lock is set, then remove it there.",
+      "section": "locks"
+    }
+  ],
+  "lessons": [
+    {
+      "title": "Container Apps for admins (AZ-104)",
+      "url": "/az-104/compute/container-apps-for-admins/"
+    },
+    {
+      "title": "Azure Container Apps (AI-200)",
+      "url": "/ai-200/containers/azure-container-apps/"
+    }
+  ],
+  "sourceUrl": [
+    "https://learn.microsoft.com/azure/container-apps/quickstart-portal",
+    "https://learn.microsoft.com/azure/container-apps/get-started",
+    "https://learn.microsoft.com/azure/container-apps/ingress-overview",
+    "https://learn.microsoft.com/azure/container-apps/scale-app",
+    "https://learn.microsoft.com/azure/container-apps/troubleshoot-target-port-settings",
+    "https://learn.microsoft.com/cli/azure/containerapp",
+    "https://learn.microsoft.com/cli/azure/containerapp/ingress",
+    "https://learn.microsoft.com/azure/templates/microsoft.app/containerapps"
+  ],
+  "lastChecked": "2027-01-01"
+}
