@@ -26,7 +26,7 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
   const $ = <T extends HTMLElement = HTMLElement>(s: string) => root.querySelector<T>(s)!;
   const defs = new Map<string, ResourceDef>(), handlers = new Map<string, Handler>(), known = man.map((m) => m.id);
   const ensure = (ids: string[]) => Promise.all(ids.map((id) => loadResource(id, defs, handlers)));
-  let lab: LabDef | null = null, key = SANDBOX_KEY, engine: Engine, shell: Shell | null = null, tasks: boolean[] = [], labOpen = true;
+  let lab: LabDef | null = null, key = SANDBOX_KEY, engine: Engine, shell: Shell | null = null, tasks: boolean[] = [], labOpen = true, /** "Show me" closed the lab panel on a small screen. */ tucked = false;
   let drafts: Record<string, V.Draft> = {}, ui = { adding: false, result: null as Result | null, params: {} as Props }, deploying = false, lastRoute = '', showTarget = '', setup = '', setupName = '', hint = 0, settled = false, keepResult = false;
   const scopeId = man.find((m) => m.scope)!.id, present = opt.kind === 'present', klass = opt.kind === 'assignment';
   /** The assigned lab, from the address. Kept for this tab, so a reload returns to it. */
@@ -56,7 +56,7 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     try { if (id) sessionStorage.setItem(ENV, id); else sessionStorage.removeItem(ENV); } catch { /* storage blocked */ }
     await ensure([...new Set([scopeId, ...state.resources.map((r) => r.def), ...(lab?.tasks.flatMap((t) => t.checks.map((c) => ('child' in c ? c.of : c.resource))) ?? [])])]);
     engine = new Engine(defs, handlers, state, changed);
-    shell = null; drafts = {}; ui = { adding: false, result: null, params: {} }; labOpen = true; hint = 0;
+    shell = null; drafts = {}; ui = { adding: false, result: null, params: {} }; labOpen = true; tucked = false; hint = 0;
     if (lab?.startState.length && !state.resources.length && !state.activity.length) { const s = await getShell(); for (const c of lab.startState) s.run(c); }
     tasks = lab ? taskStates(engine, lab) : []; tick(); record(0, false);
     $('#pp-log').replaceChildren(); print('Practice Cloud Shell. Type az --help to see what works here.', 'dim');
@@ -70,14 +70,22 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
   /** Called by the engine after every operation: save, then refresh what depends on state. */
   function changed() {
     if (!saveState(key, engine.state)) toast(false, 'Not saved', 'This browser is blocking storage, so your work ends with this tab.');
+    let moved = false;
     if (lab?.mode === 'exam') tasks = taskStates(engine, lab);
     else if (lab) {
-      const before = tasks; tasks = taskStates(engine, lab); if (tasks.findIndex((t) => !t) !== before.findIndex((t) => !t)) hint = 0;
+      const before = tasks; tasks = taskStates(engine, lab); moved = tasks.some((t, i) => t !== before[i]); if (tasks.findIndex((t) => !t) !== before.findIndex((t) => !t)) hint = 0;
       record(Math.round((tasks.filter(Boolean).length / tasks.length) * 100), tasks.every(Boolean));
       if (tasks.every(Boolean) && !before.every(Boolean)) { finished(lab.id); if (!calm) confetti(); say(`Lab complete. ${lab.wrap}`); }
       else tasks.forEach((t, i) => { if (t && !before[i]) say(`Task ${i + 1} done.`); });
     }
-    chrome();
+    if (lab && lab.mode !== 'exam' && tucked && moved) { labOpen = true; tucked = false; }
+    chrome(); if (moved) toStep();
+  }
+  /** The lab panel scrolls to the step that is open now, so a finished step never leaves the next one out of sight. */
+  function toStep() {
+    const box = $('#pp-lab'), li = box.querySelector<HTMLElement>('[data-s=now], .pp-msg-ok'); if (!li) return;
+    const q = box.getBoundingClientRect(), r = li.getBoundingClientRect();
+    if (r.top < q.top || r.bottom > q.bottom) box.scrollTop += r.top - q.top - 12;
   }
 
   /* ---------- small pieces ---------- */
@@ -186,7 +194,7 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     const done = tasks.filter(Boolean).length, now = tasks.findIndex((t) => !t), all = done === tasks.length, f = (document.activeElement as HTMLElement)?.id;
     box.innerHTML = html`<div class="pp-labhead"><button type="button" id="pp-labtoggle" data-do="lab-toggle" aria-expanded="${labOpen}"><span><small>${V.MODE[lab.mode]} lab · ${!exam ? `${done} of ${tasks.length}` : !run ? `${lab.timeLimit} min` : run.done ? 'Finished' : html`<span id="pp-clock" role="timer">${clockText()}</span>`}</small><strong>${lab.title}</strong></span>${icon('up')}</button></div>
       <div class="pp-labbar" aria-hidden="true"><i style="width:${exam ? run?.score ?? 0 : (done / tasks.length) * 100}%"></i></div>
-      <div class="pp-labbody" ${labOpen ? '' : html`hidden`}>${exam ? examPanel(lab) : html`${all ? html`<div class="pp-msg pp-msg-ok"><strong>Lab complete</strong><p>${lab.wrap}</p></div>${thanks()}` : guided ? html`<p>${lab.objective}</p>` : goalPanel(lab, now)}
+      <div class="pp-labbody" ${labOpen ? '' : html`hidden`}>${exam ? examPanel(lab) : html`${all ? html`<div class="pp-msg pp-msg-ok"><strong>Lab complete</strong><p>${lab.wrap}</p></div><div class="pp-rowact"><button type="button" class="pp-btn pp-sm" data-do="reset">${icon('reset')}Start again</button></div>${thanks()}` : guided ? html`<p>${lab.objective}</p>` : goalPanel(lab, now)}
       ${guided || all ? html`<ol>${lab.tasks.map((t, i) => html`<li data-s="${tasks[i] ? 'done' : i === now ? 'now' : 'wait'}"><span class="pp-tick" aria-hidden="true">${tasks[i] ? icon('check') : i + 1}</span><div><p>${md(t.text)}${tasks[i] ? html`<span class="sr-only"> Done.</span>` : ''}</p>${i === now ? html`${t.hint ? html`<small>${t.hint}</small>` : ''}<div class="pp-rowact">${t.show ? html`<button type="button" id="pp-show" class="pp-btn pp-sm pp-primary" data-do="show" data-i="${i}">Show me</button>` : ''}<details><summary>With Cloud Shell</summary>${V.command(t)}</details></div>` : ''}</div></li>`)}</ol>` : ''}`}
       <div class="pp-rowact"><a href="#/leave-lab">${klass ? 'Back to the assignment' : 'Leave lab'}</a>${opt.embed ? html`<button type="button" class="pp-btn pp-sm" data-do="embed" data-lab="${lab.id}">${icon('code')}Share this lab</button>` : ''}</div></div>`.s;
     if (f && box.querySelector(`[id="${f}"]`)) box.querySelector<HTMLElement>(`[id="${f}"]`)!.focus();
@@ -346,8 +354,8 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     if (act === 'goto') { const p = $('#pp-go'), open = p.hidden; closePops('goto'); p.hidden = !open; b.setAttribute('aria-expanded', String(open)); }
     if (act === 'bell') { closePops('bell'); const p = $('#pp-notes'), open = p.hidden; p.hidden = !open; b.setAttribute('aria-expanded', String(open)); if (open) { engine.state.notes.forEach((x) => { x.read = true; }); engine.save(); } }
     if (act === 'shell') void toggleShell();
-    if (act === 'lab-toggle') { labOpen = !labOpen; labPanel(); }
-    if (act === 'show') { const s = lab!.tasks[Number(b.dataset.i)].show!; showTarget = s.target; if (innerWidth < 900) { labOpen = false; labPanel(); } if (location.hash === s.route) glow(); else go(s.route); }
+    if (act === 'lab-toggle') { labOpen = !labOpen; tucked = false; labPanel(); }
+    if (act === 'show') { const s = lab!.tasks[Number(b.dataset.i)].show!; showTarget = s.target; if (innerWidth < 900) { labOpen = false; tucked = true; labPanel(); } if (location.hash === s.route) glow(); else go(s.route); }
     if (act === 'embed') void embedDialog(b.dataset.lab);
     if (act === 'em-native') { const d = $<HTMLDialogElement>('#pp-dialog'); navigator.share({ title: d.dataset.title, url: d.querySelector<HTMLInputElement>('#em-link')!.value }).catch(() => { /* closed without sharing */ }); }
     if (act === 'em-copy') { const el = $<HTMLInputElement>(`#${b.dataset.of}`), was = b.textContent!; el.select(); void navigator.clipboard.writeText(el.value).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = was; }, 2000); }, () => { b.textContent = 'Press Ctrl/⌘ + C'; }); }

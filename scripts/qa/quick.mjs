@@ -84,6 +84,11 @@ for (const [dev, w, h] of [['desktop', 1280, 800], ['iPhone', 390, 844]]) {
   if (!(await lab.locator('.sim-task[data-current] details').evaluate((d) => d.open))) fail.push(`${dev} lesson lab: "Show me how" did not open the help`);
   await lab.locator('[data-quick="try"]').click();
   if (!(await lab.locator('.sim-in').inputValue())) fail.push(`${dev} lesson lab: "Try this step" did not fill in the command`);
+  if (!(await lab.locator('.sim-ready').isVisible())) fail.push(`${dev} lesson lab: "Try this step" does not say to press Run`);
+  const had = await lab.locator('.sim-task[data-done]').count();
+  await lab.locator('.sim-run').click();
+  if ((await lab.locator('.sim-task[data-done]').count()) !== had + 1) fail.push(`${dev} lesson lab: the step did not tick after Run`);
+  if (await lab.locator('.sim-ready').isVisible()) fail.push(`${dev} lesson lab: the Run reminder stayed after Run`);
   await lab.locator('[data-quick="full"]').click();
   const labFull = await p.waitForFunction(() => { const f = document.querySelector('.lsims-frame'); const r = f.getBoundingClientRect(); return document.fullscreenElement === f || (Math.abs(r.left) < 2 && Math.abs(r.top) < 2 && Math.abs(r.width - innerWidth) < 2 && Math.abs(r.height - innerHeight) < 2); }, null, { timeout: 5000 }).then(() => true, () => false);
   if (!labFull) fail.push(`${dev} lesson lab: full screen does not fill the screen`);

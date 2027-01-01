@@ -125,6 +125,7 @@ const shellName = term ? 'terminal' : 'Cloud Shell';
                   <label class="sr-only" for={`sim-in-${lab.id}`}>Command</label>
                   <input id={`sim-in-${lab.id}`} class="sim-in min-w-[8rem] flex-1 bg-transparent text-white outline-none" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="type a command, e.g. help or copilot" />
                   <button class="sim-run rounded bg-[#0078d4] px-3 py-1 text-xs font-bold text-white">Run ↵</button>
+          <p class="sim-ready order-first hidden w-full font-sans text-sm text-white" role="status"></p>
                 </form>
               </div>
             </div>
@@ -140,7 +141,8 @@ const shellName = term ? 'terminal' : 'Cloud Shell';
           <span class="sim-prompt max-w-full break-words text-[#9fe870]">learner@Azure:~$</span>
           <label class="sr-only" for={`sim-in-${lab.id}`}>Command</label>
           <input id={`sim-in-${lab.id}`} class="sim-in min-w-[8rem] flex-1 bg-transparent text-white outline-none" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="type an az command, e.g. az --help" />
-          <button class="rounded bg-[#0078d4] px-3 py-1 text-xs font-bold text-white">Run ↵</button>
+          <button class="sim-run rounded bg-[#0078d4] px-3 py-1 text-xs font-bold text-white">Run ↵</button>
+          <p class="sim-ready order-first hidden w-full font-sans text-sm text-white" role="status"></p>
         </form>
       </div>
     )}
@@ -163,6 +165,8 @@ const shellName = term ? 'terminal' : 'Cloud Shell';
   .in-lesson .sim-disclaimer, .in-lesson .lab-embed-intro { display: none; }
   .in-lesson .sim-root { gap: .75rem; }
   .in-lesson .sim-portal { height: clamp(560px, 74vh, 760px); }
+  .sim-run { min-height: 36px; }
+  .sim-run[data-ready] { outline: 3px solid #ffdd00; outline-offset: 3px; }
   .sim-root.is-full { background: var(--bg); padding: 12px; overflow: auto; align-content: start; }
   @media (min-width: 1024px) { .sim-root.is-full { grid-template-columns: 20rem minmax(0, 1fr); } }
   .sim-root.is-full .sim-portal { height: calc(100vh - 124px); }
@@ -423,8 +427,16 @@ const shellName = term ? 'terminal' : 'Cloud Shell';
       check();
     };
 
+    /** "Try this step" types the command but the learner runs it: say so, and light up Run until they do. */
+    const readyEl = root.querySelector<HTMLElement>('.sim-ready')!;
+    const ready = (on: boolean) => {
+      readyEl.textContent = on ? 'The command is typed for you. Press Run to finish this step.' : '';
+      readyEl.classList.toggle('hidden', !on);
+      root.querySelector('.sim-run')!.toggleAttribute('data-ready', on);
+    };
     root.querySelector<HTMLFormElement>('.sim-form')!.addEventListener('submit', (e) => {
       e.preventDefault();
+      ready(false);
       const line = input.value;
       input.value = '';
       if (pending) {
@@ -474,6 +486,7 @@ const shellName = term ? 'terminal' : 'Cloud Shell';
       b.addEventListener('click', () => {
         show('shell');
         input.value = b.dataset.cmd!;
+        ready(true);
         input.focus();
         input.setSelectionRange(input.value.length, input.value.length);
       }),
