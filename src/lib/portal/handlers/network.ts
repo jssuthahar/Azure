@@ -66,6 +66,10 @@ export const nicCreate: Handler = ({ engine, res }) => {
   res.meta.host = host;
 };
 export const nicFacts: Handler = ({ engine, res }) => ({ ok: true, title: '', text: '', rows: [{ label: 'Private IP address', value: addressOf(engine, res) }] });
+/** A deleted network interface also leaves the load balancer pools it was in. */
+export const nicRemove: Handler = ({ engine, res }) => {
+  for (const lb of engine.list('load-balancer')) for (const pool of lb.children) pool.children = pool.children.filter((m) => m.def !== 'member' || !eq(m.name, res.name) || !!(engine.find('network-interface', m.name, lb.group) ?? engine.find('network-interface', m.name)));
+};
 /** Addresses from 203.0.113.0/24, a range reserved for examples. Nobody on the internet owns them. */
 export const ipCreate: Handler = ({ engine, res }) => {
   const taken = new Set(engine.list('public-ip').filter((x) => x !== res).map((x) => x.meta.host));

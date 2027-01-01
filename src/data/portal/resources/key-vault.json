@@ -1,0 +1,240 @@
+{
+  "schemaVersion": 1,
+  "id": "key-vault",
+  "name": "Key vault",
+  "plural": "Key vaults",
+  "category": "Security",
+  "icon": "lock",
+  "summary": "Keeps passwords and other secrets out of your code.",
+  "armType": "Microsoft.KeyVault/vaults",
+  "apiVersion": "2026-05-15",
+  "cliGroup": "keyvault",
+  "parentFlag": "--vault-name",
+  "cliConfirm": false,
+  "roles": [
+    "Key Vault Administrator",
+    "Key Vault Secrets Officer",
+    "Key Vault Secrets User",
+    "Key Vault Reader"
+  ],
+  "nameRule": "^(?!.*--)[A-Za-z](?:[A-Za-z0-9-]{1,22}[A-Za-z0-9])$",
+  "nameScope": "global",
+  "nameError": {
+    "text": "Use 3 to 24 letters, numbers and single hyphens. Start with a letter, and end with a letter or number."
+  },
+  "takenNames": [
+    "keyvault",
+    "mykeyvault",
+    "vault",
+    "contoso",
+    "contoso-vault",
+    "test-vault"
+  ],
+  "takenError": {
+    "text": "The vault name '{name}' is already in use. A deleted vault also keeps its name until its retention period ends."
+  },
+  "nameExample": "kv-practice-0142",
+  "tabs": [
+    {
+      "id": "basics",
+      "label": "Basics",
+      "fields": [
+        {
+          "id": "sku",
+          "label": "Pricing tier",
+          "type": "select",
+          "required": true,
+          "default": "standard",
+          "options": [
+            {
+              "value": "standard",
+              "label": "Standard"
+            },
+            {
+              "value": "premium",
+              "label": "Premium (adds hardware-protected keys)"
+            }
+          ],
+          "cli": "--sku",
+          "arm": "properties.sku.name"
+        },
+        {
+          "id": "retentionDays",
+          "label": "Days to keep deleted vaults",
+          "type": "number",
+          "required": true,
+          "default": 90,
+          "validation": {
+            "min": 7,
+            "max": 90,
+            "message": "Use 7 to 90 days."
+          },
+          "cli": "--retention-days",
+          "arm": "properties.softDeleteRetentionInDays",
+          "editable": false,
+          "changeError": {
+            "text": "The retention period is set when the vault is created."
+          },
+          "help": "Soft delete is always on. You can undo a delete during this time."
+        },
+        {
+          "id": "purgeProtection",
+          "label": "Purge protection",
+          "type": "toggle",
+          "default": false,
+          "cli": "--enable-purge-protection",
+          "armTrue": {
+            "properties.enablePurgeProtection": true
+          },
+          "help": "Nobody can erase a deleted vault early. You can't turn this off again."
+        }
+      ]
+    }
+  ],
+  "children": [
+    {
+      "id": "secret",
+      "name": "Secret",
+      "plural": "Secrets",
+      "cliGroup": "keyvault secret",
+      "createVerb": "set",
+      "updateVerb": "set-attributes",
+      "createLabel": "Add secret",
+      "upsert": true,
+      "access": "vault.access",
+      "planes": {
+        "create": "data",
+        "update": "data",
+        "delete": "data"
+      },
+      "nameRule": "^[A-Za-z0-9-]{1,127}$",
+      "nameError": {
+        "text": "Use 1 to 127 letters, numbers and hyphens."
+      },
+      "nameExample": "db-password",
+      "about": "Secrets are short values such as passwords. Owner isn't enough to open them: you need a Key Vault role too.",
+      "fields": [
+        {
+          "id": "value",
+          "label": "Value (dummy)",
+          "type": "select",
+          "required": true,
+          "secret": true,
+          "options": [
+            {
+              "value": "Practice-Only-Blue-42",
+              "label": "Practice-Only-Blue-42"
+            },
+            {
+              "value": "Practice-Only-Green-77",
+              "label": "Practice-Only-Green-77"
+            },
+            {
+              "value": "Practice-Only-Amber-19",
+              "label": "Practice-Only-Amber-19"
+            }
+          ],
+          "cli": "--value",
+          "cliOn": "create",
+          "help": "Pick a dummy value. Never type a real password into a practice site."
+        },
+        {
+          "id": "enabled",
+          "label": "Enabled",
+          "type": "toggle",
+          "default": true,
+          "cli": "--enabled",
+          "cliOn": "update"
+        }
+      ]
+    }
+  ],
+  "armFixed": {
+    "properties.tenantId": "00000000-0000-0000-0000-000000000000",
+    "properties.sku.family": "A",
+    "properties.enableRbacAuthorization": true
+  },
+  "armNote": "Secrets and role assignments are left out on purpose. Never put a secret value in a template.",
+  "hooks": {
+    "check": "vault.check",
+    "remove": "vault.remove"
+  },
+  "facts": [
+    {
+      "label": "Vault address",
+      "value": "https://{name}.vault.azure.net/"
+    },
+    {
+      "label": "Permission model",
+      "value": "Azure role-based access control"
+    }
+  ],
+  "tests": [
+    {
+      "id": "read-secret",
+      "label": "Check who can read",
+      "help": "Tries to read one secret as a person or an app.",
+      "handler": "vault.readSecret",
+      "fields": [
+        {
+          "id": "who",
+          "label": "Who",
+          "type": "select",
+          "source": "principals",
+          "required": true,
+          "default": "you@practice.example"
+        },
+        {
+          "id": "secret",
+          "label": "Secret name",
+          "type": "text",
+          "required": true,
+          "help": "Such as db-password."
+        }
+      ]
+    }
+  ],
+  "cost": {
+    "baseUsd": 0.3,
+    "multiply": {
+      "sku": {
+        "standard": 1,
+        "premium": 1
+      }
+    },
+    "basis": "100,000 secret reads. Protected keys and certificates are extra."
+  },
+  "help": [
+    {
+      "code": "ForbiddenByRbac",
+      "why": "Owner and Contributor manage the vault, but they can't open its secrets. That needs a Key Vault role.",
+      "fix": "Add Key Vault Secrets Officer for yourself under Access control (IAM). To only read, Key Vault Secrets User is enough.",
+      "section": "iam"
+    }
+  ],
+  "labs": [
+    "portal-vault-store-password",
+    "portal-vault-app-reads-secret",
+    "portal-vault-access-denied",
+    "portal-vault-exam"
+  ],
+  "lessons": [
+    {
+      "title": "Design for secrets, keys and certificates (AZ-305)",
+      "url": "/az-305/identity-governance-monitoring/design-secrets-keys-certificates/"
+    },
+    {
+      "title": "Deploy Key Vault and control access (SC-500)",
+      "url": "/sc-500/identity-access-governance/key-vault-deploy-and-access/"
+    }
+  ],
+  "sourceUrl": [
+    "https://learn.microsoft.com/azure/templates/microsoft.keyvault/vaults",
+    "https://learn.microsoft.com/cli/azure/keyvault",
+    "https://learn.microsoft.com/cli/azure/keyvault/secret",
+    "https://learn.microsoft.com/azure/key-vault/general/rbac-guide",
+    "https://learn.microsoft.com/azure/key-vault/general/soft-delete-overview",
+    "https://learn.microsoft.com/azure/key-vault/general/howto-abac-conditions-cli"
+  ],
+  "lastChecked": "2027-01-01"
+}

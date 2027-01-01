@@ -1,6 +1,6 @@
 /** Screens of the practice portal. Each returns markup from the engine's state and the resource JSON; nothing here names a resource. */
 import { html, icon, type Safe } from './html';
-import { allFields, visible, eq, ME, NEW, PEOPLE, REGIONS, ROLES, SUBSCRIPTION, type Engine, type Problem, type Result } from '../engine';
+import { allFields, visible, eq, ME, NEW, REGIONS, SUBSCRIPTION, PortalError, type Engine, type Problem, type Result } from '../engine';
 import type { ChildDef, FieldDef, ManifestEntry, ResourceDef, Soon } from '../schema';
 import type { ChildState, Props, ResourceState } from '../store';
 import { bicepFor } from '../bicep';
@@ -19,18 +19,19 @@ export const table = (cols: string[], rows: unknown[][], cap: string) => html`<d
 /* ---------- form fields from JSON ---------- */
 type Opt = { value: string; label: string };
 /** What a reference field can point to: something new, nothing, or what already exists. */
-export function refOptions(e: Engine, f: FieldDef, fields: FieldDef[], p: Props, group: string): Opt[] {
+export function refOptions(e: Engine, f: FieldDef, fields: FieldDef[], p: Props, group: string, r?: ResourceState): Opt[] {
+  if (f.source) { const l = e.choices(f, r).map((n) => ({ value: n, label: n })); return f.default === undefined && l.length ? l : [{ value: '', label: f.required ? 'None exist yet' : 'None' }, ...l]; }
   if (f.type !== 'reference') return [];
   const t = f.child && e.target(f, fields, p, group), names = f.child ? t?.children.filter((c) => c.def === f.child!.id).map((c) => c.name) ?? [] : e.list(f.ref!).map((r) => r.name);
   return [...(f.allowNew && !f.child ? [{ value: NEW, label: 'Create new' }] : []), ...(f.required || f.child ? (f.allowNew && !f.child ? [] : [{ value: '', label: names.length ? 'Choose…' : 'None exist yet' }]) : [{ value: '', label: 'None' }]), ...[...new Set(names)].map((n) => ({ value: n, label: n }))];
 }
 export function field(f: FieldDef, v: unknown, o: { pre?: string; error?: string; refs?: Opt[] } = {}): Safe {
   const id = `${o.pre ?? 'f-'}${f.id}`, err = `${id}-e`, desc = [f.help && `${id}-h`, err].filter(Boolean).join(' ');
-  const opts = f.type === 'reference' ? o.refs ?? [] : f.options ?? [];
+  const opts = f.type === 'reference' || f.source ? o.refs ?? [] : f.options ?? [];
   const help = f.help && html`<small id="${id}-h">${f.help}</small>`, error = html`<small class="pp-err" id="${err}">${o.error}</small>`;
   if (f.type === 'toggle') return html`<div class="pp-field pp-toggle" data-t="${id}"><label><input type="checkbox" role="switch" id="${id}" name="${f.id}" ${v ? html`checked` : ''} aria-describedby="${desc}"><span>${f.label}</span></label>${help}${error}</div>`;
   const input = f.type === 'select' || f.type === 'reference'
-    ? html`<select id="${id}" name="${f.id}" aria-describedby="${desc}">${f.default === undefined && f.type === 'select' ? html`<option value="">Choose…</option>` : ''}${opts.map((x) => html`<option value="${x.value}" ${x.value === (v ?? '') ? html`selected` : ''}>${x.label}</option>`)}</select>`
+    ? html`<select id="${id}" name="${f.id}" aria-describedby="${desc}">${f.default === undefined && f.type === 'select' && !f.source ? html`<option value="">Choose…</option>` : ''}${opts.map((x) => html`<option value="${x.value}" ${x.value === (v ?? '') ? html`selected` : ''}>${x.label}</option>`)}</select>`
     : html`<input id="${id}" name="${f.id}" type="${f.type === 'number' ? 'number' : 'text'}" value="${v ?? ''}" autocomplete="off" spellcheck="false" autocapitalize="none" aria-describedby="${desc}" ${o.error ? html`aria-invalid="true"` : ''}>`;
   return html`<div class="pp-field" data-t="${id}"><label for="${id}">${f.label}${f.required ? html`<span class="pp-req" aria-hidden="true"> *</span>` : ''}</label>${input}${help}${error}</div>`;
 }
@@ -40,7 +41,7 @@ export function readFields(root: ParentNode, fields: FieldDef[], pre = 'f-'): Pr
   for (const f of fields) { const el = root.querySelector<HTMLInputElement>(`[id="${pre}${f.id}"]`); if (el) p[f.id] = f.type === 'toggle' ? el.checked : f.type === 'number' && el.value !== '' ? Number(el.value) : el.value.trim(); }
   return p;
 }
-const shown = (f: FieldDef, v: unknown) => (f.type === 'reference' && (!v || v === NEW) ? (v ? 'Create new' : 'None') : f.type === 'toggle' ? (v ? 'On' : 'Off') : f.options?.find((o) => o.value === v)?.label ?? String(v ?? ''));
+const shown = (f: FieldDef, v: unknown) => ((f.type === 'reference' || f.source) && (!v || v === NEW) ? (v ? 'Create new' : 'None') : f.type === 'toggle' ? (v ? 'On' : 'Off') : f.options?.find((o) => o.value === v)?.label ?? String(v ?? ''));
 const stateOf = (d: ResourceDef, r: ResourceState) => d.states?.list.find((s) => s.id === r.state);
 /** A link to what a reference field names. */
 const refLink = (e: Engine, f: FieldDef, fields: FieldDef[], p: Props, group: string): unknown => { const t = f.type === 'reference' && p[f.id] ? e.target(f, fields, p, group) : undefined; return t ? html`<a href="${href(e, t, f.child?.id, f.child ? [String(p[f.id])] : [])}">${p[f.id]}</a>` : shown(f, p[f.id]); };
@@ -143,17 +144,18 @@ export const blades = (d: ResourceDef) => [
   { id: 'activity', label: 'Activity log' }, { id: 'iam', label: 'Access control (IAM)' }, { id: 'tags', label: 'Tags' }, { id: 'locks', label: 'Locks' }, { id: 'export', label: 'Export template' },
 ];
 export const resultCard = (x: Result | null, url = '') => !x ? '' : html`<div class="pp-result" data-ok="${x.ok}" role="status">
-  ${x.data?.status !== undefined ? html`<div class="pp-browser"><p class="pp-url">${url}</p><div class="pp-page">${x.ok ? html`<svg viewBox="0 0 120 70" role="img" aria-label="Picture ${x.data.file}"><rect width="120" height="70" rx="6"/><circle cx="92" cy="20" r="8"/><path d="M0 64l34-34 24 24 16-14 46 30z"/></svg><span>${x.data.file}</span>` : html`<strong>${x.title}</strong><span>${x.text}</span>`}</div></div>` : html`<strong>${x.title}</strong><p>${x.text}</p>`}
+  ${x.data?.status !== undefined ? html`<div class="pp-browser"><p class="pp-url">${url}</p><div class="pp-page">${x.data.page ? html`<strong>${x.data.page}</strong><span>${x.text}</span>` : x.ok ? html`<svg viewBox="0 0 120 70" role="img" aria-label="Picture ${x.data.file}"><rect width="120" height="70" rx="6"/><circle cx="92" cy="20" r="8"/><path d="M0 64l34-34 24 24 16-14 46 30z"/></svg><span>${x.data.file}</span>` : html`<strong>${x.title}</strong><span>${x.text}</span>`}</div></div>` : html`<strong>${x.title}</strong><p>${x.text}</p>`}
   ${x.data?.why ? html`<p class="pp-why"><strong>Why:</strong> ${x.data.why}</p>` : ''}
   ${x.rows?.length ? table(Object.keys(x.rows[0]), x.rows.map((r) => Object.values(r).map((v) => html`<code>${v}</code>`)), x.title) : ''}</div>`;
 
 function childView(r: ResourceState, c: ChildDef, parent: ChildState | null, path: string[], adding: boolean, e: Engine): Safe {
-  const items = e.itemsOf(r, c, parent ? path : [], c.builtIn.length > 0), d = e.def(r.def), cols = c.fields.filter((f) => f.column !== false);
+  try { e.assertAccess(r, c, 'list'); } catch (x) { if (!(x instanceof PortalError)) throw x; return html`<div class="pp-msg pp-msg-bad" role="alert"><strong>You can't see these ${c.plural.toLowerCase()}</strong><p>${x.message} ${x.code ? html`<code>${x.code}</code>` : ''}</p></div><p><a class="pp-btn" href="${href(e, r, 'iam')}">Access control (IAM)</a></p>`; }
+  const items = e.itemsOf(r, c, parent ? path : [], c.builtIn.length > 0), d = e.def(r.def), cols = c.fields.filter((f) => f.column !== false && !f.secret), form = c.fields.filter((f) => !f.system), names = c.nameFrom ? e.list(c.nameFrom).map((x) => x.name).filter((n) => !items.some((x) => x.name === n)) : null;
   const link = (x: ChildState) => c.link?.url.replace('{resource}', r.name).replace('{path}', [...path, x.name].map(encodeURIComponent).join('/'));
   return html`<div class="pp-bar"><button type="button" class="pp-btn pp-primary" data-do="child-add" data-t="new-child" aria-expanded="${adding}">${icon('add')}${c.createLabel ?? `New ${c.name.toLowerCase()}`}</button></div>
-    ${adding ? html`<form class="pp-card pp-form" data-form="child" data-child="${c.id}" novalidate><div class="pp-field"><label for="c-name">Name</label><input id="c-name" placeholder="${c.nameExample}" autocomplete="off" spellcheck="false" autocapitalize="none" aria-describedby="c-name-h c-error"><small id="c-name-h">${c.nameError.text}${c.createLabel === 'Upload' ? ' This is a practice file: nothing is read from your device.' : ''}</small></div>${c.fields.map((f) => field(f, f.default, { pre: 'c-', refs: refOptions(e, f, c.fields, {}, r.group) }))}<small class="pp-err" id="c-error" role="alert"></small><div class="pp-foot"><button class="pp-btn pp-primary">${c.createLabel ?? 'Create'}</button><button type="button" class="pp-btn" data-do="child-add">Cancel</button></div></form>` : ''}
+    ${adding ? html`<form class="pp-card pp-form" data-form="child" data-child="${c.id}" novalidate><div class="pp-field"><label for="c-name">${c.nameFrom ? c.name : 'Name'}</label>${names ? html`<select id="c-name" aria-describedby="c-name-h c-error">${names.length ? names.map((n) => html`<option>${n}</option>`) : html`<option value="">None left to add</option>`}</select>` : html`<input id="c-name" placeholder="${c.nameExample}" autocomplete="off" spellcheck="false" autocapitalize="none" aria-describedby="c-name-h c-error">`}<small id="c-name-h">${c.nameError.text}${c.createLabel === 'Upload' ? ' This is a practice file: nothing is read from your device.' : ''}</small></div>${form.map((f) => field(f, f.default, { pre: 'c-', refs: refOptions(e, f, c.fields, {}, r.group, r) }))}<small class="pp-err" id="c-error" role="alert"></small><div class="pp-foot"><button class="pp-btn pp-primary">${c.createLabel ?? 'Create'}</button><button type="button" class="pp-btn" data-do="child-add">Cancel</button></div></form>` : ''}
     ${items.length ? table(['Name', ...cols.map((f) => f.label), ''], items.map((x) => !x.created ? [html`${x.name}<span class="pp-tag">Default</span>`, ...cols.map((f) => shown(f, x.props[f.id])), ''] : [
-      c.children.length || c.fields.length ? html`<a href="${href(e, r, d.children.find((k) => k.id === c.id) ? c.id : d.children[0].id, [...path, x.name])}">${x.name}</a>` : x.name,
+      c.children.length || form.length ? html`<a href="${href(e, r, d.children.find((k) => k.id === c.id) ? c.id : d.children[0].id, [...path, x.name])}">${x.name}</a>` : x.name,
       ...cols.map((f) => refLink(e, f, c.fields, x.props, r.group)),
       html`<span class="pp-rowact">${link(x) ? html`<button type="button" class="pp-btn pp-sm" data-do="try" data-url="${link(x)}" data-test="${c.link!.test}">${icon('open')}Open URL<span class="sr-only"> of ${x.name}</span></button>` : ''}<button type="button" class="pp-btn pp-sm" data-do="child-del" data-path="${JSON.stringify([...path, x.name])}">${icon('trash')}<span>Delete</span><span class="sr-only"> ${x.name}</span></button></span>`]), c.plural) : empty(`No ${c.plural.toLowerCase()} yet.`)}`;
 }
@@ -175,12 +177,13 @@ export function resource(e: Engine, r: ResourceState, blade: string, path: strin
     if (path.length && !item) body = empty(`${path.join('/')} doesn't exist any more.`, html`<a class="pp-btn" href="${href(e, r, top.id)}">Back to ${top.plural.toLowerCase()}</a>`);
     else if (!item) body = childView(r, top, null, [], ui.adding, e);
     else {
-      const c = e.childDef(d, item.def), up = path.slice(0, -1); sub = item.name;
-      body = html`<p class="pp-back"><a href="${href(e, r, top.id, up)}">← ${up.at(-1) ?? top.plural}</a></p>
-        ${c.fields.length ? html`<form class="pp-card pp-row" data-form="child-edit" data-path="${JSON.stringify(path)}" novalidate>${c.fields.map((f) => field(f, item.props[f.id], { pre: 'e-', refs: refOptions(e, f, c.fields, item.props, r.group) }))}<button class="pp-btn">Save</button><small class="pp-err" id="e-error" role="alert"></small></form>` : ''}
+      const c = e.childDef(d, item.def), up = path.slice(0, -1), form = c.fields.filter((f) => !f.system); sub = item.name;
+      let no = ''; try { e.assertAccess(r, c, 'read'); } catch (x) { if (!(x instanceof PortalError)) throw x; no = x.message; }
+      body = no ? html`<div class="pp-msg pp-msg-bad" role="alert">${no}</div>` : html`<p class="pp-back"><a href="${href(e, r, top.id, up)}">← ${up.at(-1) ?? top.plural}</a></p>
+        ${form.length ? html`<form class="pp-card pp-row" data-form="child-edit" data-path="${JSON.stringify(path)}" novalidate>${form.map((f) => field(f, item.props[f.id], { pre: 'e-', refs: refOptions(e, f, c.fields, item.props, r.group, r) }))}<button class="pp-btn">Save</button><small class="pp-err" id="e-error" role="alert"></small></form>` : ''}
         ${c.children.map((k) => html`<h3>${k.plural}</h3>${childView(r, k, item, path, ui.adding, e)}`)}`;
     }
-  } else if (test) body = html`<form class="pp-card pp-form" data-form="test" data-test="${test.id}" novalidate><p>${test.help}</p>${test.fields.map((f) => field(f, ui.params[f.id] ?? f.default, { pre: 't-' }))}<div class="pp-foot"><button class="pp-btn pp-primary">Run test</button></div><small class="pp-err" id="t-error" role="alert"></small></form>${resultCard(ui.result, String(ui.params[test.fields[0].id] ?? ''))}`;
+  } else if (test) body = html`<form class="pp-card pp-form" data-form="test" data-test="${test.id}" novalidate><p>${test.help}</p>${test.fields.map((f) => field(f, ui.params[f.id] ?? (typeof f.default === 'string' ? f.default.replaceAll('{name}', r.name) : f.default), { pre: 't-', refs: refOptions(e, f, test.fields, {}, r.group, r) }))}<div class="pp-foot"><button class="pp-btn pp-primary">Run test</button></div><small class="pp-err" id="t-error" role="alert"></small></form>${resultCard(ui.result, String(ui.params[test.fields[0]?.id] ?? ''))}`;
   else if (b === 'settings') {
     const can = (f: FieldDef) => f.editable !== false && !f.system, fixed = fields.filter((f) => !can(f));
     body = html`${fields.some(can) ? html`<form class="pp-form" data-form="settings" novalidate>${d.tabs.filter((t) => t.fields.some((f) => fields.includes(f) && can(f))).map((t) => html`<fieldset><legend>${t.label}</legend>${t.fields.filter((f) => fields.includes(f) && can(f)).map((f) => field(f, r.props[f.id], { refs: refOptions(e, f, allFields(d), r.props, r.group) }))}</fieldset>`)}<small class="pp-err" id="s-error" role="alert"></small><div class="pp-foot"><button class="pp-btn pp-primary">Save</button></div></form>` : ''}
@@ -191,7 +194,7 @@ export function resource(e: Engine, r: ResourceState, blade: string, path: strin
   else if (b === 'locks') body = html`${locks.length ? table(['Lock', 'Level', 'Set on', ''], locks.map((l) => [l.name, l.level === 'ReadOnly' ? 'Read-only' : 'Delete', l.inherited ? html`${l.from} <span class="pp-tag">Inherited</span>` : 'This resource', l.inherited ? '' : html`<button type="button" class="pp-btn pp-sm" data-do="lock-del" data-name="${l.name}">${icon('trash')}<span>Remove</span><span class="sr-only"> ${l.name}</span></button>`]), 'Locks') : empty('No locks.')}
     <form class="pp-card pp-row" data-form="lock" novalidate><div class="pp-field"><label for="l-name">Lock name</label><input id="l-name" value="" placeholder="keep" autocomplete="off"></div><div class="pp-field"><label for="l-level">Level</label><select id="l-level"><option value="CanNotDelete">Delete: can change, can't delete</option><option value="ReadOnly">Read-only: can't change or delete</option></select></div><button class="pp-btn pp-primary" data-t="lock-add">Add lock</button><small class="pp-err" id="l-error" role="alert"></small></form>`;
   else if (b === 'iam') body = html`${table(['Who', 'Role', 'Scope', ''], e.rolesOn(r).map((x) => [x.principal === ME ? `${ME} (you)` : x.principal, x.role, x.inherited ? html`${x.from} <span class="pp-tag">Inherited</span>` : x.from, x.inherited ? '' : html`<button type="button" class="pp-btn pp-sm" data-do="role-del" data-who="${x.principal}" data-role="${x.role}">${icon('trash')}<span>Remove</span><span class="sr-only"> ${x.role} for ${x.principal}</span></button>`]), 'Role assignments')}
-    <form class="pp-card pp-row" data-form="role" novalidate><div class="pp-field"><label for="r-who">Person or group</label><select id="r-who">${PEOPLE.map((p) => html`<option>${p}</option>`)}</select></div><div class="pp-field"><label for="r-role">Role</label><select id="r-role">${ROLES.map((p) => html`<option ${p === 'Reader' ? html`selected` : ''}>${p}</option>`)}</select></div><button class="pp-btn pp-primary">Add</button><small class="pp-err" id="r-error" role="alert"></small></form>`;
+    <form class="pp-card pp-row" data-form="role" novalidate><div class="pp-field" data-t="r-who"><label for="r-who">Person, group or app</label><select id="r-who">${e.principals().map((p) => html`<option>${p}</option>`)}</select></div><div class="pp-field" data-t="r-role"><label for="r-role">Role</label><select id="r-role">${e.rolesFor(r).map((p) => html`<option ${p === 'Reader' ? html`selected` : ''}>${p}</option>`)}</select></div><button class="pp-btn pp-primary">Add</button><small class="pp-err" id="r-error" role="alert"></small></form>`;
   else if (b === 'export') body = html`<div class="pp-bar"><button type="button" class="pp-btn" data-do="copy">Copy Bicep</button></div><pre class="pp-code" id="pp-bicep" tabindex="0" aria-label="Bicep template">${bicepFor(e, r)}</pre><p class="pp-note">Microsoft Learn: ${d.sourceUrl.slice(0, 1).map((u) => html`<a href="${u}" target="_blank" rel="noopener">${d.armType}</a>`)} (checked ${d.lastChecked})</p>`;
   return { title: r.name, body: html`${trail(e, r, path)}<div class="pp-res">
     <nav class="pp-blades" aria-label="${r.name} sections"><ul>${all.map((x) => html`<li><a href="${href(e, r, x.id)}" data-t="b-${x.id}" ${x.id === b ? html`aria-current="page"` : ''}>${x.label}</a></li>`)}</ul></nav>

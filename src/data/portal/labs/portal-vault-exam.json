@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-vault-exam",
+  "title": "Key Vault exam",
+  "mode": "exam",
+  "exams": [
+    "AZ-104",
+    "AZ-305",
+    "SC-500"
+  ],
+  "minutes": 15,
+  "objective": "The payroll team needs a vault that survives mistakes. Build it to the list below. Hints and commands are off.",
+  "wrap": "A short list of people who can read, a vault nobody can erase early and a lock on top: payroll can sleep well.",
+  "startState": [
+    "az group create -n rg-payroll -l northeurope"
+  ],
+  "tasks": [
+    {
+      "text": "In **rg-payroll**, create a key vault named **kv-payroll-0142** that keeps deleted items for **30 days**.",
+      "cli": "az keyvault create -n kv-payroll-0142 -g rg-payroll --retention-days 30",
+      "checks": [
+        {
+          "resource": "key-vault",
+          "name": "kv-payroll-0142",
+          "group": "rg-payroll",
+          "props": {
+            "retentionDays": 30
+          }
+        }
+      ]
+    },
+    {
+      "text": "Make sure **nobody can erase** the vault before those days are over.",
+      "cli": "az keyvault update -n kv-payroll-0142 -g rg-payroll --enable-purge-protection true",
+      "checks": [
+        {
+          "resource": "key-vault",
+          "name": "kv-payroll-0142",
+          "props": {
+            "purgeProtection": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "Give **yourself** the smallest role that can add secrets.",
+      "cli": "az role assignment create --assignee you@practice.example --role \"Key Vault Secrets Officer\" --scope /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-payroll/providers/Microsoft.KeyVault/vaults/kv-payroll-0142",
+      "checks": [
+        {
+          "resource": "key-vault",
+          "name": "kv-payroll-0142",
+          "role": {
+            "who": "you@practice.example",
+            "role": "Key Vault Secrets Officer"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Store a secret named **bank-api-key** with any dummy value.",
+      "cli": "az keyvault secret set --vault-name kv-payroll-0142 -n bank-api-key --value Practice-Only-Amber-19",
+      "checks": [
+        {
+          "test": "vault.readSecret",
+          "resource": "key-vault",
+          "name": "kv-payroll-0142",
+          "params": {
+            "who": "you@practice.example",
+            "secret": "bank-api-key"
+          },
+          "expect": {
+            "ok": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "Let **asha@practice.example** read secret values, and nothing more.",
+      "cli": "az role assignment create --assignee asha@practice.example --role \"Key Vault Secrets User\" --scope /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-payroll/providers/Microsoft.KeyVault/vaults/kv-payroll-0142",
+      "checks": [
+        {
+          "test": "vault.readSecret",
+          "resource": "key-vault",
+          "name": "kv-payroll-0142",
+          "params": {
+            "who": "asha@practice.example",
+            "secret": "bank-api-key"
+          },
+          "expect": {
+            "ok": true,
+            "canWrite": false
+          }
+        }
+      ]
+    },
+    {
+      "text": "Put a lock **on the vault** that stops it being deleted, but still lets its settings change.",
+      "cli": "az lock create -n keep -t CanNotDelete -g rg-payroll --resource kv-payroll-0142 --resource-type Microsoft.KeyVault/vaults",
+      "checks": [
+        {
+          "resource": "key-vault",
+          "name": "kv-payroll-0142",
+          "lock": "CanNotDelete"
+        }
+      ]
+    }
+  ],
+  "timeLimit": 15
+}

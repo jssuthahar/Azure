@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-lb-survive-a-stop",
+  "title": "Keep a site up when one server stops",
+  "mode": "challenge",
+  "exams": [
+    "AZ-104",
+    "AZ-305"
+  ],
+  "minutes": 10,
+  "objective": "lb-tickets shares visitors between two servers. vm-t2 was stopped last night, and half the visitors have had no answer since. Without starting vm-t2, make sure every visitor reaches a server that works, now and the next time one stops.",
+  "wrap": "The load balancer now knocks before it sends anyone. Start vm-t2 again and it will get visitors by itself.",
+  "startState": [
+    "az group create -n rg-tickets -l southeastasia",
+    "az network vnet create -n vnet-tickets -g rg-tickets --address-prefixes 10.0.0.0/16 --subnet-name web --subnet-prefixes 10.0.1.0/24",
+    "az network nsg create -n nsg-web -g rg-tickets",
+    "az network nsg rule create -g rg-tickets --nsg-name nsg-web -n allow-http --priority 100 --destination-port-ranges 80 --protocol Tcp",
+    "az network vnet subnet update -g rg-tickets --vnet-name vnet-tickets -n web --network-security-group nsg-web",
+    "az vm create -n vm-t1 -g rg-tickets --image Ubuntu2404 --size Standard_B2ls_v2 --vnet-name vnet-tickets --subnet web --public-ip-address \"\" --nsg \"\"",
+    "az vm create -n vm-t2 -g rg-tickets --image Ubuntu2404 --size Standard_B2ls_v2 --vnet-name vnet-tickets --subnet web --public-ip-address \"\" --nsg \"\"",
+    "az network lb create -n lb-tickets -g rg-tickets --sku Standard --public-ip-address ip-tickets --frontend-ip-name frontend --backend-pool-name pool-web",
+    "az network nic ip-config address-pool add -g rg-tickets --lb-name lb-tickets --address-pool pool-web --nic-name vm-t1VMNic --ip-config-name ipconfig1",
+    "az network nic ip-config address-pool add -g rg-tickets --lb-name lb-tickets --address-pool pool-web --nic-name vm-t2VMNic --ip-config-name ipconfig1",
+    "az network lb rule create -g rg-tickets --lb-name lb-tickets -n rule-web --protocol Tcp --frontend-port 80 --backend-port 80 --backend-pool-name pool-web",
+    "az vm deallocate -n vm-t2 -g rg-tickets"
+  ],
+  "tasks": [
+    {
+      "text": "Add a **health probe** that checks the website on port 80.",
+      "hint": "Health probes, on the load balancer. Practice VMs answer at the path /.",
+      "cli": "az network lb probe create -g rg-tickets --lb-name lb-tickets -n probe-web --protocol Http --port 80 --path /",
+      "checks": [
+        {
+          "test": "lb.hasProbe",
+          "resource": "load-balancer",
+          "name": "lb-tickets",
+          "params": {
+            "port": "80"
+          },
+          "expect": {
+            "ok": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "Use the probe in the rule, so **every visitor gets an answer**. Keep both servers in the pool.",
+      "hint": "A probe does nothing until a rule uses it. Open rule-web.",
+      "cli": "az network lb rule update -g rg-tickets --lb-name lb-tickets -n rule-web --probe-name probe-web",
+      "checks": [
+        {
+          "test": "lb.send",
+          "resource": "load-balancer",
+          "name": "lb-tickets",
+          "params": {
+            "source": "203.0.113.200",
+            "port": "80"
+          },
+          "expect": {
+            "ok": true,
+            "failed": 0
+          }
+        },
+        {
+          "child": [
+            "pool-web",
+            "vm-t1VMNic"
+          ],
+          "of": "load-balancer",
+          "in": "rg-tickets"
+        },
+        {
+          "child": [
+            "pool-web",
+            "vm-t2VMNic"
+          ],
+          "of": "load-balancer",
+          "in": "rg-tickets"
+        },
+        {
+          "resource": "virtual-machine",
+          "name": "vm-t2",
+          "state": "deallocated"
+        }
+      ]
+    }
+  ]
+}

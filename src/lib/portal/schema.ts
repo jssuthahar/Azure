@@ -31,6 +31,18 @@ export const fieldSchema = z.object({
   cliDefault: z.union([z.string(), z.number(), z.boolean()]).optional(), cliRequired: z.boolean().optional(),
   /** Used while creating and then forgotten: another resource holds the answer. */
   createOnly: z.boolean().optional(),
+  /** A select whose options come from the environment: who can hold a role, items inside this resource, or one of its settings. */
+  source: z.string().regex(/^(principals|items:[a-z-]+|prop:\w+)$/).optional(),
+  /** Bicep: a `source` field that links to another part of the same resource, by the name of that part's array. */
+  armItem: z.string().optional(),
+  /** Bicep values to write when a toggle is on. Nothing is written when it is off. */
+  armTrue: z.record(z.union([z.string(), z.boolean()])).optional(),
+  /** Never shown in a list, like the value of a secret. */
+  secret: z.boolean().optional(),
+  /** The Cloud Shell flag exists on one of the two commands only. */
+  cliOn: z.enum(['create', 'update']).optional(),
+  /** When this toggle is on, the resource has an identity of its own that can hold roles. */
+  principal: z.boolean().optional(),
   /** Filled in by the simulator, never by a form. */
   system: z.boolean().optional(),
   /** Bicep: this reference is part of the same resource, so export its name and skip the other one. */
@@ -46,8 +58,9 @@ export const fieldSchema = z.object({
   changeError: errorText.optional(),
 }).strict().superRefine((f, c) => {
   const bad = (message: string) => c.addIssue({ code: 'custom', message: `${f.id}: ${message}` });
-  if (f.type === 'select' && !f.options?.length) bad('select needs options');
-  if (f.type === 'select' && f.default !== undefined && !f.options?.some((o) => o.value === f.default)) bad('default is not one of the options');
+  if (f.type === 'select' && !f.options?.length && !f.source) bad('select needs options');
+  if (f.source && f.type !== 'select') bad('source is for select fields');
+  if (f.type === 'select' && f.default !== undefined && !f.source && !f.options?.some((o) => o.value === f.default)) bad('default is not one of the options');
   if (f.type === 'toggle' && f.default !== undefined && typeof f.default !== 'boolean') bad('toggle default must be true or false');
   if (f.type === 'reference' && !f.ref) bad('reference needs "ref"');
   if (f.allowNew && f.type !== 'reference') bad('allowNew is for reference fields');
@@ -61,6 +74,21 @@ const childBase = z.object({
   /** Flag that names this child when a command targets something inside it. */
   parentFlag: z.string().startsWith('--').optional(),
   createVerb: z.string().default('create'), updateVerb: z.string().default('update'), createLabel: z.string().optional(),
+  deleteVerb: z.string().default('delete'),
+  /** Flag for the item's own name when the real command doesn't use --name, and for the resource when it isn't the usual one. */
+  nameFlag: z.string().startsWith('--').optional(), resourceFlag: z.string().startsWith('--').optional(),
+  /** Whether the commands need --resource-group. The default: unless the resource's name is unique in all of Azure. */
+  grouped: z.boolean().optional(),
+  /** Only these commands exist in the real CLI. */
+  cliOnly: z.array(z.enum(['create', 'list', 'show', 'update', 'delete'])).optional(),
+  /** Items written as NAME=VALUE: the flag that sets them, the flag that names the ones to delete, and the field that holds the value. */
+  pairs: z.object({ set: z.string(), remove: z.string(), field: z.string() }).strict().optional(),
+  /** Creating a name that exists changes it, as "set" does. */
+  upsert: z.boolean().default(false),
+  /** The name is the name of another resource: the form lists them. */
+  nameFrom: z.string().optional(),
+  /** Who may list, read or write these items. Roles on the resource alone may not be enough. */
+  access: handlerName.optional(),
   /** Flags the real command needs but the simulator has no use for (shown in help, accepted, never acted on). */
   ignoredFlags: z.array(z.string()).default([]),
   /** Management locks apply to control-plane calls only. */
@@ -91,6 +119,8 @@ export const resourceSchema = z.object({
   /** A supporting piece: listed under All services, not on Home. */
   supporting: z.boolean().default(false),
   armType: z.string().regex(/^Microsoft\.\w+\/\w+/), apiVersion: z.string().regex(/^(\d{4}-\d\d-\d\d|TODO-VERIFY)$/),
+  /** Roles offered here on top of the general ones. */
+  roles: z.array(z.string()).default([]),
   cliGroup: z.string(), parentFlag: z.string().startsWith('--').optional(),
   nameRule: regex, nameScope: z.enum(['global', 'subscription', 'resourceGroup', 'parent']), nameError: errorText,
   /** Names other customers already hold, so learners meet the "taken" error. */
@@ -108,13 +138,13 @@ export const resourceSchema = z.object({
   facts: z.array(z.object({ label: z.string(), value: z.string() }).strict()).default([]),
   actions: z.array(z.object({
     id: z.string(), label: z.string(), cli: z.string().optional(), help: z.string(), handler: handlerName, plane,
-    kind: z.enum(['read', 'change']), fields: z.array(fieldSchema).default([]),
+    kind: z.enum(['read', 'change']), fields: z.array(fieldSchema).default([]), ignoredFlags: z.array(z.string()).default([]),
   }).strict()).default([]),
   states: z.object({
     initial: z.string(), list: z.array(z.object({ id: z.string(), label: z.string(), cli: z.string().optional(), tone: z.enum(['ok', 'warn', 'off']).default('ok') }).strict()),
     changes: z.array(z.object({ action: z.string(), from: z.array(z.string()), to: z.string() }).strict()),
   }).strict().nullable().default(null),
-  tests: z.array(z.object({ id: z.string(), label: z.string(), help: z.string(), handler: handlerName, shell: z.string().optional(), fields: z.array(fieldSchema) }).strict()).default([]),
+  tests: z.array(z.object({ id: z.string(), label: z.string(), help: z.string(), handler: handlerName, shell: z.string().optional(), /** The URLs this tool understands. */ match: regex.optional(), fields: z.array(fieldSchema) }).strict()).default([]),
   /** Sample monthly figure in USD = baseUsd x each matching multiplier. */
   cost: z.object({ baseUsd: z.number(), multiply: z.record(z.record(z.number())).default({}), basis: z.string() }).strict(),
   labs: z.array(z.string()).default([]),
@@ -126,7 +156,7 @@ export const resourceSchema = z.object({
 }).strict();
 
 const check = z.union([
-  z.object({ resource: z.string(), name: z.string().optional(), group: z.string().optional(), props: z.record(z.union([z.string(), z.boolean(), z.number()])).optional(), tags: z.record(z.string()).optional(), state: z.string().optional(), lock: z.enum(['CanNotDelete', 'ReadOnly']).optional(), absent: z.boolean().optional() }).strict(),
+  z.object({ resource: z.string(), name: z.string().optional(), group: z.string().optional(), props: z.record(z.union([z.string(), z.boolean(), z.number()])).optional(), tags: z.record(z.string()).optional(), state: z.string().optional(), lock: z.enum(['CanNotDelete', 'ReadOnly']).optional(), role: z.object({ who: z.string(), role: z.string() }).strict().optional(), absent: z.boolean().optional() }).strict(),
   z.object({ child: z.array(z.string()), of: z.string(), in: z.string(), props: z.record(z.union([z.string(), z.boolean()])).optional() }).strict(),
   z.object({ test: handlerName, resource: z.string(), /** Any one of that type when left out. */ name: z.string().optional(), params: z.record(z.string()), expect: z.record(z.union([z.string(), z.boolean(), z.number()])) }).strict(),
 ]);

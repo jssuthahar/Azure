@@ -43,7 +43,7 @@ export async function readPacked(link: string): Promise<Packed> {
 }
 /** Rebuilds the environment step by step. Anything the engine refuses stops the import. */
 export function rebuild(d: Packed, defs: Engine['defs'], handlers: Engine['handlers']): { state: State; title: string } {
-  const e = new Engine(defs, handlers, emptyState()); let count = 0;
+  const e = new Engine(defs, handlers, emptyState()); let count = 0; e.replay = true;
   const order = [...d.r].sort((a, b) => Number(b?.d === e.scopeDef.id) - Number(a?.d === e.scopeDef.id)), made: [ReturnType<Engine['create']>, Packed['r'][number]][] = [];
   for (const r of order) {
     const def = e.def(text(r.d)), tags = Object.fromEntries(Object.entries(r.t ?? {}).slice(0, 50).map(([k, v]) => [text(k, 512), text(v, 256)]));
@@ -55,7 +55,7 @@ export function rebuild(d: Packed, defs: Engine['defs'], handlers: Engine['handl
   }
   // Items next: a subnet can name a security group that came later in the list.
   for (const [x, r] of made) {
-    const add = (list: PackedChild[] | undefined, allowed: ChildDef[], path: string[]) => { for (const c of list ?? []) {
+    const add = (list: PackedChild[] | undefined, allowed: ChildDef[], path: string[]) => { const rank = (c: PackedChild) => allowed.findIndex((y) => y.id === c?.d); for (const c of [...(list ?? [])].sort((a, b) => rank(a) - rank(b))) { // A rule can name a probe made after it.
       if (++count > MAX_ITEMS * 5) throw new PortalError('This setup is too big.');
       const cd = allowed.find((y) => y.id === c.d); if (!cd) throw new PortalError('Unreadable setup.');
       e.addChild(x, cd.id, path, text(c.n), clean(cd.fields, c.p), 'portal'); add(c.c, cd.children, [...path, c.n]);

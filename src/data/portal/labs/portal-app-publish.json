@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-app-publish",
+  "title": "Publish your first web app",
+  "mode": "guided",
+  "exams": [
+    "AZ-900",
+    "AZ-104"
+  ],
+  "minutes": 8,
+  "objective": "Put a small website online without looking after a server.",
+  "wrap": "You picked a plan, put an app on it and deployed the code. Azure looks after the machines.",
+  "startState": [
+    "az group create -n rg-hello -l centralindia"
+  ],
+  "tasks": [
+    {
+      "text": "Create an App Service plan named **plan-hello**, size **Basic B1**, in rg-hello.",
+      "hint": "The plan is the computer your apps share. It is what you pay for.",
+      "cli": "az appservice plan create -n plan-hello -g rg-hello --sku B1 --is-linux",
+      "checks": [
+        {
+          "resource": "app-service-plan",
+          "name": "plan-hello",
+          "group": "rg-hello",
+          "props": {
+            "sku": "B1"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/create/app-service-plan",
+        "target": "f-name"
+      }
+    },
+    {
+      "text": "Create an app named **app-hello-0142** on plan-hello.",
+      "hint": "Under App Service plan, choose plan-hello instead of Create new.",
+      "cli": "az webapp create -n app-hello-0142 -g rg-hello --plan plan-hello --runtime NODE:24-lts",
+      "checks": [
+        {
+          "resource": "web-app",
+          "name": "app-hello-0142",
+          "group": "rg-hello",
+          "props": {
+            "plan": "plan-hello"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/create/web-app",
+        "target": "f-name"
+      }
+    },
+    {
+      "text": "Deploy **hello-v1.zip**.",
+      "hint": "Then use Open the site to see what visitors see.",
+      "cli": "az webapp deploy -n app-hello-0142 -g rg-hello --src-path hello-v1.zip --type zip",
+      "checks": [
+        {
+          "test": "app.openSite",
+          "resource": "web-app",
+          "name": "app-hello-0142",
+          "params": {
+            "url": "https://app-hello-0142.azurewebsites.net"
+          },
+          "expect": {
+            "ok": true,
+            "package": "hello-v1.zip"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/web-app",
+        "target": "act-deploy"
+      }
+    },
+    {
+      "text": "Turn on **HTTPS only**.",
+      "hint": "Visitors who type http:// are then sent to the safe address.",
+      "cli": "az webapp update -n app-hello-0142 -g rg-hello --https-only true",
+      "checks": [
+        {
+          "resource": "web-app",
+          "name": "app-hello-0142",
+          "props": {
+            "httpsOnly": true
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/web-app/settings",
+        "target": "f-httpsOnly"
+      }
+    }
+  ]
+}

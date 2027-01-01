@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-vault-access-denied",
+  "title": "Fix an access denied error",
+  "mode": "break-fix",
+  "exams": [
+    "AZ-104",
+    "SC-500"
+  ],
+  "minutes": 8,
+  "objective": "app-billing-0142 has an identity, a role on the vault and a Key Vault reference, yet the site answers 500. Get it working. The app must not be able to change secrets.",
+  "wrap": "Key Vault Reader sounds right, but it only shows names and settings. Key Vault Secrets User is the one that reads values.",
+  "startState": [
+    "az group create -n rg-billing -l centralindia",
+    "az appservice plan create -n plan-billing -g rg-billing --sku B1 --is-linux",
+    "az webapp create -n app-billing-0142 -g rg-billing --plan plan-billing --runtime NODE:24-lts",
+    "az webapp deploy -n app-billing-0142 -g rg-billing --src-path shop.zip --type zip",
+    "az keyvault create -n kv-billing-0142 -g rg-billing",
+    "az role assignment create --assignee you@practice.example --role \"Key Vault Secrets Officer\" --scope /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-billing/providers/Microsoft.KeyVault/vaults/kv-billing-0142",
+    "az keyvault secret set --vault-name kv-billing-0142 -n db-password --value Practice-Only-Green-77",
+    "az webapp identity assign -n app-billing-0142 -g rg-billing",
+    "az role assignment create --assignee 00000000-0000-0000-0000-0000e1458dba --role \"Key Vault Reader\" --scope /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-billing/providers/Microsoft.KeyVault/vaults/kv-billing-0142",
+    "az webapp config appsettings set -n app-billing-0142 -g rg-billing --settings DB_PASSWORD=\"@Microsoft.KeyVault(VaultName=kv-billing-0142;SecretName=db-password)\""
+  ],
+  "tasks": [
+    {
+      "text": "Make **app-billing-0142** answer visitors again, with the password still in the vault and read-only access.",
+      "hint": "Open the site, then run Check who can read on the vault as the app.",
+      "cli": "az role assignment create --assignee 00000000-0000-0000-0000-0000e1458dba --role \"Key Vault Secrets User\" --scope /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-billing/providers/Microsoft.KeyVault/vaults/kv-billing-0142",
+      "checks": [
+        {
+          "test": "app.openSite",
+          "resource": "web-app",
+          "name": "app-billing-0142",
+          "params": {
+            "url": "https://app-billing-0142.azurewebsites.net"
+          },
+          "expect": {
+            "ok": true,
+            "from": "Key Vault"
+          }
+        },
+        {
+          "test": "vault.readSecret",
+          "resource": "key-vault",
+          "name": "kv-billing-0142",
+          "params": {
+            "who": "app-billing-0142 (app identity)",
+            "secret": "db-password"
+          },
+          "expect": {
+            "ok": true,
+            "canWrite": false
+          }
+        }
+      ]
+    }
+  ]
+}

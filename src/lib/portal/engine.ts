@@ -20,7 +20,7 @@ export class PortalError extends Error { constructor(message: string, public cod
 export interface Problem { field: string; message: string; code?: string }
 export interface Result { ok: boolean; title: string; text: string; code?: string; rows?: Record<string, string>[]; data?: Record<string, string | number | boolean> }
 export interface Fact { label: string; value: string }
-export interface HandlerCtx { engine: Engine; res: ResourceState; params: Props; path?: string[]; via?: Via }
+export interface HandlerCtx { engine: Engine; res: ResourceState; params: Props; path?: string[]; via?: Via; /** What an `access` handler is asked about. */ op?: 'list' | 'read' | 'write' }
 export type Handler = (c: HandlerCtx) => Result | void;
 
 export const eq = (a = '', b = '') => a.toLowerCase() === b.toLowerCase();
@@ -32,6 +32,8 @@ export const visible = (f: FieldDef, p: Props) => !f.dependsOn || (f.dependsOn.n
 const fill = (s: string, name: string, user = '') => s.replaceAll('{name}', name).replaceAll('{user}', user);
 
 export class Engine {
+  /** True while a saved setup is rebuilt: the person who made it already had the access. */
+  replay = false;
   constructor(public defs: Map<string, ResourceDef>, public handlers: Map<string, Handler>, public state: State, private changed: () => void = () => {}) {}
 
   /* ---------- lookups ---------- */
@@ -88,6 +90,27 @@ export class Engine {
       { principal: ME, role: 'Owner', from: 'Subscription', inherited: true },
     ];
   }
+  /* ---------- who can hold a role ---------- */
+  /** Resources that have an identity of their own, by the name a role assignment shows. */
+  identityOf(r: ResourceState) { return allFields(this.def(r.def)).some((f) => f.principal && r.props[f.id] === true) ? `${r.name} (app identity)` : ''; }
+  principals(): string[] { return [ME, ...PEOPLE, ...this.list().map((r) => this.identityOf(r)).filter(Boolean)]; }
+  /** A dummy object ID, always the same for the same name. */
+  principalId(who: string) { let h = 2166136261; for (let i = 0; i < who.length; i++) h = Math.imul(h ^ who.charCodeAt(i), 16777619); return `00000000-0000-0000-0000-0000${(h >>> 0).toString(16).padStart(8, '0')}`; }
+  /** Roles you can give here. A group offers them all, because they reach everything inside it. */
+  rolesFor(r: ResourceState) { return [...ROLES, ...(this.isScope(r) ? [...new Set([...this.defs.values()].flatMap((d) => d.roles))] : this.def(r.def).roles)]; }
+  hasRole(r: ResourceState, who: string, roles: string[]) { return this.rolesOn(r).some((x) => x.principal === who && roles.includes(x.role)); }
+  assertAccess(r: ResourceState, c: ChildDef, op: 'list' | 'read' | 'write') {
+    const no = c.access && !this.replay && this.handler(c.access)({ engine: this, res: r, params: {}, op });
+    if (no && !no.ok) throw new PortalError(no.text, no.code);
+  }
+  /** Options of a `source` field. */
+  choices(f: FieldDef, r?: ResourceState): string[] {
+    const [kind, of] = (f.source ?? '').split(':');
+    return kind === 'principals' ? this.principals() : !r ? [] : kind === 'items' ? r.children.filter((c) => c.def === of).map((c) => c.name) : kind === 'prop' ? [String(r.props[of])] : [];
+  }
+  private assertChoices(r: ResourceState, fields: FieldDef[], p: Props) {
+    for (const f of fields) if (f.source && p[f.id] && !this.choices(f, r).includes(String(p[f.id]))) throw new PortalError(`${f.label}: '${p[f.id]}' doesn't exist${f.source === 'principals' ? ' here' : ` in '${r.name}'`}.`, undefined, f.id);
+  }
   private blocked(r: ResourceState, what: 'write' | 'delete', locks: { from: string }[]): PortalError {
     const scopes = [...new Set(locks.map((l) => `'${l.from}'`))].join(', ');
     return new PortalError(`The scope '${this.armId(r)}' cannot perform ${what} operation because following scope(s) are locked: ${scopes}. Please remove the lock and try again.`, 'ScopeLocked');
@@ -117,7 +140,7 @@ export class Engine {
       if (!visible(f, p) || f.system) continue;
       const v = p[f.id], bad = (message: string, code?: string) => out.push({ field: f.id, message, code });
       if (v === undefined || v === '') { if (f.required) bad(`${f.label} is required.`); continue; }
-      if (f.type === 'select' && !f.options!.some((o) => o.value === v)) bad(`'${v}' isn't offered here. Choose ${f.options!.map((o) => o.value).join(', ')}.`);
+      if (f.type === 'select' && f.options && !f.options.some((o) => o.value === v)) bad(`'${v}' isn't offered here. Choose ${f.options!.map((o) => o.value).join(', ')}.`);
       if (f.type === 'number' && (Number.isNaN(Number(v)) || Number(v) < (f.validation?.min ?? -Infinity) || Number(v) > (f.validation?.max ?? Infinity))) bad(f.validation?.message ?? 'Enter a number.');
       if (f.validation?.pattern && !new RegExp(f.validation.pattern).test(String(v))) bad(f.validation.message);
       if (f.type === 'reference' && !f.allowNew && !bare) { const t = this.target(f, fields, p, group); if (f.child ? t && !t.children.some((c) => c.def === f.child!.id && c.name === v) : !t) bad(`'${v}' doesn't exist yet. Create it first.`, 'InvalidResourceReference'); }
@@ -277,13 +300,17 @@ export class Engine {
     return this.op(`${c.createLabel ?? 'Create'} ${c.name.toLowerCase()}`, `${r.name}/${[...parent, name].join('/')}`, r.group, via, () => {
       if (!new RegExp(c.nameRule).test(name)) throw new PortalError(c.nameError.text, c.nameError.code, 'name');
       const list = this.siblings(r, parent);
-      if (list.some((x) => x.name === name)) throw new PortalError(`'${name}' already exists.`, 'Conflict', 'name');
+      const old = list.find((x) => x.name === name);
+      if (old && !c.upsert) throw new PortalError(`'${name}' already exists.`, 'Conflict', 'name');
       if (c.planes.create === 'control') this.assertWrite(r);
-      const all = this.canon(c.fields, { ...defaults(c.fields), ...props }, r.group);
+      this.assertAccess(r, c, 'write');
+      const all = this.canon(c.fields, { ...defaults(c.fields), ...old?.props, ...props }, r.group);
       if (c.builtIn.some((x) => eq(x.name, name))) throw new PortalError(`'${name}' is the name of a default ${c.name.toLowerCase()}.`, undefined, 'name');
       const bad = this.fieldProblems(c.fields, all, r.group)[0];
       if (bad) throw new PortalError(bad.message, bad.code, bad.field);
+      this.assertChoices(r, c.fields, all);
       this.guard(c, r, all, [...parent, name]);
+      if (old) { old.props = all; return old; }
       const x: ChildState = { def: c.id, name, props: all, children: [], created: Date.now() };
       list.push(x);
       return x;
@@ -293,8 +320,10 @@ export class Engine {
     return this.op('Update item', `${r.name}/${path.join('/')}`, r.group, via, () => {
       const x = this.needChild(r, path), c = this.childDef(this.def(r.def), x.def);
       if (c.planes.update === 'control') this.assertWrite(r);
+      this.assertAccess(r, c, 'write');
       const next = this.canon(c.fields, { ...x.props, ...patch }, r.group); patch = Object.fromEntries(Object.keys(patch).map((k) => [k, next[k]]));
       this.checkChange(c.fields, x.props, patch, r.group);
+      this.assertChoices(r, c.fields, next);
       this.guard(c, r, next, path);
       Object.assign(x.props, patch);
       return x;
@@ -304,7 +333,9 @@ export class Engine {
     this.op('Delete item', `${r.name}/${path.join('/')}`, r.group, via, () => {
       const x = this.needChild(r, path), c = this.childDef(this.def(r.def), x.def);
       if (c.planes.delete === 'control') this.assertDelete(r);
-      this.assertUnused(c.inUseError, x.name, this.usersOf(r, x.name));
+      this.assertAccess(r, c, 'write');
+      const mates = r.children.filter((y) => this.childDef(this.def(r.def), y.def).fields.some((f) => f.source === `items:${c.id}` && y.props[f.id] === x.name)).map((y) => ({ label: y.name }));
+      this.assertUnused(c.inUseError, x.name, [...this.usersOf(r, x.name), ...mates]);
       const list = this.siblings(r, path.slice(0, -1));
       list.splice(list.indexOf(x), 1);
     });
@@ -318,6 +349,7 @@ export class Engine {
       if (a.plane === 'control') this.assertWrite(r);
       const p = { ...defaults(a.fields), ...params }, bad = this.fieldProblems(a.fields, p)[0];
       if (bad) throw new PortalError(bad.message, bad.code, bad.field);
+      this.assertChoices(r, a.fields, p);
       const move = this.def(r.def).states?.changes.find((c) => c.action === a.id);
       // Azure accepts "start" for something that already runs. Nothing changes.
       if (move && move.to === r.state && !move.from.includes(r.state)) return { ok: true, title: a.label, text: `${r.name} is already in that state. Nothing changed.` };

@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-lb-exam",
+  "title": "Load Balancer exam",
+  "mode": "exam",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 20,
+  "objective": "A travel site needs to stay up when one server fails. The network and two servers exist. Build the rest to the list below. Hints and commands are off.",
+  "wrap": "Visitors get in on one port, both servers share the work, and a broken server is skipped.",
+  "startState": [
+    "az group create -n rg-travel -l westeurope",
+    "az network vnet create -n vnet-travel -g rg-travel --address-prefixes 10.0.0.0/16 --subnet-name web --subnet-prefixes 10.0.1.0/24",
+    "az vm create -n vm-web1 -g rg-travel --image Ubuntu2404 --size Standard_B2ls_v2 --vnet-name vnet-travel --subnet web --public-ip-address \"\" --nsg \"\"",
+    "az vm create -n vm-web2 -g rg-travel --image Ubuntu2404 --size Standard_B2ls_v2 --vnet-name vnet-travel --subnet web --public-ip-address \"\" --nsg \"\"",
+    "az network nsg create -n nsg-web -g rg-travel"
+  ],
+  "tasks": [
+    {
+      "text": "In **rg-travel**, create a public load balancer named **lb-travel** with a backend pool named **pool-web**.",
+      "cli": "az network lb create -n lb-travel -g rg-travel --sku Standard --public-ip-address ip-travel --frontend-ip-name frontend --backend-pool-name pool-web",
+      "checks": [
+        {
+          "resource": "load-balancer",
+          "name": "lb-travel",
+          "group": "rg-travel"
+        },
+        {
+          "child": [
+            "pool-web"
+          ],
+          "of": "load-balancer",
+          "in": "rg-travel"
+        }
+      ]
+    },
+    {
+      "text": "**vm-web1** is in pool-web.",
+      "cli": "az network nic ip-config address-pool add -g rg-travel --lb-name lb-travel --address-pool pool-web --nic-name vm-web1VMNic --ip-config-name ipconfig1",
+      "checks": [
+        {
+          "child": [
+            "pool-web",
+            "vm-web1VMNic"
+          ],
+          "of": "load-balancer",
+          "in": "rg-travel"
+        }
+      ]
+    },
+    {
+      "text": "**vm-web2** is in pool-web.",
+      "cli": "az network nic ip-config address-pool add -g rg-travel --lb-name lb-travel --address-pool pool-web --nic-name vm-web2VMNic --ip-config-name ipconfig1",
+      "checks": [
+        {
+          "child": [
+            "pool-web",
+            "vm-web2VMNic"
+          ],
+          "of": "load-balancer",
+          "in": "rg-travel"
+        }
+      ]
+    },
+    {
+      "text": "An **HTTP** health probe checks the page **/** on port **80**.",
+      "cli": "az network lb probe create -g rg-travel --lb-name lb-travel -n probe-web --protocol Http --port 80 --path /",
+      "checks": [
+        {
+          "test": "lb.hasProbe",
+          "resource": "load-balancer",
+          "name": "lb-travel",
+          "params": {
+            "protocol": "Http",
+            "port": "80",
+            "path": "/"
+          },
+          "expect": {
+            "ok": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "A rule sends port **80** to the pool and **uses the probe**.",
+      "cli": "az network lb rule create -g rg-travel --lb-name lb-travel -n rule-web --protocol Tcp --frontend-port 80 --backend-port 80 --backend-pool-name pool-web --probe-name probe-web",
+      "checks": [
+        {
+          "test": "lb.health",
+          "resource": "load-balancer",
+          "name": "lb-travel",
+          "params": {},
+          "expect": {
+            "ok": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "**nsg-web** protects the subnet **web**.",
+      "cli": "az network vnet subnet update -g rg-travel --vnet-name vnet-travel -n web --network-security-group nsg-web",
+      "checks": [
+        {
+          "child": [
+            "web"
+          ],
+          "of": "virtual-network",
+          "in": "rg-travel",
+          "props": {
+            "nsg": "nsg-web"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Visitors from the internet get an answer on port 80 from **both servers**.",
+      "cli": "az network nsg rule create -g rg-travel --nsg-name nsg-web -n allow-http --priority 100 --destination-port-ranges 80 --protocol Tcp",
+      "checks": [
+        {
+          "test": "lb.send",
+          "resource": "load-balancer",
+          "name": "lb-travel",
+          "params": {
+            "source": "203.0.113.200",
+            "port": "80"
+          },
+          "expect": {
+            "ok": true,
+            "servers": 2
+          }
+        }
+      ]
+    }
+  ],
+  "timeLimit": 20
+}

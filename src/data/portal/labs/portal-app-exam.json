@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-app-exam",
+  "title": "App Service exam",
+  "mode": "exam",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 20,
+  "objective": "An insurance team is moving its claims site to App Service. Build it to the list below. Hints and commands are off.",
+  "wrap": "Two instances, safe addresses, a slot for the next release and an identity: that is a site ready for real work.",
+  "startState": [
+    "az group create -n rg-claims -l westeurope"
+  ],
+  "tasks": [
+    {
+      "text": "In **rg-claims**, create a plan named **plan-claims**, size **Standard S1**, with **2 instances**.",
+      "cli": "az appservice plan create -n plan-claims -g rg-claims --sku S1 --number-of-workers 2 --is-linux",
+      "checks": [
+        {
+          "resource": "app-service-plan",
+          "name": "plan-claims",
+          "group": "rg-claims",
+          "props": {
+            "sku": "S1",
+            "workers": 2
+          }
+        }
+      ]
+    },
+    {
+      "text": "Create a **.NET 10** app named **app-claims-0142** on that plan.",
+      "cli": "az webapp create -n app-claims-0142 -g rg-claims --plan plan-claims --runtime DOTNETCORE:10.0",
+      "checks": [
+        {
+          "resource": "web-app",
+          "name": "app-claims-0142",
+          "group": "rg-claims",
+          "props": {
+            "plan": "plan-claims",
+            "runtime": "DOTNETCORE:10.0"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Visitors on plain HTTP are **sent to HTTPS**.",
+      "cli": "az webapp update -n app-claims-0142 -g rg-claims --https-only true",
+      "checks": [
+        {
+          "resource": "web-app",
+          "name": "app-claims-0142",
+          "props": {
+            "httpsOnly": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "**Production** runs hello-v1.zip.",
+      "cli": "az webapp deploy -n app-claims-0142 -g rg-claims --src-path hello-v1.zip --type zip",
+      "checks": [
+        {
+          "test": "app.openSite",
+          "resource": "web-app",
+          "name": "app-claims-0142",
+          "params": {
+            "url": "https://app-claims-0142.azurewebsites.net"
+          },
+          "expect": {
+            "ok": true,
+            "package": "hello-v1.zip"
+          }
+        }
+      ]
+    },
+    {
+      "text": "A slot named **staging** exists.",
+      "cli": "az webapp deployment slot create -n app-claims-0142 -g rg-claims --slot staging",
+      "checks": [
+        {
+          "child": [
+            "staging"
+          ],
+          "of": "web-app",
+          "in": "rg-claims"
+        }
+      ]
+    },
+    {
+      "text": "**staging** runs hello-v2.zip.",
+      "cli": "az webapp deploy -n app-claims-0142 -g rg-claims --src-path hello-v2.zip --type zip --slot staging",
+      "checks": [
+        {
+          "test": "app.openSite",
+          "resource": "web-app",
+          "name": "app-claims-0142",
+          "params": {
+            "url": "https://app-claims-0142-staging.azurewebsites.net"
+          },
+          "expect": {
+            "ok": true,
+            "package": "hello-v2.zip"
+          }
+        }
+      ]
+    },
+    {
+      "text": "The app can sign in to other services **without a password**.",
+      "cli": "az webapp identity assign -n app-claims-0142 -g rg-claims",
+      "checks": [
+        {
+          "resource": "web-app",
+          "name": "app-claims-0142",
+          "props": {
+            "identity": true
+          }
+        }
+      ]
+    }
+  ],
+  "timeLimit": 20
+}

@@ -3,7 +3,7 @@
  * both use it. A path ending in [] is an array; a reference becomes { id: … }.
  */
 import type { Engine } from './engine';
-import { allFields } from './engine';
+import { allFields, visible } from './engine';
 import type { FieldDef } from './schema';
 import type { Props, ResourceState } from './store';
 
@@ -11,7 +11,7 @@ import type { Props, ResourceState } from './store';
 class Raw { constructor(public s: string) {} }
 type Value = string | number | boolean | Raw | Tree | Value[];
 interface Tree { [k: string]: Value }
-type Link = (to: ResourceState, item?: { type: string; name: string }) => string | Raw;
+type Link = (to: ResourceState, item?: { type: string; name: string }, /** The link starts and ends in the same resource. */ self?: boolean) => string | Raw;
 
 function put(t: Tree, path: string, v: Value) {
   const keys = path.split('.'), last = keys.pop()!;
@@ -19,13 +19,15 @@ function put(t: Tree, path: string, v: Value) {
   for (const k of keys) at = (k.endsWith('[]') ? ((at[k.slice(0, -2)] ??= [{}]) as Tree[])[0] : (at[k] ??= {})) as Tree;
   if (last.endsWith('[]')) at[last.slice(0, -2)] = [v]; else at[last] = v;
 }
-function fieldsInto(e: Engine, t: Tree, fields: FieldDef[], p: Props, group: string, link: Link) {
+function fieldsInto(e: Engine, t: Tree, fields: FieldDef[], p: Props, group: string, link: Link, self: ResourceState) {
   for (const f of fields) {
     const v = p[f.id];
-    if (v === undefined || v === '') continue;
+    if (v === undefined || v === '' || !visible(f, p)) continue;
+    if (v === true) for (const [k, x] of Object.entries(f.armTrue ?? {})) put(t, k, x);
     for (const [k, x] of Object.entries(f.options?.find((o) => o.value === v)?.arm ?? {})) put(t, k, x);
     if (!f.arm) continue;
-    if (f.type === 'reference' && !f.armOwned) {
+    if (f.armItem) put(t, f.arm, { id: link(self, { type: f.armItem, name: String(v) }, true) as Value });
+    else if (f.type === 'reference' && !f.armOwned) {
       const to = e.target(f, fields, p, group); if (!to) continue;
       const item = f.child && { type: e.childDef(e.def(to.def), f.child.id).arm!.split('.').pop()!, name: String(v) };
       put(t, f.arm, { id: link(to, item) as Value });
@@ -36,8 +38,8 @@ function fieldsInto(e: Engine, t: Tree, fields: FieldDef[], p: Props, group: str
 function tree(e: Engine, r: ResourceState, link: Link): Tree {
   const d = e.def(r.def), t: Tree = {};
   for (const [p, v] of Object.entries(d.armFixed)) put(t, p, typeof v === 'string' ? v.replaceAll('{name}', r.name) : v);
-  fieldsInto(e, t, allFields(d), r.props, r.group, link);
-  for (const c of d.children) if (c.arm && r.children.some((x) => x.def === c.id)) put(t, c.arm, r.children.filter((x) => x.def === c.id).map((x) => { const i: Tree = { name: x.name }; fieldsInto(e, i, c.fields, x.props, r.group, link); return i; }));
+  fieldsInto(e, t, allFields(d), r.props, r.group, link, r);
+  for (const c of d.children) if (c.arm && r.children.some((x) => x.def === c.id)) put(t, c.arm, r.children.filter((x) => x.def === c.id).map((x) => { const i: Tree = { name: x.name }; fieldsInto(e, i, c.fields, x.props, r.group, link, r); return i; }));
   return t;
 }
 /** What `az … show` prints: the same tree with every "properties" level folded away. */
@@ -59,8 +61,9 @@ export function bicepFor(e: Engine, r: ResourceState): string {
   const owned = new Set(all.flatMap((x) => { const f = allFields(e.def(x.def)); return f.filter((y) => y.armOwned).map((y) => e.target(y, f, x.props, x.group)); }));
   const items = all.filter((x) => !owned.has(x)), names = new Map<ResourceState, string>(), seen: Record<string, number> = {};
   for (const x of items) { const s = x.def.replace(/-(\w)/g, (_, c) => c.toUpperCase()), n = (seen[s] = (seen[s] ?? 0) + 1); names.set(x, n > 1 ? `${s}${n}` : s); }
-  const link: Link = (to, item) => {
-    const sym = names.get(to);
+  const link: Link = (to, item, self) => {
+    // A resource can't use its own symbol, so a link to itself is spelled out.
+    const sym = self ? undefined : names.get(to);
     if (sym) return new Raw(item ? `'\${${sym}.id}/${item.type}/${item.name}'` : `${sym}.id`);
     return new Raw(`resourceId(${[...(to.group === (e.isScope(r) ? r.name : r.group) ? [] : [to.group]), `${e.def(to.def).armType}${item ? `/${item.type}` : ''}`, to.name, ...(item ? [item.name] : [])].map(q).join(', ')})`);
   };

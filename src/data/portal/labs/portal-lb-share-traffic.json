@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-lb-share-traffic",
+  "title": "Share traffic between two web servers",
+  "mode": "guided",
+  "exams": [
+    "AZ-900",
+    "AZ-104"
+  ],
+  "minutes": 12,
+  "objective": "Two web servers are ready, and neither has a public address. Put a load balancer in front so they share the visitors.",
+  "wrap": "Address, pool, probe, rule. Every load balancer you meet is made of those four pieces.",
+  "startState": [
+    "az group create -n rg-shop -l centralindia",
+    "az network vnet create -n vnet-shop -g rg-shop --address-prefixes 10.0.0.0/16 --subnet-name web --subnet-prefixes 10.0.1.0/24",
+    "az network nsg create -n nsg-web -g rg-shop",
+    "az network nsg rule create -g rg-shop --nsg-name nsg-web -n allow-http --priority 100 --destination-port-ranges 80 --protocol Tcp",
+    "az network vnet subnet update -g rg-shop --vnet-name vnet-shop -n web --network-security-group nsg-web",
+    "az vm create -n vm-web1 -g rg-shop --image Ubuntu2404 --size Standard_B2ls_v2 --vnet-name vnet-shop --subnet web --public-ip-address \"\" --nsg \"\"",
+    "az vm create -n vm-web2 -g rg-shop --image Ubuntu2404 --size Standard_B2ls_v2 --vnet-name vnet-shop --subnet web --public-ip-address \"\" --nsg \"\""
+  ],
+  "tasks": [
+    {
+      "text": "Create a load balancer named **lb-shop** in rg-shop, with a backend pool named **pool-web**.",
+      "hint": "The form suggests pool-web for you, on the Frontend and pool tab.",
+      "cli": "az network lb create -n lb-shop -g rg-shop --sku Standard --public-ip-address ip-shop --frontend-ip-name frontend --backend-pool-name pool-web",
+      "checks": [
+        {
+          "resource": "load-balancer",
+          "name": "lb-shop",
+          "group": "rg-shop"
+        },
+        {
+          "child": [
+            "pool-web"
+          ],
+          "of": "load-balancer",
+          "in": "rg-shop"
+        }
+      ],
+      "show": {
+        "route": "#/create/load-balancer",
+        "target": "f-name"
+      }
+    },
+    {
+      "text": "Add the first server, **vm-web1**, to pool-web.",
+      "hint": "A server joins with its network interface, vm-web1VMNic.",
+      "cli": "az network nic ip-config address-pool add -g rg-shop --lb-name lb-shop --address-pool pool-web --nic-name vm-web1VMNic --ip-config-name ipconfig1",
+      "checks": [
+        {
+          "child": [
+            "pool-web",
+            "vm-web1VMNic"
+          ],
+          "of": "load-balancer",
+          "in": "rg-shop"
+        }
+      ],
+      "show": {
+        "route": "#/first/load-balancer/pool/pool-web",
+        "target": "new-child"
+      }
+    },
+    {
+      "text": "Add **vm-web2** too.",
+      "hint": "The same way, with vm-web2VMNic.",
+      "cli": "az network nic ip-config address-pool add -g rg-shop --lb-name lb-shop --address-pool pool-web --nic-name vm-web2VMNic --ip-config-name ipconfig1",
+      "checks": [
+        {
+          "child": [
+            "pool-web",
+            "vm-web2VMNic"
+          ],
+          "of": "load-balancer",
+          "in": "rg-shop"
+        }
+      ],
+      "show": {
+        "route": "#/first/load-balancer/pool/pool-web",
+        "target": "new-child"
+      }
+    },
+    {
+      "text": "Add a health probe for **HTTP** on port **80**.",
+      "hint": "Name it probe-web. Keep the path /.",
+      "cli": "az network lb probe create -g rg-shop --lb-name lb-shop -n probe-web --protocol Http --port 80 --path /",
+      "checks": [
+        {
+          "test": "lb.hasProbe",
+          "resource": "load-balancer",
+          "name": "lb-shop",
+          "params": {
+            "protocol": "Http",
+            "port": "80"
+          },
+          "expect": {
+            "ok": true
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/load-balancer/probe",
+        "target": "new-child"
+      }
+    },
+    {
+      "text": "Add a rule that sends port **80** to pool-web, **with the probe**.",
+      "hint": "Name it rule-web. Then run Send visitors.",
+      "cli": "az network lb rule create -g rg-shop --lb-name lb-shop -n rule-web --protocol Tcp --frontend-port 80 --backend-port 80 --backend-pool-name pool-web --probe-name probe-web",
+      "checks": [
+        {
+          "test": "lb.send",
+          "resource": "load-balancer",
+          "name": "lb-shop",
+          "params": {
+            "source": "203.0.113.200",
+            "port": "80"
+          },
+          "expect": {
+            "ok": true,
+            "servers": 2
+          }
+        },
+        {
+          "test": "lb.health",
+          "resource": "load-balancer",
+          "name": "lb-shop",
+          "params": {},
+          "expect": {
+            "ok": true
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/load-balancer/rule",
+        "target": "new-child"
+      }
+    }
+  ]
+}

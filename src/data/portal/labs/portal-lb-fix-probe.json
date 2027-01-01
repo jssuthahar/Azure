@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-lb-fix-probe",
+  "title": "Fix a health probe that always fails",
+  "mode": "break-fix",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 8,
+  "objective": "Both servers behind lb-blog are running and the website works, yet nobody gets an answer through the load balancer. Find out why, and fix it. Keep the health probe.",
+  "wrap": "The probe knocked on a port where nothing listens, so the load balancer believed both servers were down.",
+  "startState": [
+    "az group create -n rg-blog -l northeurope",
+    "az network vnet create -n vnet-blog -g rg-blog --address-prefixes 10.0.0.0/16 --subnet-name web --subnet-prefixes 10.0.1.0/24",
+    "az network nsg create -n nsg-web -g rg-blog",
+    "az network nsg rule create -g rg-blog --nsg-name nsg-web -n allow-http --priority 100 --destination-port-ranges 80 --protocol Tcp",
+    "az network vnet subnet update -g rg-blog --vnet-name vnet-blog -n web --network-security-group nsg-web",
+    "az vm create -n vm-b1 -g rg-blog --image Ubuntu2404 --size Standard_B2ls_v2 --vnet-name vnet-blog --subnet web --public-ip-address \"\" --nsg \"\"",
+    "az vm create -n vm-b2 -g rg-blog --image Ubuntu2404 --size Standard_B2ls_v2 --vnet-name vnet-blog --subnet web --public-ip-address \"\" --nsg \"\"",
+    "az network lb create -n lb-blog -g rg-blog --sku Standard --public-ip-address ip-blog --frontend-ip-name frontend --backend-pool-name pool-web",
+    "az network nic ip-config address-pool add -g rg-blog --lb-name lb-blog --address-pool pool-web --nic-name vm-b1VMNic --ip-config-name ipconfig1",
+    "az network nic ip-config address-pool add -g rg-blog --lb-name lb-blog --address-pool pool-web --nic-name vm-b2VMNic --ip-config-name ipconfig1",
+    "az network lb probe create -g rg-blog --lb-name lb-blog -n probe-web --protocol Http --port 8080 --path /",
+    "az network lb rule create -g rg-blog --lb-name lb-blog -n rule-web --protocol Tcp --frontend-port 80 --backend-port 80 --backend-pool-name pool-web --probe-name probe-web"
+  ],
+  "tasks": [
+    {
+      "text": "Get visitors through **lb-blog** to both servers, with the probe still in use.",
+      "hint": "Run Check server health and read the reason.",
+      "cli": "az network lb probe update -g rg-blog --lb-name lb-blog -n probe-web --port 80",
+      "checks": [
+        {
+          "test": "lb.send",
+          "resource": "load-balancer",
+          "name": "lb-blog",
+          "params": {
+            "source": "203.0.113.200",
+            "port": "80"
+          },
+          "expect": {
+            "ok": true,
+            "servers": 2
+          }
+        },
+        {
+          "test": "lb.health",
+          "resource": "load-balancer",
+          "name": "lb-blog",
+          "params": {},
+          "expect": {
+            "ok": true
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,444 @@
+{
+  "schemaVersion": 1,
+  "id": "load-balancer",
+  "name": "Load balancer",
+  "plural": "Load balancers",
+  "category": "Networking",
+  "icon": "network",
+  "summary": "Shares traffic between VMs and skips the ones that are down.",
+  "armType": "Microsoft.Network/loadBalancers",
+  "apiVersion": "2026-05-01",
+  "cliGroup": "network lb",
+  "parentFlag": "--lb-name",
+  "cliConfirm": false,
+  "nameRule": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?$",
+  "nameScope": "resourceGroup",
+  "nameError": {
+    "text": "Use 1 to 80 letters, numbers, underscores, periods or hyphens. Start with a letter or number, and end with one or an underscore."
+  },
+  "nameExample": "lb-web",
+  "tabs": [
+    {
+      "id": "basics",
+      "label": "Basics",
+      "fields": [
+        {
+          "id": "sku",
+          "label": "SKU",
+          "type": "select",
+          "default": "Standard",
+          "options": [
+            {
+              "value": "Standard",
+              "label": "Standard"
+            }
+          ],
+          "cli": "--sku",
+          "arm": "sku.name",
+          "editable": false,
+          "help": "Basic was retired on 30 September 2025."
+        }
+      ]
+    },
+    {
+      "id": "frontend",
+      "label": "Frontend and pool",
+      "fields": [
+        {
+          "id": "frontendName",
+          "label": "Frontend name",
+          "type": "text",
+          "required": true,
+          "default": "frontend",
+          "cliDefault": "LoadBalancerFrontEnd",
+          "cli": "--frontend-ip-name",
+          "arm": "properties.frontendIPConfigurations[].name",
+          "editable": false,
+          "validation": {
+            "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?$",
+            "message": "Use 1 to 80 letters, numbers, underscores, periods or hyphens. Start with a letter or number, and end with one or an underscore."
+          }
+        },
+        {
+          "id": "publicIp",
+          "label": "Public IP address",
+          "type": "reference",
+          "ref": "public-ip",
+          "allowNew": true,
+          "required": true,
+          "default": "(new)",
+          "cli": "--public-ip-address",
+          "arm": "properties.frontendIPConfigurations[].properties.publicIPAddress",
+          "editable": false,
+          "help": "The address visitors use. This simulator makes public load balancers only."
+        },
+        {
+          "id": "poolName",
+          "label": "Backend pool name",
+          "type": "text",
+          "default": "pool-web",
+          "cliDefault": "",
+          "cli": "--backend-pool-name",
+          "createOnly": true,
+          "validation": {
+            "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?$",
+            "message": "Use 1 to 80 letters, numbers, underscores, periods or hyphens. Start with a letter or number, and end with one or an underscore."
+          },
+          "help": "Add servers to it after you create the load balancer."
+        }
+      ]
+    }
+  ],
+  "children": [
+    {
+      "id": "pool",
+      "name": "Backend pool",
+      "plural": "Backend pools",
+      "cliGroup": "network lb address-pool",
+      "parentFlag": "--address-pool",
+      "cliOnly": [
+        "create",
+        "list",
+        "show",
+        "delete"
+      ],
+      "planes": {
+        "create": "control",
+        "update": "control",
+        "delete": "control"
+      },
+      "nameRule": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?$",
+      "nameError": {
+        "text": "Use 1 to 80 letters, numbers, underscores, periods or hyphens. Start with a letter or number, and end with one or an underscore."
+      },
+      "nameExample": "pool-web",
+      "about": "The servers that share the traffic. They must be in one virtual network.",
+      "inUseError": {
+        "text": "Backend pool {name} is still used by: {user}."
+      },
+      "arm": "properties.backendAddressPools",
+      "children": [
+        {
+          "id": "member",
+          "name": "Server",
+          "plural": "Servers",
+          "cliGroup": "network nic ip-config address-pool",
+          "nameFlag": "--nic-name",
+          "nameFrom": "network-interface",
+          "createVerb": "add",
+          "deleteVerb": "remove",
+          "createLabel": "Add server",
+          "cliOnly": [
+            "create",
+            "delete"
+          ],
+          "ignoredFlags": [
+            "--ip-config-name"
+          ],
+          "planes": {
+            "create": "control",
+            "update": "control",
+            "delete": "control"
+          },
+          "nameRule": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?$",
+          "nameError": {
+            "text": "Choose the network interface of a VM."
+          },
+          "nameExample": "vm-web1VMNic",
+          "guard": "lb.memberGuard"
+        }
+      ]
+    },
+    {
+      "id": "probe",
+      "name": "Health probe",
+      "plural": "Health probes",
+      "cliGroup": "network lb probe",
+      "planes": {
+        "create": "control",
+        "update": "control",
+        "delete": "control"
+      },
+      "nameRule": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?$",
+      "nameError": {
+        "text": "Use 1 to 80 letters, numbers, underscores, periods or hyphens. Start with a letter or number, and end with one or an underscore."
+      },
+      "nameExample": "probe-web",
+      "guard": "lb.probeGuard",
+      "about": "A probe knocks on each server every few seconds. A server that doesn't answer gets no new visitors.",
+      "inUseError": {
+        "text": "Health probe {name} is still used by: {user}."
+      },
+      "arm": "properties.probes",
+      "fields": [
+        {
+          "id": "protocol",
+          "label": "Protocol",
+          "type": "select",
+          "required": true,
+          "default": "Tcp",
+          "cliRequired": true,
+          "options": [
+            {
+              "value": "Tcp",
+              "label": "TCP"
+            },
+            {
+              "value": "Http",
+              "label": "HTTP"
+            },
+            {
+              "value": "Https",
+              "label": "HTTPS"
+            }
+          ],
+          "cli": "--protocol",
+          "arm": "properties.protocol"
+        },
+        {
+          "id": "port",
+          "label": "Port",
+          "type": "number",
+          "required": true,
+          "validation": {
+            "min": 1,
+            "max": 65535,
+            "message": "Use a port number, such as 80."
+          },
+          "cli": "--port",
+          "arm": "properties.port",
+          "help": "The port your app listens on. Practice VMs run a website on port 80."
+        },
+        {
+          "id": "path",
+          "label": "Path",
+          "type": "text",
+          "default": "/",
+          "dependsOn": {
+            "field": "protocol",
+            "not": "Tcp"
+          },
+          "cli": "--path",
+          "arm": "properties.requestPath",
+          "help": "For HTTP and HTTPS. The page must answer 200."
+        },
+        {
+          "id": "interval",
+          "label": "Interval (seconds)",
+          "type": "number",
+          "default": 5,
+          "cliDefault": 15,
+          "validation": {
+            "min": 5,
+            "max": 2147483646,
+            "message": "Use 5 seconds or more."
+          },
+          "cli": "--interval",
+          "arm": "properties.intervalInSeconds"
+        }
+      ]
+    },
+    {
+      "id": "rule",
+      "name": "Load balancing rule",
+      "plural": "Load balancing rules",
+      "cliGroup": "network lb rule",
+      "planes": {
+        "create": "control",
+        "update": "control",
+        "delete": "control"
+      },
+      "nameRule": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?$",
+      "nameError": {
+        "text": "Use 1 to 80 letters, numbers, underscores, periods or hyphens. Start with a letter or number, and end with one or an underscore."
+      },
+      "nameExample": "rule-web",
+      "guard": "lb.ruleGuard",
+      "sortBy": "frontendPort",
+      "about": "A rule joins it all: visitors on this port go to this pool, if the probe says the server is up.",
+      "arm": "properties.loadBalancingRules",
+      "fields": [
+        {
+          "id": "frontend",
+          "label": "Frontend",
+          "type": "select",
+          "source": "prop:frontendName",
+          "column": false,
+          "cli": "--frontend-ip-name",
+          "arm": "properties.frontendIPConfiguration",
+          "armItem": "frontendIPConfigurations",
+          "help": "The address visitors use."
+        },
+        {
+          "id": "protocol",
+          "label": "Protocol",
+          "type": "select",
+          "required": true,
+          "default": "Tcp",
+          "cliRequired": true,
+          "options": [
+            {
+              "value": "Tcp",
+              "label": "TCP"
+            },
+            {
+              "value": "Udp",
+              "label": "UDP"
+            }
+          ],
+          "cli": "--protocol",
+          "arm": "properties.protocol"
+        },
+        {
+          "id": "frontendPort",
+          "label": "Port",
+          "type": "number",
+          "required": true,
+          "validation": {
+            "min": 1,
+            "max": 65534,
+            "message": "Use a port number, such as 80."
+          },
+          "cli": "--frontend-port",
+          "arm": "properties.frontendPort"
+        },
+        {
+          "id": "backendPort",
+          "label": "Backend port",
+          "type": "number",
+          "required": true,
+          "validation": {
+            "min": 1,
+            "max": 65534,
+            "message": "Use a port number, such as 80."
+          },
+          "cli": "--backend-port",
+          "arm": "properties.backendPort"
+        },
+        {
+          "id": "pool",
+          "label": "Backend pool",
+          "type": "select",
+          "source": "items:pool",
+          "required": true,
+          "cliDefault": "",
+          "cli": "--backend-pool-name",
+          "arm": "properties.backendAddressPool",
+          "armItem": "backendAddressPools"
+        },
+        {
+          "id": "probe",
+          "label": "Health probe",
+          "type": "select",
+          "source": "items:probe",
+          "default": "",
+          "cli": "--probe-name",
+          "arm": "properties.probe",
+          "armItem": "probes"
+        },
+        {
+          "id": "distribution",
+          "label": "Session persistence",
+          "type": "select",
+          "default": "Default",
+          "column": false,
+          "options": [
+            {
+              "value": "Default",
+              "label": "None"
+            },
+            {
+              "value": "SourceIP",
+              "label": "Client IP"
+            },
+            {
+              "value": "SourceIPProtocol",
+              "label": "Client IP and protocol"
+            }
+          ],
+          "cli": "--load-distribution",
+          "arm": "properties.loadDistribution"
+        },
+        {
+          "id": "idle",
+          "label": "Idle timeout (minutes)",
+          "type": "number",
+          "default": 4,
+          "column": false,
+          "validation": {
+            "min": 4,
+            "max": 30,
+            "message": "Use 4 to 30 minutes."
+          },
+          "cli": "--idle-timeout",
+          "arm": "properties.idleTimeoutInMinutes"
+        }
+      ]
+    }
+  ],
+  "armNote": "Servers join the pool on their own network interface: add loadBalancerBackendAddressPools there.",
+  "hooks": {
+    "check": "lb.check",
+    "create": "lb.create",
+    "facts": "lb.facts"
+  },
+  "tests": [
+    {
+      "id": "send-traffic",
+      "label": "Send visitors",
+      "help": "Ten visitors open the load balancer's address. Practice VMs run a website on port 80.",
+      "handler": "lb.send",
+      "fields": [
+        {
+          "id": "port",
+          "label": "Port",
+          "type": "number",
+          "required": true,
+          "default": 80
+        },
+        {
+          "id": "source",
+          "label": "From address",
+          "type": "text",
+          "required": true,
+          "default": "203.0.113.200"
+        }
+      ]
+    },
+    {
+      "id": "health",
+      "label": "Check server health",
+      "help": "Shows what each health probe sees.",
+      "handler": "lb.health",
+      "fields": []
+    }
+  ],
+  "cost": {
+    "baseUsd": 18,
+    "basis": "Up to five rules. Data processed is extra, and so are the VMs and the public IP address."
+  },
+  "labs": [
+    "portal-lb-share-traffic",
+    "portal-lb-survive-a-stop",
+    "portal-lb-fix-probe",
+    "portal-lb-exam"
+  ],
+  "lessons": [
+    {
+      "title": "Azure Load Balancer (AZ-104)",
+      "url": "/az-104/networking/azure-load-balancer-for-admins/"
+    }
+  ],
+  "sourceUrl": [
+    "https://learn.microsoft.com/azure/templates/microsoft.network/loadbalancers",
+    "https://learn.microsoft.com/cli/azure/network/lb",
+    "https://learn.microsoft.com/cli/azure/network/lb/rule",
+    "https://learn.microsoft.com/cli/azure/network/lb/probe",
+    "https://learn.microsoft.com/cli/azure/network/nic/ip-config/address-pool",
+    "https://learn.microsoft.com/azure/load-balancer/load-balancer-custom-probe-overview",
+    "https://learn.microsoft.com/azure/load-balancer/load-balancer-overview",
+    "https://learn.microsoft.com/azure/load-balancer/skus",
+    "https://learn.microsoft.com/azure/load-balancer/manage-probes-how-to"
+  ],
+  "lastChecked": "2027-01-01"
+}

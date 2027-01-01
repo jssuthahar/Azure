@@ -27,6 +27,12 @@ export function readPortalData(): { resources: ResourceDef[]; labs: LabDef[]; so
       if (f.dependsOn && !list.some((x) => x.id === f.dependsOn!.field)) errors.push(`${r.id}: ${f.id} depends on unknown field "${f.dependsOn.field}"`);
       if (f.child) { const of = list.find((x) => x.id === f.child!.of); if (!resources.find((x) => x.id === of?.ref)?.children.some((c) => c.id === f.child!.id)) errors.push(`${r.id}: ${f.id} points to unknown item "${f.child.id}" of field "${f.child.of}"`); }
     }
+    const kids = new Set(walk(r.children).map((c) => c.id));
+    for (const f of [...own, ...walk(r.children).flatMap((c) => c.fields), ...[...r.actions, ...r.tests].flatMap((a) => a.fields)]) {
+      const [kind, of] = (f.source ?? '').split(':');
+      if ((kind === 'items' && !kids.has(of)) || (kind === 'prop' && !own.some((x) => x.id === of))) errors.push(`${r.id}: ${f.id} gets its options from unknown "${of}"`);
+    }
+    for (const c of walk(r.children)) { if (c.nameFrom && !ids.has(c.nameFrom)) errors.push(`${r.id}: ${c.id} takes names from unknown resource "${c.nameFrom}"`); if (c.pairs && !c.fields.some((f) => f.id === c.pairs!.field)) errors.push(`${r.id}: ${c.id} has no field "${c.pairs.field}"`); }
     for (const c of r.states?.changes ?? []) if (!r.actions.some((a) => a.id === c.action) || [c.to, ...c.from].some((s) => !r.states!.list.some((x) => x.id === s))) errors.push(`${r.id}: state change "${c.action}" names an unknown action or state`);
     if (groups.has(r.cliGroup)) errors.push(`${r.id}: cliGroup "${r.cliGroup}" is already used by ${groups.get(r.cliGroup)}`);
     groups.set(r.cliGroup, r.id);

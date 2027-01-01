@@ -1,0 +1,455 @@
+{
+  "schemaVersion": 1,
+  "id": "web-app",
+  "name": "Web app",
+  "plural": "Web apps",
+  "category": "Compute",
+  "icon": "code",
+  "summary": "Your website on App Service, with no VM to manage.",
+  "armType": "Microsoft.Web/sites",
+  "apiVersion": "2025-03-01",
+  "cliGroup": "webapp",
+  "cliConfirm": false,
+  "nameRule": "^[A-Za-z0-9][A-Za-z0-9-]{0,58}[A-Za-z0-9]$",
+  "nameScope": "global",
+  "nameError": {
+    "text": "Use 2 to 60 letters, numbers and hyphens. It can't start or end with a hyphen."
+  },
+  "takenNames": [
+    "app",
+    "webapp",
+    "mywebapp",
+    "myapp",
+    "test",
+    "demo",
+    "contoso",
+    "hello",
+    "shop"
+  ],
+  "takenError": {
+    "text": "The website name {name} is not available."
+  },
+  "nameExample": "app-hello-0142",
+  "tabs": [
+    {
+      "id": "basics",
+      "label": "Basics",
+      "fields": [
+        {
+          "id": "plan",
+          "label": "App Service plan",
+          "type": "reference",
+          "ref": "app-service-plan",
+          "allowNew": true,
+          "required": true,
+          "default": "(new)",
+          "cliRequired": true,
+          "cli": "--plan",
+          "arm": "properties.serverFarmId",
+          "editable": false,
+          "changeError": {
+            "text": "This simulator sets the plan when you create the app."
+          }
+        },
+        {
+          "id": "newPlanSku",
+          "label": "Pricing plan",
+          "type": "select",
+          "default": "B1",
+          "options": [
+            {
+              "value": "F1",
+              "label": "Free F1 (shared, for tests)"
+            },
+            {
+              "value": "B1",
+              "label": "Basic B1 (1 core, no slots)"
+            },
+            {
+              "value": "S1",
+              "label": "Standard S1 (1 core, slots)"
+            },
+            {
+              "value": "P0V3",
+              "label": "Premium v3 P0v3 (1 core, slots)"
+            }
+          ],
+          "dependsOn": {
+            "field": "plan",
+            "equals": "(new)"
+          },
+          "createOnly": true,
+          "help": "You pay for the plan, not for each app in it."
+        },
+        {
+          "id": "runtime",
+          "label": "Runtime",
+          "type": "select",
+          "required": true,
+          "default": "NODE:24-lts",
+          "options": [
+            {
+              "value": "NODE:24-lts",
+              "label": "Node.js 24 LTS",
+              "arm": {
+                "properties.siteConfig.linuxFxVersion": "NODE|24-lts"
+              }
+            },
+            {
+              "value": "DOTNETCORE:10.0",
+              "label": ".NET 10",
+              "arm": {
+                "properties.siteConfig.linuxFxVersion": "DOTNETCORE|10.0"
+              }
+            },
+            {
+              "value": "PYTHON:3.14",
+              "label": "Python 3.14",
+              "arm": {
+                "properties.siteConfig.linuxFxVersion": "PYTHON|3.14"
+              }
+            }
+          ],
+          "cli": "--runtime"
+        }
+      ]
+    },
+    {
+      "id": "security",
+      "label": "Security",
+      "fields": [
+        {
+          "id": "httpsOnly",
+          "label": "HTTPS only",
+          "type": "toggle",
+          "default": false,
+          "cli": "--https-only",
+          "arm": "properties.httpsOnly",
+          "help": "Sends visitors from HTTP to HTTPS."
+        },
+        {
+          "id": "identity",
+          "label": "System-assigned identity",
+          "type": "toggle",
+          "default": false,
+          "principal": true,
+          "armTrue": {
+            "identity.type": "SystemAssigned"
+          },
+          "help": "Lets the app sign in to other services without a password."
+        },
+        {
+          "id": "package",
+          "label": "Running package",
+          "type": "text",
+          "system": true
+        }
+      ]
+    }
+  ],
+  "children": [
+    {
+      "id": "setting",
+      "name": "App setting",
+      "plural": "App settings",
+      "cliGroup": "webapp config appsettings",
+      "resourceFlag": "--name",
+      "grouped": true,
+      "upsert": true,
+      "pairs": {
+        "set": "--settings",
+        "remove": "--setting-names",
+        "field": "value"
+      },
+      "planes": {
+        "create": "control",
+        "update": "control",
+        "delete": "control"
+      },
+      "nameRule": "^[A-Za-z0-9._]{1,128}$",
+      "nameError": {
+        "text": "Use letters, numbers, periods and underscores."
+      },
+      "nameExample": "DB_PASSWORD",
+      "about": "App settings reach your code as environment variables. Changing one restarts the app.",
+      "fields": [
+        {
+          "id": "value",
+          "label": "Value",
+          "type": "text",
+          "required": true,
+          "validation": {
+            "pattern": "^.{1,300}$",
+            "message": "Use up to 300 characters."
+          },
+          "help": "Practice values only. For a secret: @Microsoft.KeyVault(VaultName=my-vault;SecretName=my-secret)"
+        }
+      ]
+    },
+    {
+      "id": "slot",
+      "name": "Deployment slot",
+      "plural": "Deployment slots",
+      "cliGroup": "webapp deployment slot",
+      "resourceFlag": "--name",
+      "nameFlag": "--slot",
+      "grouped": true,
+      "cliOnly": [
+        "create",
+        "list",
+        "delete"
+      ],
+      "guard": "app.slotGuard",
+      "planes": {
+        "create": "control",
+        "update": "control",
+        "delete": "control"
+      },
+      "nameRule": "^[A-Za-z0-9-]{2,59}$",
+      "nameError": {
+        "text": "Use 2 to 59 letters, numbers and hyphens."
+      },
+      "nameExample": "staging",
+      "about": "A slot is a second copy of the app with its own address. Here it shares the app's settings. In Azure each slot has its own.",
+      "link": {
+        "url": "https://{resource}-{path}.azurewebsites.net/",
+        "test": "open-site"
+      },
+      "fields": [
+        {
+          "id": "package",
+          "label": "Running package",
+          "type": "text",
+          "system": true
+        }
+      ]
+    }
+  ],
+  "armFixed": {
+    "kind": "app,linux"
+  },
+  "armNote": "Settings, slots and deployed code are left out.",
+  "hooks": {
+    "check": "app.appCheck",
+    "create": "app.appCreate",
+    "remove": "app.appRemove",
+    "facts": "app.appFacts"
+  },
+  "facts": [
+    {
+      "label": "Address",
+      "value": "https://{name}.azurewebsites.net"
+    }
+  ],
+  "states": {
+    "initial": "running",
+    "list": [
+      {
+        "id": "running",
+        "label": "Running",
+        "tone": "ok"
+      },
+      {
+        "id": "stopped",
+        "label": "Stopped",
+        "tone": "warn"
+      }
+    ],
+    "changes": [
+      {
+        "action": "start",
+        "from": [
+          "stopped"
+        ],
+        "to": "running"
+      },
+      {
+        "action": "stop",
+        "from": [
+          "running"
+        ],
+        "to": "stopped"
+      },
+      {
+        "action": "restart",
+        "from": [
+          "running"
+        ],
+        "to": "running"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "deploy",
+      "label": "Deploy",
+      "cli": "deploy",
+      "help": "Put a sample app online. Nothing is read from your device.",
+      "handler": "app.deploy",
+      "plane": "control",
+      "kind": "change",
+      "ignoredFlags": [
+        "--type"
+      ],
+      "fields": [
+        {
+          "id": "package",
+          "label": "Sample app",
+          "type": "select",
+          "required": true,
+          "options": [
+            {
+              "value": "hello-v1.zip",
+              "label": "hello-v1.zip (a greeting)"
+            },
+            {
+              "value": "hello-v2.zip",
+              "label": "hello-v2.zip (a newer greeting)"
+            },
+            {
+              "value": "shop.zip",
+              "label": "shop.zip (needs DB_PASSWORD)"
+            }
+          ],
+          "cli": "--src-path"
+        },
+        {
+          "id": "slot",
+          "label": "Slot (None is production)",
+          "type": "select",
+          "source": "items:slot",
+          "default": "",
+          "cli": "--slot"
+        }
+      ]
+    },
+    {
+      "id": "swap",
+      "label": "Swap",
+      "cli": "deployment slot swap",
+      "help": "Trades what a slot runs with what production runs. Visitors don't see a restart.",
+      "handler": "app.swap",
+      "plane": "control",
+      "kind": "change",
+      "fields": [
+        {
+          "id": "slot",
+          "label": "Slot",
+          "type": "select",
+          "source": "items:slot",
+          "required": true,
+          "cli": "--slot"
+        },
+        {
+          "id": "target",
+          "label": "Swap with",
+          "type": "select",
+          "default": "production",
+          "options": [
+            {
+              "value": "production",
+              "label": "production"
+            }
+          ],
+          "cli": "--target-slot"
+        }
+      ]
+    },
+    {
+      "id": "identity-on",
+      "label": "Turn on identity",
+      "cli": "identity assign",
+      "help": "Give the app a system-assigned identity.",
+      "handler": "app.identityOn",
+      "plane": "control",
+      "kind": "change"
+    },
+    {
+      "id": "identity-show",
+      "label": "Show identity",
+      "cli": "identity show",
+      "help": "Show the app's identity.",
+      "handler": "app.identityShow",
+      "plane": "data",
+      "kind": "read"
+    },
+    {
+      "id": "start",
+      "label": "Start",
+      "cli": "start",
+      "help": "Start the app.",
+      "handler": "app.start",
+      "plane": "control",
+      "kind": "change"
+    },
+    {
+      "id": "stop",
+      "label": "Stop",
+      "cli": "stop",
+      "help": "Stop the app. The plan is still billed.",
+      "handler": "app.stop",
+      "plane": "control",
+      "kind": "change"
+    },
+    {
+      "id": "restart",
+      "label": "Restart",
+      "cli": "restart",
+      "help": "Restart the app.",
+      "handler": "app.restart",
+      "plane": "control",
+      "kind": "change"
+    }
+  ],
+  "tests": [
+    {
+      "id": "open-site",
+      "label": "Open the site",
+      "help": "Opens the address like a visitor.",
+      "handler": "app.openSite",
+      "shell": "curl",
+      "match": "\\.azurewebsites\\.net",
+      "fields": [
+        {
+          "id": "url",
+          "label": "Address",
+          "type": "text",
+          "required": true,
+          "default": "https://{name}.azurewebsites.net",
+          "help": "For a slot, add its name: my-app-staging."
+        }
+      ]
+    }
+  ],
+  "cost": {
+    "baseUsd": 0,
+    "basis": "The app itself is free. You pay for its App Service plan."
+  },
+  "labs": [
+    "portal-app-publish",
+    "portal-app-slot-release",
+    "portal-app-missing-setting",
+    "portal-app-exam"
+  ],
+  "lessons": [
+    {
+      "title": "App Service (AZ-900)",
+      "url": "/az-900/azure-architecture-and-services/app-service/"
+    },
+    {
+      "title": "App Service deployment slots (AZ-104)",
+      "url": "/az-104/compute/app-service-deployment-slots/"
+    }
+  ],
+  "sourceUrl": [
+    "https://learn.microsoft.com/azure/templates/microsoft.web/sites",
+    "https://learn.microsoft.com/cli/azure/webapp",
+    "https://learn.microsoft.com/cli/azure/webapp/deployment/slot",
+    "https://learn.microsoft.com/cli/azure/webapp/config/appsettings",
+    "https://learn.microsoft.com/azure/app-service/deploy-staging-slots",
+    "https://learn.microsoft.com/azure/app-service/app-service-key-vault-references",
+    "https://learn.microsoft.com/azure/app-service/configure-common",
+    "https://learn.microsoft.com/troubleshoot/azure/app-service/error-403-web-app-stopped-message"
+  ],
+  "lastChecked": "2027-01-01"
+}

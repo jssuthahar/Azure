@@ -1,6 +1,6 @@
 /** Loads one resource JSON and its handlers only when a screen needs them. Adding a file is enough: nothing to register. */
 import type { Handler } from '../engine';
-import type { LabDef, ResourceDef } from '../schema';
+import type { ChildDef, LabDef, ResourceDef } from '../schema';
 
 const defFiles = import.meta.glob<{ default: unknown }>('/src/data/portal/resources/*.json');
 const labFiles = import.meta.glob<{ default: unknown }>('/src/data/portal/labs/*.json');
@@ -8,10 +8,10 @@ const handlerFiles = import.meta.glob<Record<string, Handler>>('/src/lib/portal/
 
 /** The build already validated the file, so this only fills the optional lists the validator would add. */
 function withDefaults(raw: any): ResourceDef {
-  const child = (c: any): any => ({ createVerb: 'create', updateVerb: 'update', ignoredFlags: [], fields: [], builtIn: [], ...c, children: (c.children ?? []).map(child) });
-  return { takenNames: [], armFixed: {}, facts: [], tests: [], labs: [], help: [], lessons: [], ignoredFlags: [], hooks: {}, supporting: false, cliConfirm: true, ...raw,
+  const child = (c: any): any => ({ createVerb: 'create', updateVerb: 'update', deleteVerb: 'delete', upsert: false, ignoredFlags: [], fields: [], builtIn: [], ...c, children: (c.children ?? []).map(child) });
+  return { takenNames: [], armFixed: {}, facts: [], tests: [], labs: [], help: [], lessons: [], roles: [], ignoredFlags: [], hooks: {}, supporting: false, cliConfirm: true, ...raw,
     states: raw.states ? { ...raw.states, list: raw.states.list.map((s: any) => ({ tone: 'ok', ...s })) } : null,
-    actions: (raw.actions ?? []).map((a: any) => ({ fields: [], ...a })), cost: { multiply: {}, ...raw.cost }, children: (raw.children ?? []).map(child) };
+    actions: (raw.actions ?? []).map((a: any) => ({ fields: [], ignoredFlags: [], ...a })), cost: { multiply: {}, ...raw.cost }, children: (raw.children ?? []).map(child) };
 }
 /** Loads a type and every type its fields point to, because creating one can create the others. */
 export async function loadResource(id: string, defs: Map<string, ResourceDef>, handlers: Map<string, Handler>) {
@@ -23,12 +23,16 @@ export async function loadResource(id: string, defs: Map<string, ResourceDef>, h
     next = [...new Set(refs)].filter((x) => !seen.has(x));
   }
 }
+/** From their exact places: a security rule also has an "access", and that one is Allow or Deny. */
+function handlerNames(d: ResourceDef): string[] {
+  const items = (l: ChildDef[]): string[] => l.flatMap((c) => [c.guard ?? '', c.access ?? '', ...items(c.children)]);
+  return [...Object.values(d.hooks), ...[...d.actions, ...d.tests].map((x) => x.handler), ...items(d.children)].filter(Boolean);
+}
 async function loadOne(id: string, defs: Map<string, ResourceDef>, handlers: Map<string, Handler>) {
   if (defs.has(id)) return;
   const get = defFiles[`/src/data/portal/resources/${id}.json`];
   if (!get) throw new Error(`No resource file for ${id}`);
-  const def = withDefaults((await get()).default), names: string[] = Object.values(def.hooks);
-  JSON.stringify(def, (k, v) => { if ((k === 'handler' || k === 'guard') && typeof v === 'string') names.push(v); return v; });
+  const def = withDefaults((await get()).default), names = handlerNames(def);
   for (const prefix of new Set(names.map((n) => n.split('.')[0]))) for (const [k, h] of Object.entries(await handlerFiles[`/src/lib/portal/handlers/${prefix}.ts`]())) handlers.set(`${prefix}.${k}`, h);
   defs.set(id, def);
 }

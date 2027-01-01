@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-app-slot-release",
+  "title": "Release a new version through a slot",
+  "mode": "challenge",
+  "exams": [
+    "AZ-104",
+    "AZ-305"
+  ],
+  "minutes": 12,
+  "objective": "app-news-0142 runs version 1. Release hello-v2.zip through a slot named staging, so you could look at it before visitors do. Version 1 must stay one click away in case something goes wrong.",
+  "wrap": "Version 1 is still in the slot, so one more swap undoes the release. That is the point of slots.",
+  "startState": [
+    "az group create -n rg-news -l westeurope",
+    "az appservice plan create -n plan-news -g rg-news --sku B1 --is-linux",
+    "az webapp create -n app-news-0142 -g rg-news --plan plan-news --runtime NODE:24-lts",
+    "az webapp deploy -n app-news-0142 -g rg-news --src-path hello-v1.zip --type zip"
+  ],
+  "tasks": [
+    {
+      "text": "Move **plan-news** to a size that has deployment slots.",
+      "hint": "Basic has none. Open the plan, then Configuration.",
+      "cli": "az appservice plan update -n plan-news -g rg-news --sku S1",
+      "checks": [
+        {
+          "test": "app.hasSlots",
+          "resource": "app-service-plan",
+          "name": "plan-news",
+          "params": {},
+          "expect": {
+            "ok": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "Add a slot named **staging** to app-news-0142.",
+      "hint": "Deployment slots, on the app.",
+      "cli": "az webapp deployment slot create -n app-news-0142 -g rg-news --slot staging",
+      "checks": [
+        {
+          "child": [
+            "staging"
+          ],
+          "of": "web-app",
+          "in": "rg-news"
+        }
+      ]
+    },
+    {
+      "text": "Put **hello-v2.zip** in the slot first, not in production.",
+      "hint": "Deploy asks which slot to use.",
+      "cli": "az webapp deploy -n app-news-0142 -g rg-news --src-path hello-v2.zip --type zip --slot staging",
+      "checks": [
+        {
+          "test": "app.has",
+          "resource": "web-app",
+          "name": "app-news-0142",
+          "params": {
+            "package": "hello-v2.zip"
+          },
+          "expect": {
+            "ok": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "**Swap**, so visitors get version 2 and the slot keeps version 1.",
+      "hint": "One button on the app's overview.",
+      "cli": "az webapp deployment slot swap -n app-news-0142 -g rg-news --slot staging --target-slot production",
+      "checks": [
+        {
+          "test": "app.openSite",
+          "resource": "web-app",
+          "name": "app-news-0142",
+          "params": {
+            "url": "https://app-news-0142.azurewebsites.net"
+          },
+          "expect": {
+            "ok": true,
+            "package": "hello-v2.zip"
+          }
+        },
+        {
+          "test": "app.openSite",
+          "resource": "web-app",
+          "name": "app-news-0142",
+          "params": {
+            "url": "https://app-news-0142-staging.azurewebsites.net"
+          },
+          "expect": {
+            "ok": true,
+            "package": "hello-v1.zip"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -30,12 +30,26 @@ Copy the closest file: `storage-account.json` for a service with items inside, `
 
 A field that points to another resource has `"type": "reference"` and `ref`. Add `allowNew` if the form may create it too, and `child` to pick an item inside it, such as a subnet.
 
+More options for items and fields (all general, all described in `schema.ts`):
+
+| Option | Use it when |
+| --- | --- |
+| `source` on a select | The choices are in the environment: `principals` (people and app identities), `items:probe` (items of this resource) or `prop:name`. An item that another one points to can't be deleted |
+| `roles`, `principal` | The resource has its own roles, or an identity that can hold roles |
+| `access` | Owning the resource isn't enough to see what is inside, as with secrets |
+| `secret` | A value no list may show |
+| `armTrue`, `armItem` | Bicep for a toggle, or for a link between two parts of one resource |
+| `nameFlag`, `resourceFlag`, `deleteVerb`, `cliOnly`, `cliOn` | The real `az` command has other flags or verbs |
+| `pairs`, `upsert` | Items written as NAME=VALUE, and `set` commands that create or change |
+| `nameFrom` | The item is another resource, such as a server in a pool |
+
 ## 3. Add a handler only if you need one
 
 Put it in `src/lib/portal/handlers/<name>.ts` and name it in the JSON as `"<name>.<function>"`. A handler gets the engine, the resource and the values, and returns a result.
 
 - `guard`: refuse an item, such as two rules with one priority
 - `hooks.check`: refuse a whole form
+- `access`: who may list, read or write the items inside
 - `hooks.create`: make the other resources it needs. If one fails, all of them are undone
 - `hooks.remove`, `hooks.facts`: tidy up after a delete, add lines to the overview
 
