@@ -1,6 +1,6 @@
 /** Screens of the practice portal. Each returns markup from the engine's state and the resource JSON; nothing here names a resource. */
 import { html, icon, type Safe } from './html';
-import { allFields, visible, eq, ME, NEW, REGIONS, regionName, SUBSCRIPTION, PortalError, type Engine, type Problem, type Result } from '../engine';
+import { allFields, listOf, visible, eq, ME, NEW, REGIONS, regionName, SUBSCRIPTION, PortalError, type Engine, type Problem, type Result } from '../engine';
 import type { ChildDef, FieldDef, ManifestEntry, ResourceDef, Soon } from '../schema';
 import type { ChildState, Props, ResourceState } from '../store';
 import { bicepFor } from '../bicep';
@@ -30,6 +30,7 @@ export function field(f: FieldDef, v: unknown, o: { pre?: string; error?: string
   const opts = f.type === 'reference' || f.source ? o.refs ?? [] : f.options ?? [];
   const help = f.help && html`<small id="${id}-h">${f.help}</small>`, error = html`<small class="pp-err" id="${err}">${o.error}</small>`;
   if (f.type === 'toggle') return html`<div class="pp-field pp-toggle" data-t="${id}"><label><input type="checkbox" role="switch" id="${id}" name="${f.id}" ${v ? html`checked` : ''} aria-describedby="${desc}"><span>${f.label}</span></label>${help}${error}</div>`;
+  if (f.many) return html`<fieldset class="pp-field pp-many" id="${id}" data-t="${id}" aria-describedby="${desc}"><legend>${f.label}${f.required ? html`<span class="pp-req" aria-hidden="true"> *</span>` : ''}</legend><div>${opts.map((x) => html`<label><input type="checkbox" id="${id}--${x.value}" name="${f.id}" value="${x.value}" ${listOf(v).includes(x.value) ? html`checked` : ''}>${x.label}</label>`)}</div>${help}${error}</fieldset>`;
   const input = f.type === 'select' || f.type === 'reference'
     ? html`<select id="${id}" name="${f.id}" aria-describedby="${desc}">${f.default === undefined && f.type === 'select' && !f.source ? html`<option value="">Choose…</option>` : ''}${opts.map((x) => html`<option value="${x.value}" ${x.value === (v ?? '') ? html`selected` : ''}>${x.label}</option>`)}</select>`
     : html`<input id="${id}" name="${f.id}" type="${f.type === 'number' ? 'number' : 'text'}" value="${v ?? ''}" autocomplete="off" spellcheck="false" autocapitalize="none" aria-describedby="${desc}" ${o.error ? html`aria-invalid="true"` : ''}>`;
@@ -40,10 +41,10 @@ export const command = (t: { cli: string; portalOnly?: unknown }) => (t.cli ? ht
 /** Reads a form back into typed values. */
 export function readFields(root: ParentNode, fields: FieldDef[], pre = 'f-'): Props {
   const p: Props = {};
-  for (const f of fields) { const el = root.querySelector<HTMLInputElement>(`[id="${pre}${f.id}"]`); if (el) p[f.id] = f.type === 'toggle' ? el.checked : f.type === 'number' && el.value !== '' ? Number(el.value) : el.value.trim(); }
+  for (const f of fields) { const el = root.querySelector<HTMLInputElement>(`[id="${pre}${f.id}"]`); if (el) p[f.id] = f.many ? [...el.querySelectorAll<HTMLInputElement>('input:checked')].map((x) => x.value).join(',') : f.type === 'toggle' ? el.checked : f.type === 'number' && el.value !== '' ? Number(el.value) : el.value.trim(); }
   return p;
 }
-const shown = (f: FieldDef, v: unknown) => ((f.type === 'reference' || f.source) && (!v || v === NEW) ? (v ? 'Create new' : 'None') : f.type === 'toggle' ? (v ? 'On' : 'Off') : f.options?.find((o) => o.value === v)?.label ?? String(v ?? ''));
+const shown = (f: FieldDef, v: unknown): string => (f.many ? listOf(v).map((x) => f.options!.find((o) => o.value === x)?.label ?? x).join(', ') : (f.type === 'reference' || f.source) && (!v || v === NEW) ? (v ? 'Create new' : 'None') : f.type === 'toggle' ? (v ? 'On' : 'Off') : f.options?.find((o) => o.value === v)?.label ?? String(v ?? ''));
 const stateOf = (d: ResourceDef, r: ResourceState) => d.states?.list.find((s) => s.id === r.state);
 /** A link to what a reference field names. */
 const refLink = (e: Engine, f: FieldDef, fields: FieldDef[], p: Props, group: string): unknown => { const t = f.type === 'reference' && p[f.id] ? e.target(f, fields, p, group) : undefined; return t ? html`<a href="${href(e, t, f.child?.id, f.child ? [String(p[f.id])] : [])}">${p[f.id]}</a>` : shown(f, p[f.id]); };
@@ -97,9 +98,9 @@ export const findSoon = (soon: Soon[], s: string) => {
   return soon.map((x) => ({ x, r: rank(x) })).filter((v) => v.r < 9).sort((a, b) => a.r - b.r).map((v) => v.x);
 };
 const soonPart = (soon: Soon[], open = '') => (soon.length ? html`<section aria-labelledby="h-soon"><h2 id="h-soon">Coming soon</h2><p>${soon.length} services and ${soon.reduce((n, s) => n + s.labs.length, 0)} labs are planned. You can't open them yet.</p>${soonLabs(soon, open)}</section>` : '');
-export const labsView = (labs: LabCard[], done: Set<string>, soon: Soon[], share = false): View => ({ title: 'Labs', body: html`<p>Each lab has its own environment. Your sandbox stays as it is.</p>${[...new Set(labs.map((l) => l.topic ?? ''))].map((t) => { const l = labs.filter((x) => (x.topic ?? '') === t); return html`<section class="pp-labtopic"><h2>${t || 'Labs'} <small>${l.filter((x) => done.has(x.id)).length} of ${l.length} done</small></h2>${labCards(l, done, share)}</section>`; })}${soonPart(soon)}` });
+export const labsView = (labs: LabCard[], done: Set<string>, soon: Soon[], share = false, thanks: unknown = ''): View => ({ title: 'Labs', body: html`<p>Each lab has its own environment. Your sandbox stays as it is.</p>${[...new Set(labs.map((l) => l.topic ?? ''))].map((t) => { const l = labs.filter((x) => (x.topic ?? '') === t); return html`<section class="pp-labtopic"><h2>${t || 'Labs'} <small>${l.filter((x) => done.has(x.id)).length} of ${l.length} done</small></h2>${labCards(l, done, share)}</section>`; })}${thanks}${soonPart(soon)}` });
 export const createAny = (man: ManifestEntry[]): View => ({ title: 'Create a resource', body: createTiles(man) });
-export const services = (man: ManifestEntry[], e: Engine, soon: Soon[], open = ''): View => ({ title: 'All services', body: html`${[...new Set(man.map((m) => m.category))].sort().map((c) => html`<section><h2>${c}</h2><ul class="pp-tiles">${man.filter((m) => m.category === c).map((m) => html`<li><a href="#/list/${m.id}">${icon(m.icon)}<strong>${m.plural}</strong><span>${m.summary}</span><small>${e.defs.has(m.id) ? e.list(m.id).length : 0} created</small></a></li>`)}</ul></section>`)}${soonPart(soon.filter((s) => !s.resource), open)}` });
+export const services = (man: ManifestEntry[], e: Engine, soon: Soon[], open = '', thanks: unknown = ''): View => ({ title: 'All services', body: html`${[...new Set(man.map((m) => m.category))].sort().map((c) => html`<section><h2>${c}</h2><ul class="pp-tiles">${man.filter((m) => m.category === c).map((m) => html`<li><a href="#/list/${m.id}">${icon(m.icon)}<strong>${m.plural}</strong><span>${m.summary}</span><small>${e.defs.has(m.id) ? e.list(m.id).length : 0} created</small></a></li>`)}</ul></section>`)}${thanks}${soonPart(soon.filter((s) => !s.resource), open)}` });
 export const list = (e: Engine, m: ManifestEntry | null, man: ManifestEntry[]): View => {
   const l = e.list(m?.id);
   const add = m ? html`<a class="pp-btn pp-primary" href="#/create/${m.id}">${icon('add')}Create</a>` : html`<a class="pp-btn pp-primary" href="#/services">${icon('add')}Create</a>`;
@@ -119,7 +120,7 @@ const activityTable = (e: Engine, group?: string, name?: string) => {
 /* ---------- Create ---------- */
 export const createTabs = (d: ResourceDef) => [
   { id: 'basics', label: 'Basics', fields: d.tabs.find((t) => t.id === 'basics')?.fields ?? [] },
-  ...d.tabs.filter((t) => t.id !== 'basics'), ...(d.directory ? [] : [{ id: 'tags', label: 'Tags', fields: [] as FieldDef[] }]), { id: 'review', label: 'Review + create', fields: [] as FieldDef[] },
+  ...d.tabs.filter((t) => t.id !== 'basics'), ...(d.directory || d.extension ? [] : [{ id: 'tags', label: 'Tags', fields: [] as FieldDef[] }]), { id: 'review', label: 'Review + create', fields: [] as FieldDef[] },
 ];
 const tagRows = (tags: [string, string][]) => html`<div class="pp-tags" data-t="tags">${[...tags, ['', '']].map(([k, v], i) => html`<div class="pp-tagrow"><label class="sr-only" for="tk${i}">Tag ${i + 1} name</label><input id="tk${i}" data-tag="k" value="${k}" placeholder="Name, such as env" autocomplete="off"><label class="sr-only" for="tv${i}">Tag ${i + 1} value</label><input id="tv${i}" data-tag="v" value="${v}" placeholder="Value, such as dev" autocomplete="off"></div>`)}</div>`;
 export function readTags(root: ParentNode): [string, string][] {
@@ -129,7 +130,7 @@ export function readTags(root: ParentNode): [string, string][] {
 const draftCost = (e: Engine, d: ResourceDef, x: Draft) => e.cost({ def: d.id, props: x.props, state: d.states?.initial ?? null } as ResourceState);
 export const summary = (e: Engine, d: ResourceDef, x: Draft) => html`<h2>Your ${d.name.toLowerCase()}</h2><dl>
   <div><dt>Name</dt><dd>${x.name || '…'}</dd></div>${d.facts.filter((f) => f.value.includes('{name}')).map((f) => html`<div><dt>${f.label}</dt><dd class="pp-mono">${f.value.replaceAll('{name}', x.name || '…')}</dd></div>`)}
-  ${d.directory ? '' : html`<div><dt>Sample price</dt><dd class="pp-big">${per(draftCost(e, d, x))}</dd></div>`}</dl><p class="pp-note">${d.cost.basis}</p>`;
+  ${d.directory || d.extension ? '' : html`<div><dt>Sample price</dt><dd class="pp-big">${per(draftCost(e, d, x))}</dd></div>`}</dl><p class="pp-note">${d.cost.basis}</p>`;
 export function create(e: Engine, d: ResourceDef, x: Draft, tab: string, problems: Problem[]): View {
   const tabs = createTabs(d), i = Math.max(0, tabs.findIndex((t) => t.id === tab)), t = tabs[i], scope = d.nameScope === 'subscription';
   const msg = (id: string) => (x.touched.includes(id) ? problems.find((p) => p.field === id)?.message : undefined);
@@ -145,7 +146,7 @@ export function create(e: Engine, d: ResourceDef, x: Draft, tab: string, problem
   const review = html`${problems.length
     ? html`<div class="pp-msg pp-msg-bad" role="alert"><strong>Validation failed</strong><ul>${problems.map((p) => html`<li><a href="#/create/${d.id}/${tabOf(p).id}">${tabOf(p).label}</a>: ${p.message}${p.code ? html` <code>${p.code}</code>` : ''}</li>`)}</ul></div>`
     : html`<div class="pp-msg pp-msg-ok" role="status"><strong>Validation passed</strong></div>`}
-    <dl class="pp-facts">${scope || d.directory ? '' : html`<div><dt>Resource group</dt><dd>${x.group}${x.newGroup && x.group ? ' (new)' : ''}</dd></div>`}<div><dt>Name</dt><dd>${x.name}</dd></div>${d.directory ? '' : html`<div><dt>Region</dt><dd>${d.globalLocation ? 'Global' : regionName(x.location)}</dd></div>`}${allFields(d).filter((f) => !f.system && visible(f, x.props)).map((f) => html`<div><dt>${f.label}</dt><dd>${shown(f, x.props[f.id])}</dd></div>`)}${x.tags.map(([k, v]) => html`<div><dt>Tag</dt><dd>${k}: ${v}</dd></div>`)}</dl>`;
+    <dl class="pp-facts">${scope || d.directory ? '' : html`<div><dt>Resource group</dt><dd>${x.group}${x.newGroup && x.group ? ' (new)' : ''}</dd></div>`}<div><dt>Name</dt><dd>${x.name}</dd></div>${d.directory || d.extension ? '' : html`<div><dt>Region</dt><dd>${d.globalLocation ? 'Global' : regionName(x.location)}</dd></div>`}${allFields(d).filter((f) => !f.system && visible(f, x.props)).map((f) => html`<div><dt>${f.label}</dt><dd>${shown(f, x.props[f.id])}</dd></div>`)}${x.tags.map(([k, v]) => html`<div><dt>Tag</dt><dd>${k}: ${v}</dd></div>`)}</dl>`;
   return { title: `Create ${/^(?!user)[aeiou]/i.test(d.name) ? 'an' : 'a'} ${d.name.toLowerCase()}`, body: html`
     <nav class="pp-steps" aria-label="Create steps"><ol>${tabs.map((y, n) => html`<li><a href="#/create/${d.id}/${y.id}" data-t="step-${y.id}" ${n === i ? html`aria-current="step"` : ''}>${y.label}</a></li>`)}</ol></nav>
     <form class="pp-create" data-form="create" novalidate><div class="pp-form">
@@ -177,9 +178,9 @@ interface Blade { id: string; label: string; group: string; child?: ChildDef; on
 /** The menu beside a resource, in the real portal's order: the common four, then groups. Only pages that work here are listed. */
 export const blades = (d: ResourceDef): Blade[] => {
   const plain = d.tabs.filter((t) => t.fields.length && !t.menu), kids = d.children.flatMap((c): Blade[] => c.views ? c.views.list.map((v, i) => ({ id: i ? `${c.id}-${v.value.toLowerCase()}` : c.id, label: v.label, group: c.menu, child: c, only: v.value })) : [{ id: c.id, label: c.menuLabel ?? c.plural, group: c.menu, child: c }]);
-  const own: Blade[] = [...kids, ...(plain.length ? [{ id: 'settings', label: 'Configuration', group: 'Settings', tabs: plain }] : []), ...d.tabs.filter((t) => t.fields.length && t.menu).map((t) => ({ id: `settings-${t.id}`, ...t.menu!, tabs: [t] })), ...(d.directory ? [] : [{ id: 'locks', label: 'Locks', group: 'Settings' }])];
+  const own: Blade[] = [...kids, ...(plain.length ? [{ id: 'settings', label: 'Configuration', group: 'Settings', tabs: plain }] : []), ...d.tabs.filter((t) => t.fields.length && t.menu).map((t) => ({ id: `settings-${t.id}`, ...t.menu!, tabs: [t] })), ...(d.directory || d.extension ? [] : [{ id: 'locks', label: 'Locks', group: 'Settings' }])];
   const groups = [...new Set(own.map((b) => b.group))].sort((a, b) => Number(a === 'Settings') - Number(b === 'Settings'));
-  return [{ id: 'overview', label: 'Overview', group: '' }, { id: 'activity', label: 'Activity log', group: '' }, ...(d.directory ? [] : [{ id: 'iam', label: 'Access control (IAM)', group: '' }, { id: 'tags', label: 'Tags', group: '' }]),
+  return [{ id: 'overview', label: 'Overview', group: '' }, { id: 'activity', label: 'Activity log', group: '' }, ...(d.directory || d.extension ? [] : [{ id: 'iam', label: 'Access control (IAM)', group: '' }, { id: 'tags', label: 'Tags', group: '' }]),
     ...groups.flatMap((g) => own.filter((b) => b.group === g)), ...(d.directory ? [] : [{ id: 'export', label: 'Export template', group: 'Automation' }]), ...d.tests.map((t) => ({ id: `test-${t.id}`, label: t.label, group: 'Practice tools' }))];
 };
 /** Menu items under their headings. */
@@ -212,9 +213,9 @@ export function resource(e: Engine, r: ResourceState, blade: string, path: strin
   if (b === 'overview') body = html`
     <div class="pp-bar">${d.actions.filter((a) => !a.cliOnly).map((a) => html`<button type="button" class="pp-btn" data-do="action" data-action="${a.id}" data-t="act-${a.id}" ${e.canRun(r, a) ? '' : html`disabled`}>${a.label}</button>`)}<button type="button" class="pp-btn pp-danger" data-do="delete" data-t="delete">${icon('trash')}${scope ? 'Delete resource group' : 'Delete'}</button></div>
     ${resultCard(ui.result)}
-    <h3 class="pp-ess">Essentials</h3><dl class="pp-facts">${scope || d.directory ? '' : html`<div><dt>Resource group</dt><dd><a href="${href(e, e.needGroup(r.group))}">${r.group}</a></dd></div>`}<div><dt>Status</dt><dd>${r.state ? html`<span class="pp-state" data-tone="${stateOf(d, r)!.tone}">${stateOf(d, r)!.label}</span>` : html`<span class="pp-ok">Available</span>`}</dd></div>${d.directory ? html`<div><dt>Object ID</dt><dd class="pp-mono">${e.principalId(e.personOf(r))}</dd></div>` : html`<div><dt>Location</dt><dd>${regionName(r.location)}</dd></div><div><dt>Subscription</dt><dd><a href="#/all">${SUBSCRIPTION.name}</a></dd></div><div><dt>Subscription ID</dt><dd class="pp-mono">${SUBSCRIPTION.id}</dd></div>`}${e.factsOf(r).map((f) => html`<div><dt>${f.label}</dt><dd>${f.value}</dd></div>`)}
+    <h3 class="pp-ess">Essentials</h3><dl class="pp-facts">${scope || d.directory ? '' : html`<div><dt>Resource group</dt><dd><a href="${href(e, e.needGroup(r.group))}">${r.group}</a></dd></div>`}<div><dt>Status</dt><dd>${r.state ? html`<span class="pp-state" data-tone="${stateOf(d, r)!.tone}">${stateOf(d, r)!.label}</span>` : html`<span class="pp-ok">Available</span>`}</dd></div>${d.directory ? html`<div><dt>Object ID</dt><dd class="pp-mono">${e.principalId(e.personOf(r))}</dd></div>` : html`${d.extension ? '' : html`<div><dt>Location</dt><dd>${regionName(r.location)}</dd></div>`}<div><dt>Subscription</dt><dd><a href="#/all">${SUBSCRIPTION.name}</a></dd></div><div><dt>Subscription ID</dt><dd class="pp-mono">${SUBSCRIPTION.id}</dd></div>`}${e.factsOf(r).map((f) => html`<div><dt>${f.label}</dt><dd>${f.value}</dd></div>`)}
       ${d.facts.map((f) => html`<div><dt>${f.label}</dt><dd class="${f.value.includes('{') ? 'pp-mono' : ''}">${f.value.replaceAll('{name}', r.name)}</dd></div>`)}${main.map((f) => html`<div><dt>${f.label}</dt><dd>${refLink(e, f, allFields(d), r.props, r.group)}</dd></div>`)}${users.length ? html`<div><dt>Used by</dt><dd>${users.map((u, i) => html`${i ? ', ' : ''}<a href="${href(e, u.res)}">${u.label}</a>`)}</dd></div>` : ''}
-      ${d.directory ? '' : html`<div><dt>Sample price</dt><dd>${per(scope ? e.total(r.name) : e.cost(r))}</dd></div><div><dt>Tags</dt><dd>${Object.entries(r.tags).map(([k, v]) => html`<span class="pp-tag">${k}: ${v}</span>`)}<a href="${href(e, r, 'tags')}">Edit</a></dd></div>`}</dl>
+      ${d.directory || d.extension ? '' : html`<div><dt>Sample price</dt><dd>${per(scope ? e.total(r.name) : e.cost(r))}</dd></div><div><dt>Tags</dt><dd>${Object.entries(r.tags).map(([k, v]) => html`<span class="pp-tag">${k}: ${v}</span>`)}<a href="${href(e, r, 'tags')}">Edit</a></dd></div>`}</dl>
     ${scope ? html`<h2>Resources</h2>${e.inGroup(r.name).length ? resTable(e, e.inGroup(r.name), 'Resources in this group') : empty('This group is empty.', html`<a class="pp-btn" href="#/services">${icon('add')}Create a resource</a>`)}` : ''}
     ${d.lessons.length ? html`<p class="pp-note">Learn more: ${d.lessons.map((l, i) => html`${i ? ' · ' : ''}<a href="${l.url}" target="_blank" rel="noopener">${l.title}<span class="sr-only"> (opens in a new tab)</span></a>`)}</p>` : ''}`;
   else if (top) {

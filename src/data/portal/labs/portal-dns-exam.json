@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-dns-exam",
+  "title": "Azure DNS exam",
+  "mode": "exam",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 12,
+  "objective": "A museum moves its domain to Azure. Hints and commands are off.",
+  "wrap": "@ for the domain, A for an address, CNAME for another name. Look up each name before you tell anyone.",
+  "startState": [
+    "az group create -n rg-museum -l centralindia"
+  ],
+  "tasks": [
+    {
+      "text": "In **rg-museum**, create a DNS zone for **museum.example**.",
+      "cli": "az network dns zone create -g rg-museum -n museum.example",
+      "checks": [
+        {
+          "resource": "dns-zone",
+          "name": "museum.example",
+          "group": "rg-museum"
+        }
+      ]
+    },
+    {
+      "text": "**museum.example** itself leads to **203.0.113.80**.",
+      "cli": "az network dns record-set a add-record -g rg-museum -z museum.example -n @ -a 203.0.113.80",
+      "checks": [
+        {
+          "test": "dns.lookup",
+          "resource": "dns-zone",
+          "name": "museum.example",
+          "params": {
+            "name": "museum.example"
+          },
+          "expect": {
+            "answer": "203.0.113.80"
+          }
+        }
+      ]
+    },
+    {
+      "text": "**www.museum.example** follows the domain. If the address changes, only one record should need an edit.",
+      "cli": "az network dns record-set cname set-record -g rg-museum -z museum.example -n www -c museum.example",
+      "checks": [
+        {
+          "test": "dns.lookup",
+          "resource": "dns-zone",
+          "name": "museum.example",
+          "params": {
+            "name": "www.museum.example"
+          },
+          "expect": {
+            "answer": "203.0.113.80"
+          }
+        },
+        {
+          "child": [
+            "www"
+          ],
+          "of": "dns-zone",
+          "in": "rg-museum",
+          "props": {
+            "target": "museum.example"
+          }
+        }
+      ]
+    },
+    {
+      "text": "**tickets.museum.example** is another name for **museum-tickets.azurewebsites.net**.",
+      "cli": "az network dns record-set cname set-record -g rg-museum -z museum.example -n tickets -c museum-tickets.azurewebsites.net",
+      "checks": [
+        {
+          "test": "dns.lookup",
+          "resource": "dns-zone",
+          "name": "museum.example",
+          "params": {
+            "name": "tickets.museum.example"
+          },
+          "expect": {
+            "answer": "museum-tickets.azurewebsites.net"
+          }
+        }
+      ]
+    },
+    {
+      "text": "The zone can't be **deleted** by accident, but records can still change.",
+      "cli": "az lock create -n keep -g rg-museum --resource museum.example --resource-type Microsoft.Network/dnsZones --lock-type CanNotDelete",
+      "checks": [
+        {
+          "resource": "dns-zone",
+          "name": "museum.example",
+          "lock": "CanNotDelete"
+        }
+      ]
+    }
+  ],
+  "timeLimit": 12
+}

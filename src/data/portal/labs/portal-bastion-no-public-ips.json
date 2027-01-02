@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-bastion-no-public-ips",
+  "title": "Remove public IPs from every VM",
+  "mode": "challenge",
+  "exams": [
+    "AZ-104",
+    "SC-500"
+  ],
+  "minutes": 13,
+  "objective": "Two VMs in rg-farm have public IP addresses, only so that admins can sign in. Bastion bas-farm is ready.",
+  "wrap": "With Bastion in place, a VM needs no public address for admins. Take the address off, delete it, and test again.",
+  "startState": [
+    "az group create -n rg-farm -l centralindia",
+    "az network vnet create -n vnet-farm -g rg-farm --address-prefixes 10.30.0.0/16 --subnet-name app --subnet-prefixes 10.30.0.0/24",
+    "az network vnet subnet create -g rg-farm --vnet-name vnet-farm -n AzureBastionSubnet --address-prefixes 10.30.1.0/26",
+    "az network public-ip create -n ip-bastion -g rg-farm",
+    "az network bastion create -n bas-farm -g rg-farm --vnet-name vnet-farm --public-ip-address ip-bastion --sku Basic",
+    "az network public-ip create -n ip-one -g rg-farm",
+    "az network public-ip create -n ip-two -g rg-farm",
+    "az vm create -n vm-one -g rg-farm --image Ubuntu2404 --size Standard_B2ls_v2 --vnet-name vnet-farm --subnet app --public-ip-address ip-one",
+    "az vm create -n vm-two -g rg-farm --image Ubuntu2404 --size Standard_B2ls_v2 --vnet-name vnet-farm --subnet app --public-ip-address ip-two"
+  ],
+  "tasks": [
+    {
+      "text": "**vm-one** has no public IP address, and Bastion still connects to it.",
+      "hint": "Open ip-one and choose Dissociate.",
+      "cli": "az network nic ip-config update -g rg-farm --nic-name vm-oneVMNic -n ipconfig1 --public-ip-address \"\"",
+      "checks": [
+        {
+          "test": "bastion.connect",
+          "resource": "bastion-host",
+          "name": "bas-farm",
+          "params": {
+            "vm": "vm-one"
+          },
+          "expect": {
+            "connected": true,
+            "publicIp": false
+          }
+        }
+      ]
+    },
+    {
+      "text": "The same for **vm-two**.",
+      "hint": "The same steps with ip-two.",
+      "cli": "az network nic ip-config update -g rg-farm --nic-name vm-twoVMNic -n ipconfig1 --public-ip-address \"\"",
+      "checks": [
+        {
+          "test": "bastion.connect",
+          "resource": "bastion-host",
+          "name": "bas-farm",
+          "params": {
+            "vm": "vm-two"
+          },
+          "expect": {
+            "connected": true,
+            "publicIp": false
+          }
+        }
+      ]
+    },
+    {
+      "text": "Delete **ip-one**. Nobody uses it now.",
+      "hint": "An unused address is still billed.",
+      "cli": "az network public-ip delete -n ip-one -g rg-farm",
+      "checks": [
+        {
+          "resource": "public-ip",
+          "name": "ip-one",
+          "absent": true
+        }
+      ]
+    },
+    {
+      "text": "Delete **ip-two** as well. Bastion keeps its own address.",
+      "hint": "Leave ip-bastion alone.",
+      "cli": "az network public-ip delete -n ip-two -g rg-farm",
+      "checks": [
+        {
+          "resource": "public-ip",
+          "name": "ip-two",
+          "absent": true
+        },
+        {
+          "test": "bastion.connect",
+          "resource": "bastion-host",
+          "name": "bas-farm",
+          "params": {
+            "vm": "vm-one"
+          },
+          "expect": {
+            "connected": true
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -66,7 +66,7 @@ export const MONETIZATION = {
       size: '300 × 600 (responsive vertical)',
     },
     portalSmall: {
-      // AdSense unit "Practice portal small": one tall ad on the right of three practice portal screens
+      // AdSense unit "Practice portal small": one tall ad on the right of the practice portal's reading screens
       // (see portal.ads.insideApp below). Fixed size, so it can never grow over the portal.
       slot: '9649812503',
       attrs: {},
@@ -96,15 +96,20 @@ export const MONETIZATION = {
   /**
    * Practice portal (/portal/). One switch per spot: true = on, false = off.
    * The coffee spots also follow "Buy-me-a-coffee" in admin.msdevbuild.com, which turns all of them off at once.
-   * insideApp (owner's request, 1 Jan 2027; vertical since 2 Jan 2027): one tall ad on the right of the Home, All services
-   * and Labs screens, in windows 1360px or wider, 150px from any control. Never in a lab, exam, form, resource page, embed or on a phone. Keep /portal/app in
+   * insideApp (owner's request, 1 Jan 2027; vertical since 2 Jan 2027): one tall ad on the right of Home, All services, Labs,
+   * and since 2 Jan 2027 (owner's request) All resources, Cost Management and the Overview of a resource, in windows 1360px or wider, 150px from any control.
+   * Never in a lab, exam, form, any other resource page, embed or on a phone. Keep /portal/app in
    * the AdSense URL exclusions, so Google's own Auto ads never open over the portal.
    */
   portal: {
     /** How the portal looks. 'azure' = close to the real portal, always labelled Simulation (owner's request, 1 Jan 2027). 'glass' = the earlier floating glass design. */
     look: 'azure' as 'azure' | 'glass',
     ads: { afterServices: true, pageEnd: true, insideApp: true },
-    coffee: { intro: true, home: false, labComplete: true, footer: true, embeds: true },
+    /**
+     * lists = a card under the labs and under the services; real = after the download in "Take it to real Azure";
+     * noAd = a card in the ad's place when Google sends no ad (owner's request, 2 Jan 2027). None of them in a lab, an embed or a class page.
+     */
+    coffee: { intro: true, home: false, labComplete: true, footer: true, embeds: true, lists: true, real: true, noAd: true },
     /** "Take a short break" card with the coffee ask. Never in labs, exams or embeds. Never an ad: AdSense forbids ads in pop-ups. */
     breaks: { on: true, everyMinutes: 20, maxPerDay: 3 },
     /** "Create your free community profile", for signed-out visitors: portal home, lab complete, and every second break card. */

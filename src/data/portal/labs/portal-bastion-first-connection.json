@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-bastion-first-connection",
+  "title": "Connect to a private VM",
+  "mode": "guided",
+  "exams": [
+    "AZ-104",
+    "SC-500"
+  ],
+  "minutes": 12,
+  "objective": "vm-app has no public IP address, so nobody can sign in from outside. Add a Bastion and open a session in the browser.",
+  "wrap": "Bastion sits in its own subnet with its own public IP. The VM stays private. Delete Bastion when you are done, because it is billed by the hour.",
+  "startState": [
+    "az group create -n rg-app -l centralindia",
+    "az network vnet create -n vnet-app -g rg-app --address-prefixes 10.10.0.0/16 --subnet-name app --subnet-prefixes 10.10.0.0/24",
+    "az vm create -n vm-app -g rg-app --image Ubuntu2404 --size Standard_B2ls_v2 --vnet-name vnet-app --subnet app --public-ip-address \"\""
+  ],
+  "tasks": [
+    {
+      "text": "In vnet-app, add a subnet named **AzureBastionSubnet** with the range **10.10.1.0/26**.",
+      "hint": "Azure looks for exactly this name, and /26 is the smallest size it takes.",
+      "cli": "az network vnet subnet create -g rg-app --vnet-name vnet-app -n AzureBastionSubnet --address-prefixes 10.10.1.0/26",
+      "checks": [
+        {
+          "child": [
+            "AzureBastionSubnet"
+          ],
+          "of": "virtual-network",
+          "in": "rg-app",
+          "props": {
+            "prefix": "10.10.1.0/26"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/virtual-network/subnet",
+        "target": "new-child"
+      }
+    },
+    {
+      "text": "Create a public IP address named **ip-bastion**.",
+      "hint": "This one is for Bastion, not for the VM.",
+      "cli": "az network public-ip create -n ip-bastion -g rg-app",
+      "checks": [
+        {
+          "resource": "public-ip",
+          "name": "ip-bastion",
+          "group": "rg-app"
+        }
+      ],
+      "show": {
+        "route": "#/create/public-ip",
+        "target": "f-name"
+      }
+    },
+    {
+      "text": "Create a Bastion named **bas-app** in vnet-app, tier **Basic**, with ip-bastion. Then try **Connect to a VM**.",
+      "hint": "In Azure this step takes around ten minutes. Here it is done at once.",
+      "cli": "az network bastion create -n bas-app -g rg-app --vnet-name vnet-app --public-ip-address ip-bastion --sku Basic",
+      "checks": [
+        {
+          "resource": "bastion-host",
+          "name": "bas-app",
+          "props": {
+            "sku": "Basic"
+          }
+        },
+        {
+          "test": "bastion.connect",
+          "resource": "bastion-host",
+          "name": "bas-app",
+          "params": {
+            "vm": "vm-app"
+          },
+          "expect": {
+            "connected": true,
+            "publicIp": false
+          }
+        }
+      ],
+      "show": {
+        "route": "#/create/bastion-host",
+        "target": "f-name"
+      }
+    }
+  ]
+}

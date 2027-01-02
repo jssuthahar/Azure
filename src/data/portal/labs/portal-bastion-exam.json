@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-bastion-exam",
+  "title": "Azure Bastion exam",
+  "mode": "exam",
+  "exams": [
+    "AZ-104",
+    "SC-500"
+  ],
+  "minutes": 16,
+  "objective": "Admins must reach vm-vault, and nothing else may be open to the internet. Hints and commands are off.",
+  "wrap": "Subnet, address, Bastion, then remove what is no longer needed. Cost runs by the hour, so the tier matters too.",
+  "startState": [
+    "az group create -n rg-safe -l centralindia",
+    "az network vnet create -n vnet-safe -g rg-safe --address-prefixes 10.60.0.0/16 --subnet-name data --subnet-prefixes 10.60.0.0/24",
+    "az network public-ip create -n ip-vault -g rg-safe",
+    "az vm create -n vm-vault -g rg-safe --image Ubuntu2404 --size Standard_B2ls_v2 --vnet-name vnet-safe --subnet data --public-ip-address ip-vault"
+  ],
+  "tasks": [
+    {
+      "text": "Prepare **vnet-safe** for Bastion with the **smallest** subnet it accepts, starting at **10.60.1.0**.",
+      "cli": "az network vnet subnet create -g rg-safe --vnet-name vnet-safe -n AzureBastionSubnet --address-prefixes 10.60.1.0/26",
+      "checks": [
+        {
+          "child": [
+            "AzureBastionSubnet"
+          ],
+          "of": "virtual-network",
+          "in": "rg-safe",
+          "props": {
+            "prefix": "10.60.1.0/26"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Create a public IP address named **ip-bastion** in rg-safe.",
+      "cli": "az network public-ip create -n ip-bastion -g rg-safe",
+      "checks": [
+        {
+          "resource": "public-ip",
+          "name": "ip-bastion",
+          "group": "rg-safe"
+        }
+      ]
+    },
+    {
+      "text": "Create a Bastion named **bas-safe** in vnet-safe with ip-bastion, in the **cheapest** tier offered here.",
+      "cli": "az network bastion create -n bas-safe -g rg-safe --vnet-name vnet-safe --public-ip-address ip-bastion --sku Basic",
+      "checks": [
+        {
+          "resource": "bastion-host",
+          "name": "bas-safe",
+          "props": {
+            "sku": "Basic"
+          }
+        }
+      ]
+    },
+    {
+      "text": "**vm-vault** has no public IP address, and Bastion still reaches it.",
+      "cli": "az network nic ip-config update -g rg-safe --nic-name vm-vaultVMNic -n ipconfig1 --public-ip-address \"\"",
+      "checks": [
+        {
+          "test": "bastion.connect",
+          "resource": "bastion-host",
+          "name": "bas-safe",
+          "params": {
+            "vm": "vm-vault"
+          },
+          "expect": {
+            "connected": true,
+            "publicIp": false
+          }
+        }
+      ]
+    },
+    {
+      "text": "The address **ip-vault** is no longer billed.",
+      "cli": "az network public-ip delete -n ip-vault -g rg-safe",
+      "checks": [
+        {
+          "resource": "public-ip",
+          "name": "ip-vault",
+          "absent": true
+        },
+        {
+          "resource": "public-ip",
+          "name": "ip-bastion"
+        }
+      ]
+    }
+  ],
+  "timeLimit": 16
+}

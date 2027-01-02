@@ -118,19 +118,20 @@ test('portal and Cloud Shell share one state', () => {
   assert.match(sh.run('az storage account show -n stone01 -g rg1').error!, /ResourceNotFound/);
 });
 /** What a required reference can point to, made before the resource itself. */
-const SETUP: Record<string, [name: string, cmd: string]> = { 'virtual-network': ['vnet-x', 'network vnet create -n vnet-x -g rgy --subnet-name web --subnet-prefixes 10.0.1.0/24'], 'app-service-plan': ['plan-x', 'appservice plan create -n plan-x -g rgy --sku S1'], 'storage-account': ['stx00001', 'storage account create -n stx00001 -g rgx'], 'virtual-machine': ['vm-x', 'vm create -n vm-x -g rgy --image Ubuntu2404'], 'container-env': ['env-x', 'containerapp env create -n env-x -g rgy'] };
+const SETUP: Record<string, [name: string, cmd: string]> = { 'public-ip': ['ip-x', 'network public-ip create -n ip-x -g rgy'], 'virtual-network': ['vnet-x', 'network vnet create -n vnet-x -g rgy --subnet-name web --subnet-prefixes 10.0.1.0/24'], 'app-service-plan': ['plan-x', 'appservice plan create -n plan-x -g rgy --sku S1'], 'storage-account': ['stx00001', 'storage account create -n stx00001 -g rgx'], 'virtual-machine': ['vm-x', 'vm create -n vm-x -g rgy --image Ubuntu2404'], 'container-env': ['env-x', 'containerapp env create -n env-x -g rgy'] };
 /** Free text that has to mean something. The VM made below is the last image in the list: Windows. */
 const SAMPLE: Record<string, string> = { port: '80', script: '"Install-WindowsFeature -name Web-Server -IncludeManagementTools"' };
 for (const d of resources) test(`${d.id}: create, use and delete by CLI`, () => {
   const { e, sh } = fresh(), scope = d.nameScope === 'subscription', loose = scope || !!d.directory, g = loose ? '' : ' -g rgx', has = (v: string) => !d.cliVerbs || d.cliVerbs.includes(v as 'create');
   if (!scope) ok(sh, 'az group create -n rgx -l eastus'); ok(sh, 'az group create -n rgy -l eastus');
   const refs = new Set(d.tabs.flatMap((t) => t.fields).filter((f) => f.cliRequired || f.required).map((f) => f.ref!)); for (const [id, [, cmd]] of Object.entries(SETUP)) if (refs.has(id)) ok(sh, `az ${cmd}`);
+  if (d.id === 'bastion-host') ok(sh, 'az network vnet subnet create -g rgy --vnet-name vnet-x -n AzureBastionSubnet --address-prefixes 10.0.2.0/26');
   const needed = (fields: typeof d.tabs[0]['fields']) => fields.filter((f) => f.cli && (f.cliRequired || (f.required && f.default === undefined))).map((f) => ` ${f.cli} ${f.type === 'toggle' ? '' : f.source === 'people' ? 'asha@practice.example' : f.source ? e.choices(f, e.find(d.id, d.nameExample!))[0] : f.child ? 'web' : f.ref ? SETUP[f.ref][0] : f.options?.at(-1)!.value ?? f.validation?.max ?? SAMPLE[f.id] ?? 'sample'}`).join('');
   const place = scope ? ' -l eastus' : d.locationFlag?.startsWith('--') ? ` ${d.locationFlag} eastus` : '', use = d.cliNames?.use ?? '-n';
   ok(sh, `az ${d.cliGroup} create ${d.cliNames?.create ?? '-n'} ${d.nameExample}${g}${place}${needed(d.tabs.flatMap((t) => t.fields))}${d.cliParts.filter((x) => x.required).map((x) => ` ${x.flag} ${x.example}`).join('')}`);
   if (d.actions.some((a) => a.fields.some((f) => f.source === 'items:slot' && f.required))) ok(sh, `az webapp deployment slot create -n ${d.nameExample} -g rgx --slot staging`);
   ok(sh, `az ${d.cliGroup} show ${use} ${d.nameExample}${g} -o json`);
-  if (d.updateTags && !d.directory) { if (has('update')) ok(sh, `az ${d.cliGroup} update ${use} ${d.nameExample}${g} --tags a=b`); } else if (has('update')) assert.ok(sh.run(`az ${d.cliGroup} update ${use} ${d.nameExample}${g} --tags a=b`).error, 'the real command has no --tags');
+  if (d.updateTags && !d.directory && !d.extension) { if (has('update')) ok(sh, `az ${d.cliGroup} update ${use} ${d.nameExample}${g} --tags a=b`); } else if (has('update')) assert.ok(sh.run(`az ${d.cliGroup} update ${use} ${d.nameExample}${g} --tags a=b`).error, 'the real command has no --tags');
   for (const a of d.actions) if (a.cli) { const r = e.need(d.id, d.nameExample!); if (!e.canRun(r, a)) r.state = d.states!.changes.find((c) => c.action === a.id)!.from[0]; ok(sh, `az ${d.cliGroup} ${a.cli} ${a.resourceFlag ?? '-n'} ${d.nameExample}${g}${needed(a.fields) || (a.cli.endsWith('update') ? ` ${a.fields.find((f) => f.validation?.min)?.cli} 80` : '')}`); }
   const q = sh.run(`az ${d.cliGroup} delete ${use} ${d.nameExample}${g}`);
   assert.equal(!!q.confirm, d.cliConfirm, 'asks first'); if (q.confirm) { assert.ok(e.find(d.id, d.nameExample!)); q.confirm.then(); } else assert.equal(q.error, undefined);
@@ -247,9 +248,10 @@ test('every help entry points to a real section', () => {
 });
 test('resource menus follow the real portal: common pages, groups, Settings, Automation, then our own tools', () => {
   const menu = (id: string) => blades(resources.find((r) => r.id === id)!).map((b) => (b.group ? `${b.group} > ${b.label}` : b.label)).join(' | '), top = 'Overview | Activity log | Access control (IAM) | Tags | ';
-  for (const r of resources) { assert.ok(menu(r.id).startsWith(r.directory ? 'Overview | Activity log | ' : top), r.id); const ids = blades(r).map((b) => b.id); assert.equal(new Set(ids).size, ids.length, `${r.id}: repeated page`); }
+  for (const r of resources) { assert.ok(menu(r.id).startsWith(r.directory || r.extension ? 'Overview | Activity log | ' : top), r.id); const ids = blades(r).map((b) => b.id); assert.equal(new Set(ids).size, ids.length, `${r.id}: repeated page`); }
   assert.equal(menu('storage-account'), `${top}Data storage > Containers | Data management > Redundancy | Security + networking > Networking | Settings > Configuration | Settings > Locks | Automation > Export template | Practice tools > Open a blob URL`);
   assert.match(menu('network-security-group'), /Settings > Inbound security rules \| Settings > Outbound security rules \| Settings > Locks/);
+  assert.equal(menu('policy-assignment'), 'Overview | Activity log | Settings > Configuration | Settings > Parameters | Automation > Export template | Practice tools > Compliance');
   assert.match(menu('web-app'), /Deployment > Deployment slots \| Settings > Environment variables/);
 });
 test('a shared setup comes back the same, and bad links are refused', async () => {
@@ -511,6 +513,53 @@ test('planned labs are listed once and never repeat a finished lab', () => {
   const { soon } = readPortalData();
   for (const s of soon) assert.ok(s.labs.length, `${s.name} has no planned lab, so remove it`);
   const titles = [...labs.map((l) => l.title), ...soon.flatMap((s) => s.labs.map((l) => l.title))]; assert.equal(new Set(titles).size, titles.length);
+});
+test('DNS: names, CNAME rules and lookups', () => {
+  const { e, sh } = fresh(); ok(sh, 'az group create -n rg1 -l eastus'); ok(sh, 'az network dns zone create -n shop.example -g rg1'); const at = '-g rg1 -z shop.example', look = (name: string) => e.runTest(e.def('dns-zone').tests[0], e.need('dns-zone', 'shop.example'), { name });
+  assert.ok(sh.run('az network dns zone create -n contoso.com -g rg1').error, 'only practice domains'); assert.match(sh.run(`az network dns record-set cname set-record ${at} -n @ -c a.example`).error!, /top of the domain/);
+  ok(sh, `az network dns record-set a add-record ${at} -n @ -a 203.0.113.9`); ok(sh, `az network dns record-set cname set-record ${at} -n www -c shop.example`); assert.equal(look('www.shop.example').data!.answer, '203.0.113.9');
+  assert.ok(sh.run(`az network dns record-set a add-record ${at} -n www -a 203.0.113.8`).error, 'a CNAME shares its name with nothing'); assert.ok(sh.run(`az network dns record-set a add-record ${at} -n x -a 999.1.1.1`).error);
+  ok(sh, `az network dns record-set a add-record ${at} -n api.shop.example -a 203.0.113.7`); assert.match(String(look('api.shop.example').data!.why), /adds its own name/); ok(sh, `az network dns record-set a add-record ${at} -n "*" -a 203.0.113.5`); assert.equal(look('any.shop.example').data!.answer, '203.0.113.5');
+  ok(sh, `az network dns record-set cname set-record ${at} -n l1 -c l2.shop.example`); ok(sh, `az network dns record-set cname set-record ${at} -n l2 -c l1.shop.example`); assert.match(String(look('l1.shop.example').data!.why), /circle/); assert.equal(look('shop.other').ok, false);
+});
+test('Bastion: subnet, address, reach and network rules', () => {
+  const { e, sh } = fresh(); for (const c of ['az group create -n rg1 -l eastus', 'az network vnet create -n v1 -g rg1 --address-prefixes 10.0.0.0/16 --subnet-name app --subnet-prefixes 10.0.0.0/24', 'az network public-ip create -n ip1 -g rg1', 'az vm create -n vm1 -g rg1 --image Ubuntu2404 --size Standard_B2ls_v2 --vnet-name v1 --subnet app --public-ip-address ""']) ok(sh, c);
+  const make = 'az network bastion create -n b1 -g rg1 --vnet-name v1 --public-ip-address ip1 --sku Basic', go = () => e.runTest(e.def('bastion-host').tests[0], e.need('bastion-host', 'b1'), { vm: 'vm1' });
+  assert.match(sh.run(make).error!, /AzureBastionSubnet/); ok(sh, 'az network vnet subnet create -g rg1 --vnet-name v1 -n AzureBastionSubnet --address-prefixes 10.0.1.0/27'); assert.match(sh.run(make).error!, /\/26 or larger/);
+  ok(sh, 'az network vnet subnet update -g rg1 --vnet-name v1 -n AzureBastionSubnet --address-prefixes 10.0.1.0/26'); ok(sh, make); assert.equal(go().ok, true); assert.equal(go().data!.publicIp, false);
+  assert.ok(sh.run('az network public-ip delete -n ip1 -g rg1').error, 'its address is in use'); assert.ok(sh.run('az network vnet subnet delete -g rg1 --vnet-name v1 -n AzureBastionSubnet').error, 'its subnet is in use');
+  ok(sh, 'az network nsg create -n n1 -g rg1'); ok(sh, 'az network nsg rule create -g rg1 --nsg-name n1 -n no-ssh --priority 100 --access Deny --protocol Tcp --destination-port-ranges 22'); ok(sh, 'az network vnet subnet update -g rg1 --vnet-name v1 -n app --network-security-group n1'); assert.match(String(go().data!.why), /no-ssh/);
+  ok(sh, 'az network vnet subnet update -g rg1 --vnet-name v1 -n app --network-security-group ""'); ok(sh, 'az vm deallocate -n vm1 -g rg1'); assert.equal(go().ok, false);
+});
+test('Azure Policy: refuses, reports and leaves old resources alone', () => {
+  const { e, sh } = fresh(), L = 'e56962a6-4747-49cd-b67b-bf8b01975c4c', T = '871b6d14-10aa-478d-b590-94f262ecfa99', S = 'cccc23c7-8427-4f53-ad12-b6a63eb452b3', no = (c: string, re = /RequestDisallowedByPolicy/) => { const n = e.state.resources.length, r = sh.run(c); assert.match(r.error ?? '', re, c); assert.equal(e.state.resources.length, n, `${c} left something behind`); };
+  for (const c of ['az group create -n rg1 -l eastus', 'az group create -n rg2 -l eastus', 'az storage account create -n stold0001 -g rg1', `az policy assignment create -n loc -g rg1 --policy ${L} -p '{"listOfAllowedLocations":{"value":["Central India","uksouth"]}}'`]) ok(sh, c);
+  const loc = e.need('policy-assignment', 'loc'), test = (a = loc) => e.runTest(e.def(a.def).tests[0], a, {}); assert.equal(loc.props.locations, 'centralindia,uksouth');
+  // The old account stays and is reported. It can't be changed while it breaks the rule, but it can be deleted.
+  assert.deepEqual([test().data!.bad, test().data!.total], [1, 1]); no('az storage account create -n stnew0001 -g rg1 -l eastus'); no('az storage account update -n stold0001 -g rg1 --tags a=b'); no('az vm create -n vm1 -g rg1 --image Ubuntu2404');
+  ok(sh, 'az storage account create -n stnew0001 -g rg1 -l uksouth'); ok(sh, 'az storage account create -n stfree001 -g rg2'); ok(sh, 'az network dns zone create -n shop.example -g rg1');
+  const bad = e.validate({ def: 'storage-account', name: 'stform001', group: 'rg1', location: 'eastus', props: { ...e.need('storage-account', 'stnew0001').props }, tags: [] }); assert.deepEqual(bad.map((x) => [x.field, x.code]), [['location', 'RequestDisallowedByPolicy']]);
+  // Report only, and the Audit and Disabled effects, refuse nothing.
+  ok(sh, 'az policy assignment update -n loc -g rg1 --enforcement-mode DoNotEnforce'); ok(sh, 'az storage account update -n stold0001 -g rg1 --tags a=b'); assert.equal(test().data!.bad, 1); ok(sh, `az policy assignment update -n loc -g rg1 --enforcement-mode Default --params '{"effect":{"value":"Disabled"}}'`); assert.equal(test().data!.total, 0);
+  // Tags: what is made together with a VM gets its tags, as with az vm create --tags.
+  ok(sh, `az policy assignment create -n tag -g rg2 --policy ${T} --params "{'tagName':{'value':'Owner'}}"`); no('az vm create -n vm2 -g rg2 --image Ubuntu2404'); ok(sh, 'az vm create -n vm2 -g rg2 --image Ubuntu2404 --size Standard_B2ls_v2 --tags owner=me'); assert.ok(e.inGroup('rg2').filter((r) => r.def !== 'policy-assignment' && r.name !== 'stfree001').every((r) => r.tags.owner === 'me')); no('az vm update -n vm2 -g rg2 --tags a=b');
+  // A resize is refused and undone.
+  ok(sh, `az policy assignment create -n size -g rg2 --policy ${S} --params '{"listOfAllowedSKUs":{"value":["Standard_B2ls_v2"]}}'`); no('az vm resize -n vm2 -g rg2 --size Standard_D4s_v5'); assert.equal(e.need('virtual-machine', 'vm2').props.size, 'Standard_B2ls_v2'); ok(sh, 'az vm stop -n vm2 -g rg2');
+  // Mistakes in the command.
+  const make = (p: string, x = '') => `az policy assignment create -n x -g rg1 --policy ${p} ${x}`; no(make(L), /Allowed locations is required/); no(make('"Allowed locations"'), /az policy definition list/); no(make(L, '--params {tagName}'), /valid JSON/); no(make(L, `--params '{"tagName":{"value":"a"}}'`), /not a parameter here. Use listOfAllowedLocations, effect/); no(make(L, `--params '{"listOfAllowedLocations":{"value":"uksouth"}}'`), /needs a list/); no(make(L, `--params '{"listOfAllowedLocations":{"value":["mars"]}}'`), /'mars' is not offered/); no(make(L, `--params '{"constructor":{"value":1}}'`), /not a parameter/);
+  assert.equal(ok(sh, `az policy definition list --query "[?displayName=='Allowed locations'].name" -o tsv`), L); assert.match(ok(sh, 'az policy state list -g rg2 -a size -o table'), /NonCompliant|Compliant/); assert.match(ok(sh, 'az policy assignment show -n tag -g rg2'), /"tagName": \{\s+"value": "Owner"/); assert.ok(sh.run('az policy state trigger-scan').note);
+  const b = bicepFor(e, e.need('policy-assignment', 'size')); assert.match(b, /listOfAllowedSKUs: \{\s+value: \[\s+'Standard_B2ls_v2'/); assert.doesNotMatch(b, /location:|tags:/);
+  ok(sh, 'az policy assignment delete -n tag -g rg2'); ok(sh, 'az vm update -n vm2 -g rg2 --tags a=b');
+});
+test('a shared setup with a policy opens, even when a resource breaks it', async () => {
+  const { e, sh } = fresh(); for (const c of ['az group create -n rg1 -l eastus', 'az storage account create -n stold0001 -g rg1', `az policy assignment create -n loc -g rg1 --policy e56962a6-4747-49cd-b67b-bf8b01975c4c --params '{"listOfAllowedLocations":{"value":["uksouth"]}}'`]) ok(sh, c);
+  const back = rebuild(await readPacked(await pack(e.state, 'x')), e.defs, e.handlers); assert.equal(back.state.resources.length, 3); assert.equal(back.state.resources.find((r) => r.def === 'policy-assignment')!.props.locations, 'uksouth');
+});
+test('Service Bus: tiers, copies and dead letters', () => {
+  const { e, sh } = fresh(), at = '-g rg1 --namespace-name sbns-t-0042'; ok(sh, 'az group create -n rg1 -l eastus'); ok(sh, 'az servicebus namespace create -n sbns-t-0042 -g rg1 --sku Basic'); const ns = e.need('service-bus-namespace', 'sbns-t-0042'), run = (i: number, p: Record<string, string>) => e.runTest(e.def(ns.def).tests[i], ns, p);
+  assert.match(sh.run(`az servicebus topic create ${at} -n t1`).error!, /Basic tier has no topics/); assert.ok(sh.run('az servicebus namespace create -n shop-sb -g rg1').error); ok(sh, 'az servicebus namespace update -n sbns-t-0042 -g rg1 --sku Standard'); ok(sh, `az servicebus topic create ${at} -n t1`);
+  assert.equal(run(0, { topic: 't1' }).ok, false); ok(sh, `az servicebus topic subscription create ${at} --topic-name t1 -n s1`); assert.equal(run(0, { topic: 't1' }).data!.copies, 1); assert.ok(sh.run('az servicebus namespace update -n sbns-t-0042 -g rg1 --sku Basic').error, 'topics hold it on Standard'); assert.ok(sh.run('az servicebus namespace update -n sbns-t-0042 -g rg1 --sku Premium').error);
+  ok(sh, `az servicebus queue create ${at} -n q1 --max-delivery-count 2`); assert.equal(run(1, { queue: 'q1', tries: '2' }).ok, true); assert.equal(run(1, { queue: 'q1', tries: '3' }).data!.deadLetter, true); assert.ok(sh.run(`az servicebus queue create ${at} -n q2 --max-delivery-count 0`).error);
 });
 for (const p of ERROR_PAGES) test(`page ${p.code}: its commands cause the error, and its fix clears it`, () => {
   const { sh } = fresh(), last = p.cause[p.cause.length - 1];

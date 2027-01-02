@@ -74,13 +74,14 @@ const count = (p) => p.evaluate(() => ({
   await ctx.close();
 }
 
-// 1b · practice portal: one tall ad on the right of Home, All services and Labs, in wide windows only, 150px from any control.
-// Never in a lab, an exam, a form, a resource list, or an embed. Showing it again never asks for a new ad.
+// 1b · practice portal: one tall ad on the right of Home, All services, Labs, All resources, Cost and a resource's Overview, in wide windows only, 150px from any control.
+// Never in a lab, an exam, a form, another resource page, or an embed. Showing it again never asks for a new ad.
 for (const w of [1920, 1360, 1280, 390]) {
   const { ctx, p } = await open(w);
   await p.goto(BASE + '/portal/app/?ads=debug#/home', { waitUntil: 'domcontentloaded' });
   await p.waitForSelector('#portal-app[data-ready]'); await ready(p);
-  for (const [h, want] of [['#/home', 1], ['#/services', 1], ['#/create/storage-account/basics', 0], ['#/labs', 1], ['#/cost', 0], ['#/all', 0], ['#/home', 1], ['#/lab/portal-storage-publish-image', 0], ['#/lab/portal-vm-exam', 0]]) {
+  await p.click('#pp-shellbtn'); await p.fill('#pp-cmd', 'az group create -n rg-ad -l centralindia'); await p.press('#pp-cmd', 'Enter'); await p.waitForTimeout(300); await p.click('#pp-shellbtn');
+  for (const [h, want] of [['#/home', 1], ['#/services', 1], ['#/create/storage-account/basics', 0], ['#/labs', 1], ['#/cost', 1], ['#/all', 1], ['#/res/resource-group/-/rg-ad', 1], ['#/res/resource-group/-/rg-ad/iam', 0], ['#/create/resource-group/basics', 0], ['#/home', 1], ['#/lab/portal-storage-publish-image', 0], ['#/lab/portal-vm-exam', 0]]) {
     await p.evaluate((x) => { location.hash = x; }, h); await p.waitForTimeout(400);
     await p.evaluate(() => { const m = document.querySelector('#pp-main'); m.scrollTop = m.scrollHeight; }); await p.waitForTimeout(500);
     const r = await p.evaluate(() => {

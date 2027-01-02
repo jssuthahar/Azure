@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-sbus-exam",
+  "title": "Service Bus exam",
+  "mode": "exam",
+  "exams": [
+    "AI-200",
+    "AZ-305"
+  ],
+  "minutes": 15,
+  "objective": "A travel agency wants its booking apps to stop calling each other directly. Hints and commands are off.",
+  "wrap": "One receiver: a queue. Many receivers: a topic. Then decide what happens to messages that fail.",
+  "startState": [
+    "az group create -n rg-travel -l centralindia"
+  ],
+  "tasks": [
+    {
+      "text": "In **rg-travel**, create a namespace named **sbns-travel-0042** in the cheapest tier that has **topics**.",
+      "cli": "az servicebus namespace create -n sbns-travel-0042 -g rg-travel --sku Standard",
+      "checks": [
+        {
+          "resource": "service-bus-namespace",
+          "name": "sbns-travel-0042",
+          "group": "rg-travel",
+          "props": {
+            "sku": "Standard"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Refunds are handled by one app. Create a queue named **refunds** that gives up on a message after exactly **4** tries.",
+      "cli": "az servicebus queue create -g rg-travel --namespace-name sbns-travel-0042 -n refunds --max-delivery-count 4",
+      "checks": [
+        {
+          "test": "servicebus.process",
+          "resource": "service-bus-namespace",
+          "name": "sbns-travel-0042",
+          "params": {
+            "queue": "refunds",
+            "tries": "4"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "test": "servicebus.process",
+          "resource": "service-bus-namespace",
+          "name": "sbns-travel-0042",
+          "params": {
+            "queue": "refunds",
+            "tries": "5"
+          },
+          "expect": {
+            "ok": false
+          }
+        }
+      ]
+    },
+    {
+      "text": "Refund messages that **expire** are not lost.",
+      "cli": "az servicebus queue update -g rg-travel --namespace-name sbns-travel-0042 -n refunds --enable-dead-lettering-on-message-expiration true",
+      "checks": [
+        {
+          "child": [
+            "refunds"
+          ],
+          "of": "service-bus-namespace",
+          "in": "rg-travel",
+          "props": {
+            "deadExpired": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "New bookings go to a topic named **bookings**.",
+      "cli": "az servicebus topic create -g rg-travel --namespace-name sbns-travel-0042 -n bookings",
+      "checks": [
+        {
+          "child": [
+            "bookings"
+          ],
+          "of": "service-bus-namespace",
+          "in": "rg-travel"
+        }
+      ]
+    },
+    {
+      "text": "The app **hotel** gets every booking.",
+      "cli": "az servicebus topic subscription create -g rg-travel --namespace-name sbns-travel-0042 --topic-name bookings -n hotel",
+      "checks": [
+        {
+          "child": [
+            "bookings",
+            "hotel"
+          ],
+          "of": "service-bus-namespace",
+          "in": "rg-travel"
+        }
+      ]
+    },
+    {
+      "text": "The app **flight** gets every booking.",
+      "cli": "az servicebus topic subscription create -g rg-travel --namespace-name sbns-travel-0042 --topic-name bookings -n flight",
+      "checks": [
+        {
+          "child": [
+            "bookings",
+            "flight"
+          ],
+          "of": "service-bus-namespace",
+          "in": "rg-travel"
+        }
+      ]
+    }
+  ],
+  "timeLimit": 15
+}

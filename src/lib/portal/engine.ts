@@ -20,7 +20,7 @@ export class PortalError extends Error { constructor(message: string, public cod
 export interface Problem { field: string; message: string; code?: string }
 export interface Result { ok: boolean; title: string; text: string; code?: string; rows?: Record<string, string>[]; data?: Record<string, string | number | boolean> }
 export interface Fact { label: string; value: string }
-export interface HandlerCtx { engine: Engine; res: ResourceState; params: Props; path?: string[]; via?: Via; /** What an `access` handler is asked about, or what an `after` handler reacts to. */ op?: 'list' | 'read' | 'write' | 'create' | 'delete' }
+export interface HandlerCtx { engine: Engine; res: ResourceState; params: Props; path?: string[]; via?: Via; /** What an `access` handler is asked about, or what an `after` handler reacts to. */ op?: 'list' | 'read' | 'write' | 'create' | 'delete'; /** What a `gate` handler is asked about: the resource as it would be afterwards. */ on?: ResourceState }
 export type Handler = (c: HandlerCtx) => Result | void;
 
 /** The name of a region. Some services, such as alerts, have none. */
@@ -30,12 +30,16 @@ export const eq = (a = '', b = '') => a.toLowerCase() === b.toLowerCase();
 export const NEW = '(new)';
 export const allFields = (d: ResourceDef) => d.tabs.flatMap((t) => t.fields);
 export const defaults = (fields: FieldDef[]): Props => Object.fromEntries(fields.filter((f) => f.default !== undefined).map((f) => [f.id, f.default!]));
-export const visible = (f: FieldDef, p: Props) => !f.dependsOn || (f.dependsOn.not === undefined ? p[f.dependsOn.field] === f.dependsOn.equals : p[f.dependsOn.field] !== f.dependsOn.not);
+export const visible = (f: FieldDef, p: Props) => !f.dependsOn || (f.dependsOn.in ? f.dependsOn.in.includes(String(p[f.dependsOn.field])) : f.dependsOn.not === undefined ? p[f.dependsOn.field] === f.dependsOn.equals : p[f.dependsOn.field] !== f.dependsOn.not);
+/** The values of a `many` field. */
+export const listOf = (v: unknown) => String(v ?? '').split(',').filter(Boolean);
 const fill = (s: string, name: string, user = '') => s.replaceAll('{name}', name).replaceAll('{user}', user);
 
 export class Engine {
   /** True while a saved setup is rebuilt: the person who made it already had the access. */
   replay = false;
+  /** Tags of the resource being created: what is made with it gets them too. */
+  private kin?: Record<string, string>;
   constructor(public defs: Map<string, ResourceDef>, public handlers: Map<string, Handler>, public state: State, private changed: () => void = () => {}) {}
 
   /* ---------- lookups ---------- */
@@ -149,14 +153,15 @@ export class Engine {
       if (!visible(f, p) || f.system) continue;
       const v = p[f.id], bad = (message: string, code?: string) => out.push({ field: f.id, message, code });
       if (v === undefined || v === '') { if (f.required) bad(`${f.label} is required.`); continue; }
-      if (f.type === 'select' && f.options && !f.options.some((o) => o.value === v)) bad(`'${v}' isn't offered here. Choose ${f.options!.map((o) => o.value).join(', ')}.`);
+      const odd = f.type === 'select' && f.options && (f.many ? listOf(v) : [v]).find((x) => !f.options!.some((o) => o.value === x));
+      if (odd) bad(`'${odd}' isn't offered here. Choose ${f.options!.map((o) => o.value).join(', ')}.`);
       if (f.type === 'number' && (Number.isNaN(Number(v)) || Number(v) < (f.validation?.min ?? -Infinity) || Number(v) > (f.validation?.max ?? Infinity))) bad(f.validation?.message ?? 'Enter a number.');
       if (f.validation?.pattern && !new RegExp(f.validation.pattern).test(String(v))) bad(f.validation.message);
       if (f.type === 'reference' && !f.allowNew && !bare) { const t = this.target(f, fields, p, group); if (f.child ? t && !t.children.some((c) => c.def === f.child!.id && c.name === v) : !t) bad(`'${v}' doesn't exist yet. Create it first.`, 'InvalidResourceReference'); }
     }
     return out;
   }
-  validate(o: { def: string; name: string; group: string; location: string; props: Props; newGroup?: boolean; bare?: boolean }): Problem[] {
+  validate(o: { def: string; name: string; group: string; location: string; props: Props; tags?: Record<string, string> | [string, string][]; newGroup?: boolean; bare?: boolean }): Problem[] {
     const d = this.def(o.def), out: Problem[] = [];
     if (d.nameScope !== 'subscription' && !d.directory) {
       if (!o.group) out.push({ field: 'group', message: 'Choose a resource group, or create one here.' });
@@ -167,9 +172,18 @@ export class Engine {
     if (n) out.push(n);
     if (!d.directory && !d.globalLocation && !REGIONS[o.location]) out.push({ field: 'location', message: `'${o.location}' isn't a region in this simulator. Try ${Object.keys(REGIONS).slice(0, 4).join(', ')}.`, code: 'LocationNotAvailableForResourceType' });
     out.push(...this.fieldProblems(allFields(d), o.props, o.group, o.bare));
-    if (d.hooks.check && !o.bare && !out.length) { const r = this.handler(d.hooks.check)({ engine: this, res: this.blank(o), params: o.props }); if (r && !r.ok) out.push({ field: String(r.data?.field ?? 'name'), message: r.text, code: r.code }); }
+    const draft = this.blank({ ...o, location: d.globalLocation || d.directory ? 'global' : o.location, tags: Array.isArray(o.tags) ? Object.fromEntries(o.tags) : o.tags });
+    if (d.hooks.check && !o.bare && !out.length) { const r = this.handler(d.hooks.check)({ engine: this, res: draft, params: o.props }); if (r && !r.ok) out.push({ field: String(r.data?.field ?? 'name'), message: r.text, code: r.code }); }
+    if (!o.bare && !out.length) { const r = this.gate(draft); if (r) out.push({ field: String(r.data?.field ?? 'name'), message: r.text, code: r.code }); }
     return out;
   }
+
+  /** Asks everything that may refuse a change, such as a policy. Returns the first refusal. A saved setup is rebuilt without asking. */
+  private gate(on: ResourceState): Result | undefined {
+    if (this.replay) return;
+    for (const g of this.state.resources) { const h = this.def(g.def).hooks.gate, r = h && this.handler(h)({ engine: this, res: g, params: {}, on }); if (r && !r.ok) return r; }
+  }
+  private assertGate(on: ResourceState) { const r = this.gate(on); if (r) throw new PortalError(r.text, r.code, r.data && String(r.data.field)); }
 
   /* ---------- operations ---------- */
   /** Runs one operation, writes the activity log and saves, whether it worked or not. */
@@ -183,20 +197,21 @@ export class Engine {
   }
   /** `bare` rebuilds a saved resource exactly as it was: no companions, and what it points to may come later. */
   create(o: { def: string; name: string; group?: string; location: string; props?: Props; tags?: Record<string, string> }, via: Via, bare = false): ResourceState {
-    const d = this.def(o.def), group = d.directory ? '' : o.group ?? '';
+    const d = this.def(o.def), group = d.directory ? '' : o.group ?? '', tags = o.tags ?? this.kin;
     return this.op(`Create ${d.name.toLowerCase()}`, o.name, group, via, () => {
       const props = this.canon(allFields(d), { ...defaults(allFields(d)), ...o.props }, group);
-      const bad = this.validate({ def: o.def, name: o.name, group, location: o.location, props, bare })[0];
+      const bad = this.validate({ def: o.def, name: o.name, group, location: o.location, props, tags, bare })[0];
       if (bad) throw new PortalError(bad.message, bad.code, bad.field);
       if (!bare) this.assertChoices(this.blank({ def: o.def, name: o.name, group, location: o.location, props }), allFields(d).filter((f) => f.source === 'people'), props);
       const parent = d.nameScope === 'subscription' || d.directory ? undefined : this.needGroup(group);
       if (parent) this.assertWrite(parent);
-      const r = this.blank({ def: d.id, name: o.name, group: parent?.name ?? '', location: d.globalLocation || d.directory ? 'global' : o.location, props, tags: o.tags }), before = [...this.state.resources];
+      const r = this.blank({ def: d.id, name: o.name, group: parent?.name ?? '', location: d.globalLocation || d.directory ? 'global' : o.location, props, tags: { ...tags } }), before = [...this.state.resources];
       this.state.resources.push(r);
       const tidy = () => { for (const f of allFields(d)) if (f.createOnly) delete r.props[f.id]; return r; };
       if (bare) return tidy();
       // All or nothing: if a companion can't be made, none of them stays.
-      try { if (d.hooks.create) this.handler(d.hooks.create)({ engine: this, res: r, params: props, via }); } catch (e) { this.state.resources = before; throw e; }
+      const kin = this.kin; this.kin = r.tags;
+      try { if (d.hooks.create) this.handler(d.hooks.create)({ engine: this, res: r, params: props, via }); } catch (e) { this.state.resources = before; throw e; } finally { this.kin = kin; }
       return tidy();
     });
   }
@@ -222,6 +237,7 @@ export class Engine {
       this.assertWrite(r); this.checkChange(allFields(d), r.props, patch, r.group);
       const bad = d.hooks.check && this.handler(d.hooks.check)({ engine: this, res: r, params: next });
       if (bad && !bad.ok) throw new PortalError(bad.text, bad.code, String(bad.data?.field ?? ''));
+      this.assertGate({ ...r, props: next });
       Object.assign(r.props, patch); return r;
     });
   }
@@ -243,7 +259,7 @@ export class Engine {
   setTags(r: ResourceState, tags: Record<string, string>, via: Via) {
     this.op('Update tags', r.name, r.group || r.name, via, () => {
       for (const k of Object.keys(tags)) if (!k || k.length > 512 || /[<>%&\\?/]/.test(k)) throw new PortalError('Tag names can\'t be empty or use < > % & \\ ? /', 'InvalidTagNameCharacters');
-      this.assertWrite(r); r.tags = tags;
+      this.assertWrite(r); this.assertGate({ ...r, tags }); r.tags = tags;
     });
   }
   addLock(r: ResourceState, lock: Lock, via: Via) {
@@ -371,7 +387,8 @@ export class Engine {
       // Azure accepts "start" for something that already runs. Nothing changes.
       if (move && move.to === r.state && !move.from.includes(r.state)) return { ok: true, title: a.label, text: `${r.name} is already in that state. Nothing changed.` };
       if (move && !move.from.includes(r.state!)) throw new PortalError(`'${a.label}' isn't possible while '${r.name}' is ${r.state}.`);
-      const out = this.handler(a.handler)({ engine: this, res: r, params: p, via }) ?? { ok: true, title: a.label, text: 'Done.' };
+      const was = { ...r.props }, out = this.handler(a.handler)({ engine: this, res: r, params: p, via }) ?? { ok: true, title: a.label, text: 'Done.' };
+      if (JSON.stringify(was) !== JSON.stringify(r.props)) try { this.assertGate(r); } catch (e) { r.props = was; throw e; }
       if (move) r.state = move.to;
       return out;
     });

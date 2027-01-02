@@ -20,7 +20,11 @@ export const fieldSchema = z.object({
   default: z.union([z.string(), z.number(), z.boolean()]).optional(),
   required: z.boolean().optional(),
   validation: z.object({ pattern: regex.optional(), min: z.number().optional(), max: z.number().optional(), message: z.string() }).strict().optional(),
-  dependsOn: z.object({ field: z.string(), equals: z.union([z.string(), z.boolean()]).optional(), not: z.string().optional() }).strict().optional(),
+  dependsOn: z.object({ field: z.string(), equals: z.union([z.string(), z.boolean()]).optional(), not: z.string().optional(), /** Any of these values. */ in: z.array(z.string()).optional() }).strict().optional(),
+  /** A select that takes several values. They are kept in one text with commas, in the order of the options. */
+  many: z.boolean().optional(),
+  /** What Cloud Shell says when the value isn't one of the options, instead of listing them. */
+  cliHint: z.string().optional(),
   /** Resource id a reference field points to. `child` narrows it to an item inside the resource chosen in field `of` (a subnet of a VNet). */
   ref: z.string().optional(), child: z.object({ id: z.string(), of: z.string() }).strict().optional(),
   /** The create form can make this one too: the value "(new)", or a name that doesn't exist yet. */
@@ -70,6 +74,7 @@ export const fieldSchema = z.object({
   const bad = (message: string) => c.addIssue({ code: 'custom', message: `${f.id}: ${message}` });
   if (f.type === 'select' && !f.options?.length && !f.source) bad('select needs options');
   if (f.source && f.type !== 'select') bad('source is for select fields');
+  if (f.many && (!f.options || f.default !== undefined)) bad('many is for select fields with options and no default');
   if (f.type === 'select' && f.default !== undefined && !f.source && !f.options?.some((o) => o.value === f.default)) bad('default is not one of the options');
   if (f.type === 'toggle' && f.default !== undefined && typeof f.default !== 'boolean') bad('toggle default must be true or false');
   if (f.type === 'reference' && !f.ref) bad('reference needs "ref"');
@@ -165,6 +170,8 @@ export const resourceSchema = z.object({
   ignoredFlags: z.array(z.string()).default([]),
   /** Lives in the directory, not in a subscription: no resource group, region, tags, locks or price. "user" and "group" can hold roles, and a group passes them on to its "member" items. */
   directory: z.enum(['user', 'group']).optional(),
+  /** Belongs to its resource group and describes it, like a policy assignment: no region, tags, locks, roles or price. */
+  extension: z.boolean().default(false),
   /** The service has no region of its own. */
   globalLocation: z.boolean().optional(),
   /** Where the real commands differ from the usual create, list, show, update and delete with --name and --location. */
@@ -176,6 +183,10 @@ export const resourceSchema = z.object({
   updateTags: z.boolean().default(true),
   /** One flag of the create command that fills several fields, such as --condition "avg Percentage CPU > 80". */
   cliParts: z.array(z.object({ flag: z.string().startsWith('--'), pattern: regex, into: z.array(z.string()).min(1), example: z.string(), error: z.string(), required: z.boolean().default(false) }).strict()).default([]),
+  /** Flags that take JSON, such as --params '{"tagName":{"value":"env"}}'. Each name fills the first of its fields that is in use. */
+  cliJson: z.array(z.object({ flag: z.string().startsWith('--'), into: z.record(z.array(z.string()).min(1)) }).strict()).default([]),
+  /** Commands that look at the environment and belong to no single resource, such as az policy state list. They never change anything. */
+  reports: z.array(z.object({ cli: z.string(), help: z.string(), handler: handlerName, /** Takes --resource-group. */ grouped: z.boolean().default(false), fields: z.array(fieldSchema).default([]), simplified }).strict()).default([]),
   /** Short options where this service differs from the usual ones. "" means the real command has none. */
   cliShort: z.record(z.string()).default({}),
   /** What --show-details adds to list and show: the real name of each value, and the line on the overview it comes from. */
@@ -183,8 +194,8 @@ export const resourceSchema = z.object({
   /** Whether the real `az … delete` asks "are you sure". */
   cliConfirm: z.boolean().default(true),
   inUseError: errorText.optional(),
-  /** Special behaviour: `check` adds form problems, `create` makes companions, `remove` tidies up, `facts` adds lines to the overview. */
-  hooks: z.object({ check: handlerName.optional(), create: handlerName.optional(), remove: handlerName.optional(), facts: handlerName.optional() }).strict().default({}),
+  /** Special behaviour: `check` adds form problems, `create` makes companions, `remove` tidies up, `facts` adds lines to the overview, `gate` may refuse any create or change in the environment. */
+  hooks: z.object({ check: handlerName.optional(), create: handlerName.optional(), remove: handlerName.optional(), facts: handlerName.optional(), gate: handlerName.optional() }).strict().default({}),
   facts: z.array(z.object({ label: z.string(), value: z.string() }).strict()).default([]),
   actions: z.array(z.object({
     id: z.string(), label: z.string(), cli: z.string().optional(), /** The flag that names the resource when --name means something else. */ resourceFlag: z.string().startsWith('--').optional(), help: z.string(), handler: handlerName, plane,

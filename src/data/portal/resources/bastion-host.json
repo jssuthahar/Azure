@@ -1,0 +1,168 @@
+{
+  "schemaVersion": 1,
+  "id": "bastion-host",
+  "name": "Bastion",
+  "plural": "Bastions",
+  "category": "Networking",
+  "icon": "shell",
+  "summary": "Opens private VMs in your browser, with no public IP on them.",
+  "search": [
+    "azure bastion",
+    "jump box",
+    "rdp",
+    "ssh",
+    "connect to vm"
+  ],
+  "armType": "Microsoft.Network/bastionHosts",
+  "apiVersion": "2026-05-01",
+  "cliGroup": "network bastion",
+  "cliVerbs": [
+    "create",
+    "list",
+    "show",
+    "delete"
+  ],
+  "nameRule": "^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?$",
+  "nameScope": "resourceGroup",
+  "nameError": {
+    "text": "Use 1 to 80 letters, numbers, underscores, periods or hyphens. Start with a letter or number, and end with one or an underscore."
+  },
+  "nameExample": "bas-app",
+  "tabs": [
+    {
+      "id": "basics",
+      "label": "Basics",
+      "fields": [
+        {
+          "id": "sku",
+          "label": "Tier",
+          "type": "select",
+          "default": "Basic",
+          "cliDefault": "Standard",
+          "cli": "--sku",
+          "arm": "sku.name",
+          "editable": false,
+          "options": [
+            {
+              "value": "Basic",
+              "label": "Basic"
+            },
+            {
+              "value": "Standard",
+              "label": "Standard"
+            },
+            {
+              "value": "Premium",
+              "label": "Premium"
+            }
+          ],
+          "cliNote": "without --sku the command makes a Standard Bastion, which costs more than Basic.",
+          "help": "Basic is enough to connect from the browser. Azure also has a Developer tier, which is not in this simulator."
+        },
+        {
+          "id": "vnet",
+          "label": "Virtual network",
+          "type": "reference",
+          "ref": "virtual-network",
+          "required": true,
+          "cli": "--vnet-name",
+          "createOnly": false,
+          "editable": false,
+          "help": "It needs a subnet named AzureBastionSubnet, /26 or larger."
+        },
+        {
+          "id": "subnet",
+          "label": "Subnet",
+          "type": "reference",
+          "ref": "virtual-network",
+          "child": {
+            "id": "subnet",
+            "of": "vnet"
+          },
+          "default": "AzureBastionSubnet",
+          "system": true,
+          "arm": "properties.ipConfigurations[].properties.subnet"
+        },
+        {
+          "id": "publicIp",
+          "label": "Public IP address",
+          "type": "reference",
+          "ref": "public-ip",
+          "required": true,
+          "cli": "--public-ip-address",
+          "editable": false,
+          "arm": "properties.ipConfigurations[].properties.publicIPAddress",
+          "help": "Bastion itself needs one. Your VMs don't."
+        }
+      ]
+    }
+  ],
+  "armFixed": {
+    "properties.ipConfigurations[].name": "IpConf"
+  },
+  "hooks": {
+    "check": "bastion.check",
+    "facts": "bastion.facts"
+  },
+  "tests": [
+    {
+      "id": "connect",
+      "label": "Connect to a VM",
+      "help": "Opens a session to a VM through this Bastion, by its private address.",
+      "handler": "bastion.connect",
+      "simplified": "No real session opens here. Azure would ask for the VM's user name and a password or key.",
+      "fields": [
+        {
+          "id": "vm",
+          "label": "Virtual machine",
+          "type": "reference",
+          "ref": "virtual-machine",
+          "required": true
+        }
+      ]
+    }
+  ],
+  "cost": {
+    "baseUsd": 139,
+    "multiply": {
+      "sku": {
+        "Basic": 1,
+        "Standard": 1.53,
+        "Premium": 2.37
+      }
+    },
+    "basis": "Billed every hour it exists, used or not. Delete it after practice."
+  },
+  "labs": [
+    "portal-bastion-first-connection",
+    "portal-bastion-no-public-ips",
+    "portal-bastion-wrong-subnet",
+    "portal-bastion-exam"
+  ],
+  "help": [
+    {
+      "code": "ScopeLocked",
+      "why": "A lock is protecting this resource, or the group it sits in.",
+      "fix": "Look at the yellow part of the trail to see where the lock is set, then remove it there.",
+      "section": "locks"
+    }
+  ],
+  "lessons": [
+    {
+      "title": "Azure Bastion (AZ-104)",
+      "url": "/az-104/networking/azure-bastion/"
+    },
+    {
+      "title": "Bastion and just-in-time access (SC-500)",
+      "url": "/sc-500/secure-compute/bastion-and-just-in-time-access/"
+    }
+  ],
+  "sourceUrl": [
+    "https://learn.microsoft.com/azure/bastion/configuration-settings",
+    "https://learn.microsoft.com/azure/bastion/quickstart-host-portal",
+    "https://learn.microsoft.com/azure/bastion/bastion-faq",
+    "https://learn.microsoft.com/cli/azure/network/bastion",
+    "https://learn.microsoft.com/azure/templates/microsoft.network/bastionhosts"
+  ],
+  "lastChecked": "2027-01-02"
+}

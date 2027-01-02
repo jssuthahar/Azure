@@ -17,9 +17,13 @@ import * as cosmos from '../../src/lib/portal/handlers/cosmos';
 import * as entra from '../../src/lib/portal/handlers/entra';
 import * as monitor from '../../src/lib/portal/handlers/monitor';
 import * as containers from '../../src/lib/portal/handlers/containers';
+import * as dns from '../../src/lib/portal/handlers/dns';
+import * as bastion from '../../src/lib/portal/handlers/bastion';
+import * as policy from '../../src/lib/portal/handlers/policy';
+import * as servicebus from '../../src/lib/portal/handlers/servicebus';
 
 export const { resources, labs } = readPortalData();
-export const handlers = new Map<string, Handler>(Object.entries({ storage, network, vm, vault, app, lb, functions, sql, cosmos, entra, monitor, containers }).flatMap(([p, m]) => Object.entries(m).map(([k, h]) => [`${p}.${k}`, h as Handler] as const)));
+export const handlers = new Map<string, Handler>(Object.entries({ storage, network, vm, vault, app, lb, functions, sql, cosmos, entra, monitor, containers, dns, bastion, servicebus, policy }).flatMap(([p, m]) => Object.entries(m).map(([k, h]) => [`${p}.${k}`, h as Handler] as const)));
 export const fresh = () => { const e = new Engine(new Map(resources.map((d) => [d.id, d])), handlers, emptyState()); return { e, sh: new Shell(e) }; };
 /** Runs a command that has to work. */
 export const ok = (sh: Shell, line: string) => { const r = sh.run(line); assert.equal(r.error, undefined, `${line}\n${r.error}`); return r.out ?? ''; };

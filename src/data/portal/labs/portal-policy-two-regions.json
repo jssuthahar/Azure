@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-policy-two-regions",
+  "title": "Allow resources in two regions only",
+  "mode": "guided",
+  "exams": [
+    "AZ-900",
+    "AZ-104"
+  ],
+  "minutes": 12,
+  "objective": "Your company may keep data in Central India and Southeast Asia only. One storage account is already in the wrong place. Set the rule, see it work, then clean up.",
+  "wrap": "A Deny policy stops new resources that break the rule. It reports the old ones and leaves them alone, so fixing those is your job.",
+  "startState": [
+    "az group create -n rg-shop -l centralindia",
+    "az storage account create -n stshopold0042 -g rg-shop -l eastus"
+  ],
+  "tasks": [
+    {
+      "text": "Assign **Allowed locations** to rg-shop with the name **allowed-regions**. Allow **Central India** and **Southeast Asia**.",
+      "hint": "The regions are on the Parameters tab. Leave the effect on Deny.",
+      "cli": "az policy assignment create -n allowed-regions -g rg-shop --policy e56962a6-4747-49cd-b67b-bf8b01975c4c --params '{\"listOfAllowedLocations\": {\"value\": [\"centralindia\", \"southeastasia\"]}}'",
+      "checks": [
+        {
+          "resource": "policy-assignment",
+          "name": "allowed-regions",
+          "props": {
+            "policy": "e56962a6-4747-49cd-b67b-bf8b01975c4c",
+            "locations": "centralindia,southeastasia",
+            "effect": "Deny",
+            "enforcement": "Default"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/create/policy-assignment",
+        "target": "f-name"
+      }
+    },
+    {
+      "text": "Create a storage account named **stshop0042** in rg-shop. Choose **East US** first and read the error, then use **Central India**.",
+      "hint": "Policies are checked before anything is made, so the first try leaves nothing behind.",
+      "cli": "az storage account create -n stshop0042 -g rg-shop -l centralindia",
+      "checks": [
+        {
+          "resource": "storage-account",
+          "name": "stshop0042",
+          "group": "rg-shop"
+        }
+      ],
+      "show": {
+        "route": "#/create/storage-account",
+        "target": "f-name"
+      }
+    },
+    {
+      "text": "Open allowed-regions and run **Compliance**. Then delete the account that breaks the rule, **stshopold0042**.",
+      "hint": "The old account was there before the policy. Azure reports it, and never deletes it for you.",
+      "cli": "az storage account delete -n stshopold0042 -g rg-shop --yes",
+      "checks": [
+        {
+          "resource": "policy-assignment",
+          "name": "allowed-regions",
+          "props": {
+            "enforcement": "Default"
+          }
+        },
+        {
+          "test": "policy.compliance",
+          "resource": "policy-assignment",
+          "name": "allowed-regions",
+          "params": {},
+          "expect": {
+            "bad": 0,
+            "total": 1
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/policy-assignment/test-compliance",
+        "target": "b-test-compliance"
+      }
+    }
+  ]
+}

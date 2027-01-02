@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-policy-blocked-create",
+  "title": "Find the policy that blocks a create",
+  "mode": "break-fix",
+  "exams": [
+    "AZ-104",
+    "AZ-305"
+  ],
+  "minutes": 12,
+  "objective": "The shipping team now works in Southeast Asia too, but rg-ship refuses a new storage account there. Three policies are assigned. Change as little as you can.",
+  "wrap": "The error names one policy at a time. Fix that one, try again, and never delete a policy just to get past it.",
+  "startState": [
+    "az group create -n rg-ship -l centralindia",
+    "az policy assignment create -n ship-01 -g rg-ship --policy cccc23c7-8427-4f53-ad12-b6a63eb452b3 --params '{\"listOfAllowedSKUs\": {\"value\": [\"Standard_B2ts_v2\", \"Standard_B2ls_v2\"]}}'",
+    "az policy assignment create -n ship-02 -g rg-ship --policy e56962a6-4747-49cd-b67b-bf8b01975c4c --params '{\"listOfAllowedLocations\": {\"value\": [\"centralindia\"]}}'",
+    "az policy assignment create -n ship-03 -g rg-ship --policy 871b6d14-10aa-478d-b590-94f262ecfa99 --params '{\"tagName\": {\"value\": \"Owner\"}}'"
+  ],
+  "tasks": [
+    {
+      "text": "The policy that stops the new region allows **Southeast Asia as well as Central India**. It still denies everything else.",
+      "hint": "Try to create the account and read the message. It names the assignment.",
+      "cli": "az policy assignment update -n ship-02 -g rg-ship --params '{\"listOfAllowedLocations\": {\"value\": [\"centralindia\", \"southeastasia\"]}}'",
+      "checks": [
+        {
+          "resource": "policy-assignment",
+          "name": "ship-02",
+          "props": {
+            "locations": "centralindia,southeastasia",
+            "effect": "Deny",
+            "enforcement": "Default"
+          }
+        }
+      ]
+    },
+    {
+      "text": "A storage account named **stship0042** runs in **Southeast Asia**, and the other two policies are still enforced.",
+      "hint": "There is a second error after the first one. This time the account has to change, not the policy.",
+      "cli": "az storage account create -n stship0042 -g rg-ship -l southeastasia --tags Owner=shipping",
+      "checks": [
+        {
+          "resource": "storage-account",
+          "name": "stship0042",
+          "group": "rg-ship"
+        },
+        {
+          "resource": "policy-assignment",
+          "name": "ship-01",
+          "props": {
+            "enforcement": "Default"
+          }
+        },
+        {
+          "resource": "policy-assignment",
+          "name": "ship-03",
+          "props": {
+            "tagName": "Owner",
+            "enforcement": "Default"
+          }
+        },
+        {
+          "test": "policy.place",
+          "resource": "storage-account",
+          "name": "stship0042",
+          "params": {},
+          "expect": {
+            "location": "southeastasia"
+          }
+        }
+      ]
+    }
+  ]
+}

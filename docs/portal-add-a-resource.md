@@ -50,6 +50,11 @@ More options for items and fields (all general, all described in `schema.ts`):
 | `directory`, `globalLocation` | The service has no resource group and region (Entra ID), or no region (alerts) |
 | `cliNames`, `cliVerbs`, `locationFlag`, `updateTags`, `cliUpdate` | The real commands use other flags, or some commands don't exist |
 | `cliParts` | One flag fills several fields, such as `--condition "avg Percentage CPU > 80"` |
+| `cliJson` | One flag takes JSON, such as `--params '{"tagName":{"value":"env"}}'`. Each name fills the first of its fields that is in use |
+| `many` (on a select) | Several values, shown as checkboxes, kept as one text with commas in the order of the options |
+| `dependsOn.in` | The field is there for any of these values |
+| `extension` | Belongs to its resource group and describes it, like a policy assignment: no region, tags, locks, roles or price |
+| `reports` | Read-only commands that belong to no single resource, such as `az policy state list` |
 | `armId` | Bicep wants the plain resource ID |
 | `cliDetails` | `list` and `show` have `--show-details` (`-d`): the real value names, and the overview line each one comes from |
 | `cliNote` on a field | The command's default may surprise, such as a dearer VM size. Cloud Shell prints the note when the flag is left out |
@@ -72,6 +77,7 @@ Put it in `src/lib/portal/handlers/<name>.ts` and name it in the JSON as `"<name
 - `access`: who may list, read or write the items inside
 - `hooks.create`: make the other resources it needs. If one fails, all of them are undone
 - `hooks.remove`, `hooks.facts`: tidy up after a delete, add lines to the overview
+- `hooks.gate`: may refuse any create, settings change, tag change or action that changes settings, on any resource (`on` is the resource as it would be). Azure Policy uses it. It is skipped while a shared link is opened
 
 Don't name a resource inside `engine.ts`, `cli.ts` or `ui/`. If the engine has to change, tell the owner why first.
 

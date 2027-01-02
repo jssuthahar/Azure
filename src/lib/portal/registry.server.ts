@@ -35,6 +35,7 @@ export function readPortalData(): { resources: ResourceDef[]; labs: LabDef[]; so
     for (const c of walk(r.children)) { if (c.nameFrom && c.nameFrom !== 'people' && !ids.has(c.nameFrom)) errors.push(`${r.id}: ${c.id} takes names from unknown resource "${c.nameFrom}"`); if (c.pairs && !c.fields.some((f) => f.id === c.pairs!.field)) errors.push(`${r.id}: ${c.id} has no field "${c.pairs.field}"`); }
     for (const c of r.states?.changes ?? []) if (!r.actions.some((a) => a.id === c.action) || [c.to, ...c.from].some((s) => !r.states!.list.some((x) => x.id === s))) errors.push(`${r.id}: state change "${c.action}" names an unknown action or state`);
     for (const x of r.cliParts) for (const i of x.into) if (!own.some((f) => f.id === i)) errors.push(`${r.id}: ${x.flag} fills unknown field "${i}"`);
+    for (const x of r.cliJson) for (const i of Object.values(x.into).flat()) if (!own.some((f) => f.id === i)) errors.push(`${r.id}: ${x.flag} fills unknown field "${i}"`);
     if (groups.has(r.cliGroup)) errors.push(`${r.id}: cliGroup "${r.cliGroup}" is already used by ${groups.get(r.cliGroup)}`);
     groups.set(r.cliGroup, r.id);
   }

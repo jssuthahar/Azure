@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-policy-require-tag",
+  "title": "Require a tag on every resource",
+  "mode": "challenge",
+  "exams": [
+    "AZ-104",
+    "AZ-305"
+  ],
+  "minutes": 12,
+  "objective": "Finance can't tell who pays for what in rg-team. From now on, every resource needs a CostCenter tag.",
+  "wrap": "Require a tag has no Audit setting: it always denies. To see the damage before you enforce it, turn policy enforcement off first.",
+  "startState": [
+    "az group create -n rg-team -l centralindia",
+    "az storage account create -n stteam0042 -g rg-team"
+  ],
+  "tasks": [
+    {
+      "text": "In rg-team, assign **Require a tag on resources** with the name **need-costcenter**, for the tag **CostCenter**.",
+      "hint": "Tag names ignore case, but write it the way finance does.",
+      "cli": "az policy assignment create -n need-costcenter -g rg-team --policy 871b6d14-10aa-478d-b590-94f262ecfa99 --params '{\"tagName\": {\"value\": \"CostCenter\"}}'",
+      "checks": [
+        {
+          "resource": "policy-assignment",
+          "name": "need-costcenter",
+          "props": {
+            "policy": "871b6d14-10aa-478d-b590-94f262ecfa99",
+            "tagName": "CostCenter",
+            "enforcement": "Default"
+          }
+        }
+      ]
+    },
+    {
+      "text": "The storage account that is already there follows the rule. Its cost center is **C100**.",
+      "hint": "Open the account and choose Tags.",
+      "cli": "az storage account update -n stteam0042 -g rg-team --tags CostCenter=C100",
+      "checks": [
+        {
+          "resource": "storage-account",
+          "name": "stteam0042",
+          "tags": {
+            "CostCenter": "C100"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Create a public IP address named **ip-team** for cost center **C200**.",
+      "hint": "The create form has a Tags tab.",
+      "cli": "az network public-ip create -n ip-team -g rg-team --tags CostCenter=C200",
+      "checks": [
+        {
+          "resource": "public-ip",
+          "name": "ip-team",
+          "group": "rg-team",
+          "tags": {
+            "CostCenter": "C200"
+          }
+        },
+        {
+          "test": "policy.compliance",
+          "resource": "policy-assignment",
+          "name": "need-costcenter",
+          "params": {},
+          "expect": {
+            "bad": 0
+          }
+        }
+      ]
+    }
+  ]
+}

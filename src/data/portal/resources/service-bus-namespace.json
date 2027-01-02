@@ -1,0 +1,335 @@
+{
+  "schemaVersion": 1,
+  "id": "service-bus-namespace",
+  "name": "Service Bus namespace",
+  "plural": "Service Bus",
+  "nameLabel": "Namespace name",
+  "category": "Integration",
+  "icon": "list",
+  "summary": "Queues and topics that carry messages between apps.",
+  "search": [
+    "servicebus",
+    "queue",
+    "topic",
+    "messaging",
+    "message broker",
+    "dead letter"
+  ],
+  "armType": "Microsoft.ServiceBus/namespaces",
+  "apiVersion": "2026-01-01",
+  "cliGroup": "servicebus namespace",
+  "parentFlag": "--namespace-name",
+  "cliConfirm": false,
+  "nameRule": "^(?!.*-(?:sb|mgmt)$)[A-Za-z][A-Za-z0-9-]{4,48}[A-Za-z0-9]$",
+  "nameScope": "global",
+  "nameError": {
+    "text": "Use 6 to 50 letters, numbers and hyphens. Start with a letter, end with a letter or number, and don't end with -sb or -mgmt."
+  },
+  "takenNames": [
+    "servicebus",
+    "messages",
+    "contoso",
+    "orders"
+  ],
+  "takenError": {
+    "text": "The namespace name {name} is already taken."
+  },
+  "nameExample": "sbns-shop-0142",
+  "tabs": [
+    {
+      "id": "basics",
+      "label": "Basics",
+      "menu": {
+        "group": "Settings",
+        "label": "Scale"
+      },
+      "fields": [
+        {
+          "id": "sku",
+          "label": "Pricing tier",
+          "type": "select",
+          "default": "Standard",
+          "cli": "--sku",
+          "arm": "sku.name",
+          "options": [
+            {
+              "value": "Basic",
+              "label": "Basic: queues only"
+            },
+            {
+              "value": "Standard",
+              "label": "Standard: queues and topics"
+            },
+            {
+              "value": "Premium",
+              "label": "Premium: reserved capacity"
+            }
+          ],
+          "changeGroups": [
+            [
+              "Basic",
+              "Standard"
+            ],
+            [
+              "Premium"
+            ]
+          ],
+          "changeError": {
+            "text": "A namespace can't move between Premium and the other tiers in place. Create a new one and migrate."
+          },
+          "help": "Topics need Standard or Premium."
+        }
+      ]
+    }
+  ],
+  "children": [
+    {
+      "id": "queue",
+      "name": "Queue",
+      "plural": "Queues",
+      "menu": "Entities",
+      "cliGroup": "servicebus queue",
+      "parentFlag": "--queue-name",
+      "grouped": true,
+      "planes": {
+        "create": "control",
+        "update": "control",
+        "delete": "control"
+      },
+      "nameExample": "orders",
+      "guard": "servicebus.entityGuard",
+      "about": "A queue keeps each message until one receiver has finished with it.",
+      "fields": [
+        {
+          "id": "maxDelivery",
+          "label": "Max delivery count",
+          "type": "number",
+          "default": 10,
+          "cli": "--max-delivery-count",
+          "validation": {
+            "min": 1,
+            "max": 2000,
+            "message": "Use 1 to 2000."
+          },
+          "help": "After this many failed tries a message moves to the dead-letter queue."
+        },
+        {
+          "id": "deadExpired",
+          "label": "Dead lettering on message expiration",
+          "type": "toggle",
+          "default": false,
+          "cli": "--enable-dead-lettering-on-message-expiration",
+          "help": "On: a message that gets too old is kept in the dead-letter queue. Off: it is lost."
+        }
+      ],
+      "children": [
+        {
+          "id": "message",
+          "name": "Message",
+          "plural": "Messages",
+          "cliGroup": "servicebus queue message",
+          "cliOnly": [],
+          "createLabel": "Send",
+          "planes": {
+            "create": "data",
+            "update": "data",
+            "delete": "data"
+          },
+          "nameRule": "^[^/\\\\#?]{1,128}$",
+          "nameError": {
+            "text": "The message ID takes 1 to 128 characters, without / \\ # ?"
+          },
+          "nameExample": "order-1001",
+          "about": "Service Bus Explorer in the portal sends a test message. Deleting one here stands for receiving it. Azure has no az command for messages.",
+          "fields": [
+            {
+              "id": "body",
+              "label": "Message body",
+              "type": "text",
+              "required": true,
+              "validation": {
+                "pattern": "^.{1,200}$",
+                "message": "Use up to 200 characters."
+              },
+              "help": "Practice data only."
+            }
+          ]
+        }
+      ],
+      "nameRule": "^[A-Za-z0-9](?:[A-Za-z0-9._/-]{0,258}[A-Za-z0-9])?$",
+      "nameError": {
+        "text": "Use 1 to 260 letters, numbers, periods, hyphens, underscores or slashes. Start and end with a letter or number."
+      }
+    },
+    {
+      "id": "topic",
+      "name": "Topic",
+      "plural": "Topics",
+      "menu": "Entities",
+      "cliGroup": "servicebus topic",
+      "parentFlag": "--topic-name",
+      "grouped": true,
+      "cliOnly": [
+        "create",
+        "list",
+        "show",
+        "delete"
+      ],
+      "planes": {
+        "create": "control",
+        "update": "control",
+        "delete": "control"
+      },
+      "nameExample": "order-events",
+      "guard": "servicebus.entityGuard",
+      "about": "A topic hands a copy of every message to each of its subscriptions.",
+      "fields": [],
+      "children": [
+        {
+          "id": "subscription",
+          "name": "Subscription",
+          "plural": "Subscriptions",
+          "cliGroup": "servicebus topic subscription",
+          "grouped": true,
+          "planes": {
+            "create": "control",
+            "update": "control",
+            "delete": "control"
+          },
+          "nameRule": "^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,48}[A-Za-z0-9])?$",
+          "nameError": {
+            "text": "Use 1 to 50 letters, numbers, periods, hyphens or underscores. Start and end with a letter or number."
+          },
+          "nameExample": "billing",
+          "about": "Each subscription is a queue of its own, filled by the topic.",
+          "fields": [
+            {
+              "id": "maxDelivery",
+              "label": "Max delivery count",
+              "type": "number",
+              "default": 10,
+              "cli": "--max-delivery-count",
+              "validation": {
+                "min": 1,
+                "max": 2000,
+                "message": "Use 1 to 2000."
+              },
+              "help": "After this many failed tries a message moves to the dead-letter queue."
+            },
+            {
+              "id": "deadExpired",
+              "label": "Dead lettering on message expiration",
+              "type": "toggle",
+              "default": false,
+              "cli": "--enable-dead-lettering-on-message-expiration",
+              "help": "On: a message that gets too old is kept in the dead-letter queue. Off: it is lost."
+            }
+          ]
+        }
+      ],
+      "nameRule": "^[A-Za-z0-9](?:[A-Za-z0-9._/-]{0,258}[A-Za-z0-9])?$",
+      "nameError": {
+        "text": "Use 1 to 260 letters, numbers, periods, hyphens, underscores or slashes. Start and end with a letter or number."
+      }
+    }
+  ],
+  "armNote": "Queues and topics are left out.",
+  "facts": [
+    {
+      "label": "Host name",
+      "value": "{name}.servicebus.windows.net"
+    }
+  ],
+  "hooks": {
+    "check": "servicebus.check"
+  },
+  "tests": [
+    {
+      "id": "publish",
+      "label": "Send to a topic",
+      "help": "Shows which subscriptions get a copy.",
+      "handler": "servicebus.publish",
+      "fields": [
+        {
+          "id": "topic",
+          "label": "Topic",
+          "type": "text",
+          "required": true,
+          "default": "order-events"
+        }
+      ]
+    },
+    {
+      "id": "process",
+      "label": "Try a queue",
+      "help": "An app reads one message and fails a few times before it works. Does the message survive?",
+      "handler": "servicebus.process",
+      "fields": [
+        {
+          "id": "queue",
+          "label": "Queue",
+          "type": "text",
+          "required": true,
+          "default": "orders"
+        },
+        {
+          "id": "tries",
+          "label": "The app succeeds on try",
+          "type": "number",
+          "required": true,
+          "default": 3,
+          "validation": {
+            "min": 1,
+            "max": 2000,
+            "message": "Use 1 to 2000."
+          }
+        }
+      ]
+    }
+  ],
+  "cost": {
+    "baseUsd": 10,
+    "multiply": {
+      "sku": {
+        "Basic": 0.01,
+        "Standard": 1,
+        "Premium": 67
+      }
+    },
+    "basis": "Basic is paid per message, Standard adds a monthly base price, Premium is paid per messaging unit."
+  },
+  "labs": [
+    "portal-sbus-first-queue",
+    "portal-sbus-three-teams",
+    "portal-sbus-dead-letters",
+    "portal-sbus-exam"
+  ],
+  "help": [
+    {
+      "code": "ScopeLocked",
+      "why": "A lock is protecting this resource, or the group it sits in.",
+      "fix": "Look at the yellow part of the trail to see where the lock is set, then remove it there.",
+      "section": "locks"
+    }
+  ],
+  "lessons": [
+    {
+      "title": "Service Bus queues (AI-200)",
+      "url": "/ai-200/messaging-and-functions/service-bus-queues/"
+    },
+    {
+      "title": "Topics and dead letters (AI-200)",
+      "url": "/ai-200/messaging-and-functions/service-bus-topics-and-dead-letters/"
+    }
+  ],
+  "sourceUrl": [
+    "https://learn.microsoft.com/azure/service-bus-messaging/service-bus-quickstart-portal",
+    "https://learn.microsoft.com/azure/service-bus-messaging/service-bus-dead-letter-queues",
+    "https://learn.microsoft.com/azure/service-bus-messaging/service-bus-quotas",
+    "https://learn.microsoft.com/cli/azure/servicebus/namespace",
+    "https://learn.microsoft.com/cli/azure/servicebus/queue",
+    "https://learn.microsoft.com/cli/azure/servicebus/topic/subscription",
+    "https://learn.microsoft.com/azure/templates/microsoft.servicebus/namespaces"
+  ],
+  "lastChecked": "2027-01-02"
+}

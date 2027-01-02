@@ -3,7 +3,7 @@
  * both use it. A path ending in [] is an array; a reference becomes { id: … }.
  */
 import type { Engine } from './engine';
-import { allFields, visible } from './engine';
+import { allFields, listOf, visible } from './engine';
 import type { FieldDef } from './schema';
 import type { ChildState, Props, ResourceState } from './store';
 
@@ -30,6 +30,7 @@ function fieldsInto(e: Engine, t: Tree, fields: FieldDef[], p: Props, group: str
     if (v === true) for (const [k, x] of Object.entries(f.armTrue ?? {})) put(t, k, x);
     for (const [k, x] of Object.entries(f.options?.find((o) => o.value === v)?.arm ?? {})) put(t, k, x);
     if (!f.arm || (bicep && f.armRead)) continue;
+    if (f.many) { put(t, f.arm, listOf(v)); continue; }
     if (f.armOwned) { const own = e.target(f, fields, p, group); for (const [k, x] of Object.entries(f.armFrom ?? {})) if (own?.props[k] !== undefined) put(t, x, own.props[k]); }
     if (f.armItem) put(t, f.arm, { id: link(self, { type: f.armItem, name: String(v) }, true) as Value });
     else if (f.type === 'reference' && !f.armOwned) {
@@ -82,7 +83,7 @@ export function bicepBlocks(e: Engine, all: ResourceState[], group: string, o: B
   };
   const blocks = items.flatMap((x) => {
     const d = e.def(x.def), sym = symbols.get(x)!, tags = o.tags?.(x) ?? x.tags, t = tree(e, x, link, true), out: string[] = []; o.edit?.(x, t);
-    const body: Tree = { name: o.name?.(x) ?? x.name, location: o.location?.(x) ?? x.location, ...(Object.keys(tags).length ? { tags: { ...tags } } : {}), ...t };
+    const body: Tree = { name: o.name?.(x) ?? x.name, ...(d.extension ? {} : { location: o.location?.(x) ?? x.location }), ...(Object.keys(tags).length ? { tags: { ...tags } } : {}), ...t };
     out.push(`${d.armNote && o.notes !== false ? `// ${d.armNote}\n` : ''}resource ${sym} '${d.armType}@${d.apiVersion}' = ${show(body, '')}`);
     for (const c of d.children) {
       const own = c.armResource ? x.children.filter((y) => y.def === c.id && o.keepItem?.(x, y) !== false) : []; if (!own.length) continue;

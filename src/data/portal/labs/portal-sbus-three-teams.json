@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-sbus-three-teams",
+  "title": "Send one message to three teams",
+  "mode": "challenge",
+  "exams": [
+    "AI-200",
+    "AZ-305"
+  ],
+  "minutes": 11,
+  "objective": "Every new order in sbns-store-0042 matters to billing, shipping and support. Each team has its own app and its own pace.",
+  "wrap": "A queue gives each message to one receiver. A topic gives a copy to every subscription, and it needs the Standard tier.",
+  "startState": [
+    "az group create -n rg-store -l centralindia",
+    "az servicebus namespace create -n sbns-store-0042 -g rg-store --sku Basic",
+    "az servicebus queue create -g rg-store --namespace-name sbns-store-0042 -n returns"
+  ],
+  "tasks": [
+    {
+      "text": "**sbns-store-0042** can hold topics, for the lowest price.",
+      "hint": "Try to add a topic and read the message. The tier is under Scale.",
+      "cli": "az servicebus namespace update -n sbns-store-0042 -g rg-store --sku Standard",
+      "checks": [
+        {
+          "resource": "service-bus-namespace",
+          "name": "sbns-store-0042",
+          "props": {
+            "sku": "Standard"
+          }
+        }
+      ]
+    },
+    {
+      "text": "It has a topic named **order-events**, and the queue returns is still there.",
+      "hint": "Topics is under Entities.",
+      "cli": "az servicebus topic create -g rg-store --namespace-name sbns-store-0042 -n order-events",
+      "checks": [
+        {
+          "child": [
+            "order-events"
+          ],
+          "of": "service-bus-namespace",
+          "in": "rg-store"
+        },
+        {
+          "child": [
+            "returns"
+          ],
+          "of": "service-bus-namespace",
+          "in": "rg-store"
+        },
+        {
+          "resource": "service-bus-namespace",
+          "name": "sbns-store-0042",
+          "props": {
+            "sku": "Standard"
+          }
+        }
+      ]
+    },
+    {
+      "text": "**billing** gets its own copy of every message.",
+      "hint": "Open the topic and add a subscription with the team's name.",
+      "cli": "az servicebus topic subscription create -g rg-store --namespace-name sbns-store-0042 --topic-name order-events -n billing",
+      "checks": [
+        {
+          "child": [
+            "order-events",
+            "billing"
+          ],
+          "of": "service-bus-namespace",
+          "in": "rg-store"
+        }
+      ]
+    },
+    {
+      "text": "**shipping** gets its own copy of every message.",
+      "hint": "The same again, with another name.",
+      "cli": "az servicebus topic subscription create -g rg-store --namespace-name sbns-store-0042 --topic-name order-events -n shipping",
+      "checks": [
+        {
+          "child": [
+            "order-events",
+            "shipping"
+          ],
+          "of": "service-bus-namespace",
+          "in": "rg-store"
+        }
+      ]
+    },
+    {
+      "text": "**support** gets its own copy of every message.",
+      "hint": "Afterwards, Send to a topic shows who gets a copy.",
+      "cli": "az servicebus topic subscription create -g rg-store --namespace-name sbns-store-0042 --topic-name order-events -n support",
+      "checks": [
+        {
+          "child": [
+            "order-events",
+            "support"
+          ],
+          "of": "service-bus-namespace",
+          "in": "rg-store"
+        }
+      ]
+    }
+  ]
+}

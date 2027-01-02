@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-dns-move-web-app",
+  "title": "Put a custom domain on a web app",
+  "mode": "challenge",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 10,
+  "objective": "The shop moved to App Service. Its zone shop.example still sends www to the old server.",
+  "wrap": "A name holds either a CNAME or other records, never both. So the old record goes first, then the new one.",
+  "startState": [
+    "az group create -n rg-shop -l centralindia",
+    "az network dns zone create -g rg-shop -n shop.example",
+    "az network dns record-set a add-record -g rg-shop -z shop.example -n www -a 203.0.113.40",
+    "az network dns record-set a add-record -g rg-shop -z shop.example -n mail -a 203.0.113.50"
+  ],
+  "tasks": [
+    {
+      "text": "Nothing in the zone leads to the **old server**, 203.0.113.40, any more.",
+      "hint": "A CNAME can't share its name with another record, so this one has to go first.",
+      "cli": "az network dns record-set a delete -g rg-shop -z shop.example -n www --yes",
+      "checks": [
+        {
+          "test": "dns.usesIp",
+          "resource": "dns-zone",
+          "name": "shop.example",
+          "params": {
+            "ip": "203.0.113.40"
+          },
+          "expect": {
+            "used": false
+          }
+        }
+      ]
+    },
+    {
+      "text": "**www.shop.example** leads to **app-shop-0142.azurewebsites.net**.",
+      "hint": "One name that leads to another name: that is a CNAME record.",
+      "cli": "az network dns record-set cname set-record -g rg-shop -z shop.example -n www -c app-shop-0142.azurewebsites.net",
+      "checks": [
+        {
+          "child": [
+            "www"
+          ],
+          "of": "dns-zone",
+          "in": "rg-shop",
+          "props": {
+            "target": "app-shop-0142.azurewebsites.net"
+          }
+        }
+      ]
+    },
+    {
+      "text": "App Service wants proof that the domain is yours. Add a TXT record named **asuid.www** with the value **practice-proof-0142**.",
+      "hint": "TXT records have their own page in the menu.",
+      "cli": "az network dns record-set txt add-record -g rg-shop -z shop.example -n asuid.www -v practice-proof-0142",
+      "checks": [
+        {
+          "child": [
+            "asuid.www"
+          ],
+          "of": "dns-zone",
+          "in": "rg-shop",
+          "props": {
+            "value": "practice-proof-0142"
+          }
+        }
+      ]
+    },
+    {
+      "text": "A new server for the help pages is at **203.0.113.60**. Make **help.shop.example** lead there, and leave mail as it is.",
+      "hint": "An address needs an A record.",
+      "cli": "az network dns record-set a add-record -g rg-shop -z shop.example -n help -a 203.0.113.60",
+      "checks": [
+        {
+          "test": "dns.lookup",
+          "resource": "dns-zone",
+          "name": "shop.example",
+          "params": {
+            "name": "help.shop.example"
+          },
+          "expect": {
+            "answer": "203.0.113.60"
+          }
+        },
+        {
+          "test": "dns.lookup",
+          "resource": "dns-zone",
+          "name": "shop.example",
+          "params": {
+            "name": "mail.shop.example"
+          },
+          "expect": {
+            "answer": "203.0.113.50"
+          }
+        }
+      ]
+    }
+  ]
+}

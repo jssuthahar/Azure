@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-policy-exam",
+  "title": "Azure Policy exam",
+  "mode": "exam",
+  "exams": [
+    "AZ-104",
+    "AZ-305"
+  ],
+  "minutes": 15,
+  "objective": "A clinic moves its first systems to Azure and has strict rules. Hints and commands are off.",
+  "wrap": "Pick the policy, set its parameters, then decide: refuse, or only report.",
+  "startState": [
+    "az group create -n rg-clinic -l uksouth",
+    "az storage account create -n stclinic0042 -g rg-clinic --https-only false"
+  ],
+  "tasks": [
+    {
+      "text": "Resources in **rg-clinic** may be created in **UK South** only. Name the assignment **clinic-region**.",
+      "cli": "az policy assignment create -n clinic-region -g rg-clinic --policy e56962a6-4747-49cd-b67b-bf8b01975c4c --params '{\"listOfAllowedLocations\": {\"value\": [\"uksouth\"]}}'",
+      "checks": [
+        {
+          "resource": "policy-assignment",
+          "name": "clinic-region",
+          "props": {
+            "policy": "e56962a6-4747-49cd-b67b-bf8b01975c4c",
+            "locations": "uksouth",
+            "effect": "Deny",
+            "enforcement": "Default"
+          }
+        }
+      ]
+    },
+    {
+      "text": "VMs in rg-clinic may only use the sizes **B2ts v2** and **B2ls v2**. Name the assignment **clinic-sizes**.",
+      "cli": "az policy assignment create -n clinic-sizes -g rg-clinic --policy cccc23c7-8427-4f53-ad12-b6a63eb452b3 --params '{\"listOfAllowedSKUs\": {\"value\": [\"Standard_B2ts_v2\", \"Standard_B2ls_v2\"]}}'",
+      "checks": [
+        {
+          "resource": "policy-assignment",
+          "name": "clinic-sizes",
+          "props": {
+            "policy": "cccc23c7-8427-4f53-ad12-b6a63eb452b3",
+            "sizes": "Standard_B2ts_v2,Standard_B2ls_v2",
+            "enforcement": "Default"
+          }
+        }
+      ]
+    },
+    {
+      "text": "Storage accounts without secure transfer are **refused**. Name the assignment **clinic-https**.",
+      "cli": "az policy assignment create -n clinic-https -g rg-clinic --policy 404c3081-a854-4457-ae30-26a93ef643f9 --params '{\"effect\": {\"value\": \"Deny\"}}'",
+      "checks": [
+        {
+          "resource": "policy-assignment",
+          "name": "clinic-https",
+          "props": {
+            "policy": "404c3081-a854-4457-ae30-26a93ef643f9",
+            "effectHttps": "Deny",
+            "enforcement": "Default"
+          }
+        }
+      ]
+    },
+    {
+      "text": "The account that is already there, **stclinic0042**, follows that rule.",
+      "cli": "az storage account update -n stclinic0042 -g rg-clinic --https-only true",
+      "checks": [
+        {
+          "resource": "storage-account",
+          "name": "stclinic0042",
+          "props": {
+            "secureTransfer": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "Find out which resources lack the tag **env** with the value **prod**, **without refusing** anything. Name the assignment **clinic-env**.",
+      "cli": "az policy assignment create -n clinic-env -g rg-clinic --policy 1e30110a-5ceb-460c-a204-c1c3969c6d62 --params '{\"tagName\": {\"value\": \"env\"}, \"tagValue\": {\"value\": \"prod\"}}' --enforcement-mode DoNotEnforce",
+      "checks": [
+        {
+          "resource": "policy-assignment",
+          "name": "clinic-env",
+          "props": {
+            "policy": "1e30110a-5ceb-460c-a204-c1c3969c6d62",
+            "tagName": "env",
+            "tagValue": "prod",
+            "enforcement": "DoNotEnforce"
+          }
+        }
+      ]
+    }
+  ],
+  "timeLimit": 15
+}

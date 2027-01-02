@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-dns-does-not-resolve",
+  "title": "Fix a domain that does not resolve",
+  "mode": "break-fix",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 9,
+  "objective": "Nobody can open www.clinic.example, and api.clinic.example opens the wrong server. The web server is at 203.0.113.70 and the API at 203.0.113.71.",
+  "wrap": "The zone adds its own name to every record. A record called www.clinic.example inside clinic.example answers for a name nobody types.",
+  "startState": [
+    "az group create -n rg-clinic -l centralindia",
+    "az network dns zone create -g rg-clinic -n clinic.example",
+    "az network dns record-set a add-record -g rg-clinic -z clinic.example -n www.clinic.example -a 203.0.113.70",
+    "az network dns record-set a add-record -g rg-clinic -z clinic.example -n api -a 203.0.113.17"
+  ],
+  "tasks": [
+    {
+      "text": "**www.clinic.example** is found and leads to the web server.",
+      "hint": "Look up www.clinic.example and read the reason closely.",
+      "cli": "az network dns record-set a add-record -g rg-clinic -z clinic.example -n www -a 203.0.113.70",
+      "checks": [
+        {
+          "test": "dns.lookup",
+          "resource": "dns-zone",
+          "name": "clinic.example",
+          "params": {
+            "name": "www.clinic.example"
+          },
+          "expect": {
+            "answer": "203.0.113.70"
+          }
+        }
+      ]
+    },
+    {
+      "text": "No record leads to the **wrong server** any more.",
+      "hint": "Compare the addresses in the zone with the two in the story.",
+      "cli": "az network dns record-set a delete -g rg-clinic -z clinic.example -n api --yes",
+      "checks": [
+        {
+          "test": "dns.usesIp",
+          "resource": "dns-zone",
+          "name": "clinic.example",
+          "params": {
+            "ip": "203.0.113.17"
+          },
+          "expect": {
+            "used": false
+          }
+        }
+      ]
+    },
+    {
+      "text": "**api.clinic.example** leads to the API server.",
+      "hint": "It needs an A record with the right address.",
+      "cli": "az network dns record-set a add-record -g rg-clinic -z clinic.example -n api -a 203.0.113.71",
+      "checks": [
+        {
+          "test": "dns.lookup",
+          "resource": "dns-zone",
+          "name": "clinic.example",
+          "params": {
+            "name": "api.clinic.example"
+          },
+          "expect": {
+            "answer": "203.0.113.71"
+          }
+        }
+      ]
+    },
+    {
+      "text": "The record with the **wrong name** is gone.",
+      "hint": "It still sits in the list of A records.",
+      "cli": "az network dns record-set a delete -g rg-clinic -z clinic.example -n www.clinic.example --yes",
+      "checks": [
+        {
+          "test": "dns.lookup",
+          "resource": "dns-zone",
+          "name": "clinic.example",
+          "params": {
+            "name": "www.clinic.example.clinic.example"
+          },
+          "expect": {
+            "found": false
+          }
+        },
+        {
+          "test": "dns.lookup",
+          "resource": "dns-zone",
+          "name": "clinic.example",
+          "params": {
+            "name": "www.clinic.example"
+          },
+          "expect": {
+            "answer": "203.0.113.70"
+          }
+        }
+      ]
+    }
+  ]
+}

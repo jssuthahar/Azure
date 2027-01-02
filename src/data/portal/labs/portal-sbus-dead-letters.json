@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-sbus-dead-letters",
+  "title": "Find out why orders end up as dead letters",
+  "mode": "break-fix",
+  "exams": [
+    "AI-200"
+  ],
+  "minutes": 9,
+  "objective": "Orders pile up in the dead-letter queue of payments. The bank often answers only on the fifth try. In the queue reports, old messages vanish without a trace.",
+  "wrap": "Messages are set aside after too many tries, or after they expire if you ask for that. Read the dead-letter queue: nobody else does.",
+  "startState": [
+    "az group create -n rg-bank -l centralindia",
+    "az servicebus namespace create -n sbns-bank-0042 -g rg-bank --sku Standard",
+    "az servicebus queue create -g rg-bank --namespace-name sbns-bank-0042 -n payments --max-delivery-count 2",
+    "az servicebus queue create -g rg-bank --namespace-name sbns-bank-0042 -n reports"
+  ],
+  "tasks": [
+    {
+      "text": "A message in **payments** that works on the **fifth** try is processed.",
+      "hint": "Try a queue shows what happens to it now.",
+      "cli": "az servicebus queue update -g rg-bank --namespace-name sbns-bank-0042 -n payments --max-delivery-count 10",
+      "checks": [
+        {
+          "test": "servicebus.process",
+          "resource": "service-bus-namespace",
+          "name": "sbns-bank-0042",
+          "params": {
+            "queue": "payments",
+            "tries": "5"
+          },
+          "expect": {
+            "ok": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "A message in **payments** that never works is still set aside: after **20** tries at the latest.",
+      "hint": "Don't set the count sky-high. A broken message would go round and round.",
+      "cli": "",
+      "checks": [
+        {
+          "test": "servicebus.process",
+          "resource": "service-bus-namespace",
+          "name": "sbns-bank-0042",
+          "params": {
+            "queue": "payments",
+            "tries": "5"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "test": "servicebus.process",
+          "resource": "service-bus-namespace",
+          "name": "sbns-bank-0042",
+          "params": {
+            "queue": "payments",
+            "tries": "21"
+          },
+          "expect": {
+            "ok": false
+          }
+        }
+      ]
+    },
+    {
+      "text": "In **reports**, messages that get too old are **kept** where someone can read them.",
+      "hint": "Look at the settings of that queue.",
+      "cli": "az servicebus queue update -g rg-bank --namespace-name sbns-bank-0042 -n reports --enable-dead-lettering-on-message-expiration true",
+      "checks": [
+        {
+          "child": [
+            "reports"
+          ],
+          "of": "service-bus-namespace",
+          "in": "rg-bank",
+          "props": {
+            "deadExpired": true
+          }
+        }
+      ]
+    }
+  ]
+}

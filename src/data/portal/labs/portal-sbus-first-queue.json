@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-sbus-first-queue",
+  "title": "Send an order through a queue",
+  "mode": "guided",
+  "exams": [
+    "AI-200",
+    "AZ-305"
+  ],
+  "minutes": 9,
+  "objective": "A pizza shop loses orders when the kitchen app is down. Put a queue between the website and the kitchen.",
+  "wrap": "The website puts a message in the queue and moves on. The kitchen takes it when it is ready, even an hour later.",
+  "startState": [
+    "az group create -n rg-pizza -l centralindia"
+  ],
+  "tasks": [
+    {
+      "text": "Create a Service Bus namespace named **sbns-pizza-0042** in rg-pizza, tier **Basic**.",
+      "hint": "A namespace holds queues and topics. Basic is enough for a queue.",
+      "cli": "az servicebus namespace create -n sbns-pizza-0042 -g rg-pizza --sku Basic",
+      "checks": [
+        {
+          "resource": "service-bus-namespace",
+          "name": "sbns-pizza-0042",
+          "group": "rg-pizza",
+          "props": {
+            "sku": "Basic"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/create/service-bus-namespace",
+        "target": "f-name"
+      }
+    },
+    {
+      "text": "Add a queue named **orders**.",
+      "hint": "Queues is under Entities. Keep the other values.",
+      "cli": "az servicebus queue create -g rg-pizza --namespace-name sbns-pizza-0042 -n orders",
+      "checks": [
+        {
+          "child": [
+            "orders"
+          ],
+          "of": "service-bus-namespace",
+          "in": "rg-pizza"
+        }
+      ],
+      "show": {
+        "route": "#/first/service-bus-namespace/queue",
+        "target": "new-child"
+      }
+    },
+    {
+      "text": "Send a message with the ID **order-1001** and the body **2 margherita**.",
+      "hint": "Open the queue first. In Azure this is Service Bus Explorer.",
+      "cli": "",
+      "checks": [
+        {
+          "child": [
+            "orders",
+            "order-1001"
+          ],
+          "of": "service-bus-namespace",
+          "in": "rg-pizza",
+          "props": {
+            "body": "2 margherita"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/service-bus-namespace/queue/orders",
+        "target": "new-child"
+      },
+      "portalOnly": {
+        "resource": "service-bus-namespace",
+        "name": "sbns-pizza-0042",
+        "item": "message",
+        "path": [
+          "orders",
+          "order-1001"
+        ],
+        "props": {
+          "body": "2 margherita"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,264 @@
+{
+  "schemaVersion": 1,
+  "id": "dns-zone",
+  "name": "DNS zone",
+  "plural": "DNS zones",
+  "category": "Networking",
+  "icon": "ip",
+  "summary": "Holds the records that lead people to your domain.",
+  "search": [
+    "dns",
+    "domain",
+    "azure dns",
+    "records",
+    "cname",
+    "name server"
+  ],
+  "armType": "Microsoft.Network/dnsZones",
+  "apiVersion": "2018-05-01",
+  "cliGroup": "network dns zone",
+  "parentFlag": "--zone-name",
+  "globalLocation": true,
+  "cliShort": {
+    "--zone-name": "-z",
+    "--ipv4-address": "-a",
+    "--cname": "-c",
+    "--value": "-v"
+  },
+  "nameRule": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+example$",
+  "nameScope": "resourceGroup",
+  "nameError": {
+    "text": "Use a domain that ends in .example, such as shop.example. Those names are kept for practice, so nobody owns them."
+  },
+  "nameExample": "shop.example",
+  "tabs": [
+    {
+      "id": "basics",
+      "label": "Basics",
+      "fields": []
+    }
+  ],
+  "children": [
+    {
+      "id": "a-record",
+      "name": "A record",
+      "plural": "A records",
+      "cliGroup": "network dns record-set a",
+      "createVerb": "add-record",
+      "createLabel": "Add",
+      "nameExample": "www",
+      "about": "An A record turns a name into an IPv4 address. Write only the part before your domain: www, not www.shop.example. This simulator keeps one record per name.",
+      "fields": [
+        {
+          "id": "ip",
+          "label": "IP address",
+          "type": "text",
+          "required": true,
+          "cli": "--ipv4-address",
+          "help": "Such as 203.0.113.20."
+        },
+        {
+          "id": "ttl",
+          "label": "TTL (seconds)",
+          "type": "number",
+          "default": 3600,
+          "cli": "--ttl",
+          "column": false,
+          "validation": {
+            "min": 1,
+            "max": 2147483647,
+            "message": "Use 1 or more seconds."
+          },
+          "help": "How long others may remember the answer. 3600 is one hour."
+        }
+      ],
+      "nameRule": "^(@|\\*|(\\*\\.)?[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?(?:\\.[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?)*)$",
+      "nameError": {
+        "text": "Use a name such as www, or @ for the domain itself."
+      },
+      "menu": "DNS Management",
+      "guard": "dns.recordGuard",
+      "cliOnly": [
+        "create",
+        "list",
+        "show",
+        "delete"
+      ],
+      "planes": {
+        "create": "control",
+        "update": "control",
+        "delete": "control"
+      }
+    },
+    {
+      "id": "cname-record",
+      "name": "CNAME record",
+      "plural": "CNAME records",
+      "cliGroup": "network dns record-set cname",
+      "createVerb": "set-record",
+      "createLabel": "Add",
+      "nameExample": "www",
+      "about": "A CNAME record points one name at another name. It can't sit at the top of the domain (@), and nothing else can share its name.",
+      "fields": [
+        {
+          "id": "target",
+          "label": "Alias",
+          "type": "text",
+          "required": true,
+          "cli": "--cname",
+          "help": "The full name it leads to, such as app-shop.azurewebsites.net."
+        },
+        {
+          "id": "ttl",
+          "label": "TTL (seconds)",
+          "type": "number",
+          "default": 3600,
+          "cli": "--ttl",
+          "column": false,
+          "validation": {
+            "min": 1,
+            "max": 2147483647,
+            "message": "Use 1 or more seconds."
+          },
+          "help": "How long others may remember the answer. 3600 is one hour."
+        }
+      ],
+      "nameRule": "^(@|\\*|(\\*\\.)?[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?(?:\\.[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?)*)$",
+      "nameError": {
+        "text": "Use a name such as www, or @ for the domain itself."
+      },
+      "menu": "DNS Management",
+      "guard": "dns.recordGuard",
+      "cliOnly": [
+        "create",
+        "list",
+        "show",
+        "delete"
+      ],
+      "planes": {
+        "create": "control",
+        "update": "control",
+        "delete": "control"
+      }
+    },
+    {
+      "id": "txt-record",
+      "name": "TXT record",
+      "plural": "TXT records",
+      "cliGroup": "network dns record-set txt",
+      "createVerb": "add-record",
+      "createLabel": "Add",
+      "nameExample": "asuid.www",
+      "about": "A TXT record holds plain text. Services ask for one to check that the domain is yours. This simulator keeps one record per name.",
+      "fields": [
+        {
+          "id": "value",
+          "label": "Value",
+          "type": "text",
+          "required": true,
+          "cli": "--value",
+          "validation": {
+            "pattern": "^.{1,400}$",
+            "message": "Use up to 400 characters."
+          }
+        },
+        {
+          "id": "ttl",
+          "label": "TTL (seconds)",
+          "type": "number",
+          "default": 3600,
+          "cli": "--ttl",
+          "column": false,
+          "validation": {
+            "min": 1,
+            "max": 2147483647,
+            "message": "Use 1 or more seconds."
+          },
+          "help": "How long others may remember the answer. 3600 is one hour."
+        }
+      ],
+      "nameRule": "^(@|\\*|(\\*\\.)?[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?(?:\\.[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?)*)$",
+      "nameError": {
+        "text": "Use a name such as www, or @ for the domain itself."
+      },
+      "menu": "DNS Management",
+      "guard": "dns.recordGuard",
+      "cliOnly": [
+        "create",
+        "list",
+        "show",
+        "delete"
+      ],
+      "planes": {
+        "create": "control",
+        "update": "control",
+        "delete": "control"
+      }
+    }
+  ],
+  "armNote": "Records are left out.",
+  "facts": [
+    {
+      "label": "Name servers",
+      "value": "ns1-01.azure-dns.com, ns2-01.azure-dns.net, ns3-01.azure-dns.org, ns4-01.azure-dns.info"
+    }
+  ],
+  "tests": [
+    {
+      "id": "lookup",
+      "label": "Look up a name",
+      "help": "Asks the zone's own name servers, as nslookup does.",
+      "handler": "dns.lookup",
+      "simplified": "In Azure, the public finds your records only after your domain registrar points at the four name servers.",
+      "fields": [
+        {
+          "id": "name",
+          "label": "Full name",
+          "type": "text",
+          "required": true,
+          "default": "www.shop.example",
+          "help": "With the domain, such as www.shop.example."
+        }
+      ]
+    }
+  ],
+  "cost": {
+    "baseUsd": 0.5,
+    "basis": "A small price per zone, plus a little for every million lookups."
+  },
+  "labs": [
+    "portal-dns-first-domain",
+    "portal-dns-move-web-app",
+    "portal-dns-does-not-resolve",
+    "portal-dns-exam"
+  ],
+  "help": [
+    {
+      "code": "ScopeLocked",
+      "why": "A lock is protecting this resource, or the group it sits in.",
+      "fix": "Look at the yellow part of the trail to see where the lock is set, then remove it there.",
+      "section": "locks"
+    }
+  ],
+  "lessons": [
+    {
+      "title": "Azure DNS (AZ-900)",
+      "url": "/az-900/azure-architecture-and-services/azure-dns/"
+    },
+    {
+      "title": "Azure DNS zones and records (AZ-104)",
+      "url": "/az-104/networking/azure-dns-zones-and-records/"
+    }
+  ],
+  "sourceUrl": [
+    "https://learn.microsoft.com/azure/dns/dns-getstarted-portal",
+    "https://learn.microsoft.com/azure/dns/dns-zones-records",
+    "https://learn.microsoft.com/azure/dns/dns-delegate-domain-azure-dns",
+    "https://learn.microsoft.com/cli/azure/network/dns/zone",
+    "https://learn.microsoft.com/cli/azure/network/dns/record-set/a",
+    "https://learn.microsoft.com/cli/azure/network/dns/record-set/cname",
+    "https://learn.microsoft.com/cli/azure/network/dns/record-set/txt",
+    "https://learn.microsoft.com/azure/templates/microsoft.network/dnszones"
+  ],
+  "lastChecked": "2027-01-02"
+}

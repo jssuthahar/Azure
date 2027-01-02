@@ -22,7 +22,7 @@ const ENV = 'msdb-portal-env', PASS = 70;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export interface Options { /** Where the portal runs. Presenter mode and assignments keep their work apart, and never count anything. */ kind: '' | 'embed' | 'present' | 'assignment'; site: string; brand: string; embedded: boolean; embed: boolean; signIn: SignInOptions | null; breaks: { everyMinutes: number; maxPerDay: number } | null; profile: { url: string; home: boolean; labComplete: boolean; breakCard: boolean }; coffee: { url: string; label: string; home: boolean; labComplete: boolean } }
+export interface Options { /** Where the portal runs. Presenter mode and assignments keep their work apart, and never count anything. */ kind: '' | 'embed' | 'present' | 'assignment'; site: string; brand: string; embedded: boolean; embed: boolean; signIn: SignInOptions | null; breaks: { everyMinutes: number; maxPerDay: number } | null; profile: { url: string; home: boolean; labComplete: boolean; breakCard: boolean }; coffee: { url: string; label: string; home: boolean; lists: boolean; real: boolean; labComplete: boolean } }
 
 export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.LabCard[], soon: Soon[], opt: Options) {
   const $ = <T extends HTMLElement = HTMLElement>(s: string) => root.querySelector<T>(s)!;
@@ -233,6 +233,8 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
   /** "Take it to real Azure": for your own sandbox and finished labs. Never in exams, assignments, class mode or embeds. */
   const canTake = () => opt.kind === '' && !opt.embedded && (lab ? lab.mode !== 'exam' && tasks.every(Boolean) : engine.groups().length > 0);
   const takeBtn = () => (canTake() ? html`<button type="button" id="pp-take" class="pp-btn" data-do="real">${icon('up')}Take it to real Azure</button>` : '');
+  /** A card under a page people read to the end. Never in a lab, an embed or a class page. */
+  const cup = (title: string, text: string) => html`<aside class="pp-cup" aria-label="Support this portal" data-msdb-feature="supportCoffee"><span class="pp-cupart" aria-hidden="true">☕</span><div><strong>${title}</strong><p>${text}</p></div><a class="pp-btn pp-primary" href="${opt.coffee.url}" target="_blank" rel="noopener">${opt.coffee.label}<span class="sr-only"> (opens in a new tab)</span></a></aside>`;
   const thanks = () => html`${opt.profile.labComplete && canInvite() ? invite(opt.profile.url, 'Nice work. Join the community') : ''}${opt.coffee.labComplete ? coffee('Did this lab help?') : ''}`;
   /** Challenge and break-fix show the goal only. Each press gives one more step of help for the next open task. */
   function goalPanel(l: LabDef, now: number) {
@@ -281,23 +283,31 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     if (entry) await ensure([entry.id]);
     let v: V.View;
     if (page === 'create' && !entry) v = V.createAny(man);
-    else if (page === 'services') { v = V.services(man, engine, soon, a); if (a && fresh) showTarget = `soon:${a}`; }
-    else if (page === 'labs') v = V.labsView(labs, doneLabs(), soon, opt.embed);
+    else if (page === 'services') { v = V.services(man, engine, soon, a, opt.coffee.lists && !lab ? cup('Which service should come next?', 'Every service here is free to practice. A coffee helps build the ones on the Coming soon list.') : ''); if (a && fresh) showTarget = `soon:${a}`; }
+    else if (page === 'labs') v = V.labsView(labs, doneLabs(), soon, opt.embed, opt.coffee.lists && !lab ? cup('Did a lab help you today?', 'All labs are free, with no account and no bill. A coffee helps write the next one.') : '');
     else if (page === 'all' || (page === 'list' && entry)) v = V.list(engine, page === 'all' ? null : entry, man);
     else if (page === 'cost') v = V.cost(engine, html`<label class="pp-field"><span>Currency</span><select id="pp-currency">${new Safe(currencyOptions())}</select></label>`);
-    else if (page === 'real' && (canTake() || (!lab && opt.kind === '' && !opt.embedded))) { realMod = await import('./real'); if (location.hash !== h) return; v = realMod.real(engine, key, opt.brand); }
+    else if (page === 'real' && (canTake() || (!lab && opt.kind === '' && !opt.embedded))) { realMod = await import('./real'); if (location.hash !== h) return; v = realMod.real(engine, key, opt.brand); if (opt.coffee.real && engine.groups().length) v.body = html`${v.body}${cup('From practice to real Azure', 'If these files saved you some time, you can say thanks with a coffee.')}`; }
     else if (page === 'create' && entry) { const d = defs.get(a)!, x = draft(d); if (b === 'review') x.touched = ['name', 'group', ...allFields(d).map((f) => f.id)]; v = V.create(engine, d, x, b ?? 'basics', check(d, x)); }
     else if (page === 'res' && entry) { const r = current(); v = r ? V.resource(engine, r, blade, path, ui) : { title: 'Not found', body: html`<div class="pp-empty"><p>${c} doesn't exist here. It may have been deleted.</p><a class="pp-btn" href="#/all">All resources</a></div>` }; }
     else { going = lab || opt.kind ? null : await unfinished(); if (location.hash !== h) return; v = V.home(engine, man, labs, doneLabs(), !!lab, opt.embed, lab ? '' : takeBtn(), going); v.body = html`${v.body}${opt.profile.home && !lab && canInvite() ? invite(opt.profile.url) : ''}${opt.embed ? html`<div class="pp-bar pp-homebar" ${setup ? '' : html`data-narrow`}><button type="button" class="pp-btn" data-do="embed">${icon('code')}Embed or share</button>${setup ? html`<a class="pp-btn" href="#/leave-setup">Back to my sandbox</a>` : ''}</div>` : ''}${opt.coffee.home ? coffee('This portal is free for everyone.') : ''}`; }
     paint(v, fresh);
+  }
+  /** No ad came, or something blocks it: a coffee card takes the empty place. Not for supporters, and never beside an ad. */
+  let adWait = 0;
+  function noAd() {
+    const ad = $('#pp-ad'), ins = ad?.querySelector<HTMLElement>('ins'), asked = Number(ad?.dataset.asked ?? 0); if (!ad) return;
+    if (ins && !asked) ad.dataset.asked = String(Date.now());
+    $('#pp-main').toggleAttribute('data-noad', !ad.hidden && !!ins && (ins.dataset.adStatus === 'unfilled' || (ins.dataset.adStatus !== 'filled' && !!asked && Date.now() - asked > 4500)));
   }
   function paint(v: V.View, fresh: boolean) {
     const main = $('#pp-main'), id = (document.activeElement as HTMLElement)?.id;
     $('#pp-view').innerHTML = html`<h1 id="pp-h" tabindex="-1">${v.title}</h1>${v.body}`.s;
     const cur = $<HTMLSelectElement>('#pp-currency'); if (cur) cur.value = getCurrency();
     const page = parts()[1] ?? 'home';
-    // The one small ad: never in a lab, an exam or a shared setup, and only under screens people read.
-    const ad = $('#pp-ad'); if (ad) { ad.hidden = !!lab || !!setup || !['home', 'services', 'labs'].includes(page); document.dispatchEvent(new Event('msdb-ad-check')); }
+    // The one small ad: never in a lab, an exam, a form or a shared setup, and only beside screens people read.
+    const ad = $('#pp-ad'), reading = ['home', 'services', 'labs', 'all', 'cost'].includes(page) || (page === 'res' && ['', 'overview'].includes(parts()[5] ?? ''));
+    if (ad) { ad.hidden = !!lab || !!setup || !reading; document.dispatchEvent(new Event('msdb-ad-check')); noAd(); clearTimeout(adWait); adWait = window.setTimeout(noAd, 5000); }
     root.querySelectorAll('.pp-rail a').forEach((l) => { const on = l.getAttribute('href') === location.hash || l.getAttribute('href') === `#/${page}`; if (on) l.setAttribute('aria-current', 'page'); else l.removeAttribute('aria-current'); });
     document.title = `${v.title} | Practice portal`;
     // Inside someone else's page, taking focus on load would pull their page down to the frame.
@@ -365,18 +375,19 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     if (el.id === 'f-name') x.name = el.value.trim(); else if (el.id === 'f-group') x.group = el.value.trim(); else if (el.id === 'f-location') x.location = el.value;
     else if (el.dataset.tag) x.tags = V.readTags(f); else Object.assign(x.props, V.readFields(f, allFields(d)));
     // Another network has other subnets: start with its first one.
-    const fs = allFields(d), kids = fs.filter((y) => y.child?.of === el.name);
+    const fs = allFields(d), kids = fs.filter((y) => y.child?.of === el.name && !y.system);
     for (const k of kids) x.props[k.id] = engine.target(k, fs, x.props, x.group)?.children.find((c) => c.def === k.child!.id)?.name ?? '';
     $('#pp-summary').innerHTML = V.summary(engine, d, x).s;
-    if (x.touched.includes(el.id.slice(2))) showError(d, x, el);
+    // Several checkboxes can be one field: its message belongs to the whole set.
+    const box = el.closest<HTMLElement>('.pp-many') ?? el; if (x.touched.includes(box.id.slice(2))) showError(d, x, box);
     if (kids.length || fs.some((y) => y.dependsOn?.field === el.name)) void refresh();
   });
   const showError = (d: ResourceDef, x: V.Draft, el: HTMLElement) => {
     const msg = check(d, x).find((p) => p.field === el.id.slice(2))?.message ?? '', out = $(`[id="${el.id}-e"]`);
-    if (out) out.textContent = msg; el.setAttribute('aria-invalid', String(!!msg));
+    if (out) out.textContent = msg; if (!el.matches('fieldset')) el.setAttribute('aria-invalid', String(!!msg));
   };
   root.addEventListener('focusout', (ev) => {
-    const el = ev.target as HTMLInputElement; if (!el.closest?.('[data-form=create]') || !el.id.startsWith('f-') || !el.value) return;
+    const el = ev.target as HTMLInputElement; if (!el.closest?.('[data-form=create]') || !el.id.startsWith('f-') || !el.value || el.closest('.pp-many')) return;
     const d = defs.get(parts()[2])!, x = draft(d); x.touched.push(el.id.slice(2)); showError(d, x, el);
   });
   root.addEventListener('change', (ev) => {

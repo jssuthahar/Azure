@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-dns-first-domain",
+  "title": "Point a domain at your website",
+  "mode": "guided",
+  "exams": [
+    "AZ-900",
+    "AZ-104"
+  ],
+  "minutes": 9,
+  "objective": "A bakery has the domain bakery.example and a web server at 203.0.113.20. Visitors should reach it with and without www.",
+  "wrap": "A zone holds the records of one domain. @ means the domain itself, and a CNAME is a second name for something that already has one.",
+  "startState": [
+    "az group create -n rg-bakery -l centralindia"
+  ],
+  "tasks": [
+    {
+      "text": "Create a DNS zone named **bakery.example** in rg-bakery.",
+      "hint": "The zone has the same name as the domain.",
+      "cli": "az network dns zone create -g rg-bakery -n bakery.example",
+      "checks": [
+        {
+          "resource": "dns-zone",
+          "name": "bakery.example",
+          "group": "rg-bakery"
+        }
+      ],
+      "show": {
+        "route": "#/create/dns-zone",
+        "target": "f-name"
+      }
+    },
+    {
+      "text": "Add an A record for the domain itself, name **@**, with the address **203.0.113.20**.",
+      "hint": "@ stands for bakery.example with nothing in front.",
+      "cli": "az network dns record-set a add-record -g rg-bakery -z bakery.example -n @ -a 203.0.113.20",
+      "checks": [
+        {
+          "child": [
+            "@"
+          ],
+          "of": "dns-zone",
+          "in": "rg-bakery",
+          "props": {
+            "ip": "203.0.113.20"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/dns-zone/a-record",
+        "target": "new-child"
+      }
+    },
+    {
+      "text": "Add a CNAME record named **www** that leads to **bakery.example**.",
+      "hint": "Write only www. The zone adds the rest.",
+      "cli": "az network dns record-set cname set-record -g rg-bakery -z bakery.example -n www -c bakery.example",
+      "checks": [
+        {
+          "test": "dns.lookup",
+          "resource": "dns-zone",
+          "name": "bakery.example",
+          "params": {
+            "name": "www.bakery.example"
+          },
+          "expect": {
+            "answer": "203.0.113.20"
+          }
+        },
+        {
+          "child": [
+            "www"
+          ],
+          "of": "dns-zone",
+          "in": "rg-bakery",
+          "props": {
+            "target": "bakery.example"
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/dns-zone/cname-record",
+        "target": "new-child"
+      }
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-bastion-wrong-subnet",
+  "title": "Fix a Bastion subnet with the wrong name",
+  "mode": "break-fix",
+  "exams": [
+    "AZ-104"
+  ],
+  "minutes": 11,
+  "objective": "A colleague prepared vnet-lab for Bastion, but the create form refuses it. The network has little space left: 10.40.0.0/24.",
+  "wrap": "Two rules, no exceptions: the name is AzureBastionSubnet, and the size is /26 or larger.",
+  "startState": [
+    "az group create -n rg-lab -l centralindia",
+    "az network vnet create -n vnet-lab -g rg-lab --address-prefixes 10.40.0.0/24 --subnet-name app --subnet-prefixes 10.40.0.0/26",
+    "az network vnet subnet create -g rg-lab --vnet-name vnet-lab -n BastionSubnet --address-prefixes 10.40.0.64/27",
+    "az network public-ip create -n ip-bastion -g rg-lab",
+    "az vm create -n vm-lab -g rg-lab --image Ubuntu2404 --size Standard_B2ls_v2 --vnet-name vnet-lab --subnet app --public-ip-address \"\""
+  ],
+  "tasks": [
+    {
+      "text": "The subnet with the **wrong name** is gone.",
+      "hint": "Try to create the Bastion and read the message. A subnet can't be renamed.",
+      "cli": "az network vnet subnet delete -g rg-lab --vnet-name vnet-lab -n BastionSubnet",
+      "checks": [
+        {
+          "test": "bastion.subnets",
+          "resource": "virtual-network",
+          "name": "vnet-lab",
+          "params": {},
+          "expect": {
+            "old": false
+          }
+        }
+      ]
+    },
+    {
+      "text": "vnet-lab has a subnet that Bastion **accepts**.",
+      "hint": "Exact name, and /26 or larger. The second quarter of the network is free again.",
+      "cli": "az network vnet subnet create -g rg-lab --vnet-name vnet-lab -n AzureBastionSubnet --address-prefixes 10.40.0.64/26",
+      "checks": [
+        {
+          "test": "bastion.subnets",
+          "resource": "virtual-network",
+          "name": "vnet-lab",
+          "params": {},
+          "expect": {
+            "ok": true,
+            "old": false
+          }
+        }
+      ]
+    },
+    {
+      "text": "Bastion **bas-lab**, tier Basic, with ip-bastion, connects to **vm-lab**.",
+      "hint": "Use the same network and the address that is already there.",
+      "cli": "az network bastion create -n bas-lab -g rg-lab --vnet-name vnet-lab --public-ip-address ip-bastion --sku Basic",
+      "checks": [
+        {
+          "resource": "bastion-host",
+          "name": "bas-lab",
+          "props": {
+            "sku": "Basic"
+          }
+        },
+        {
+          "test": "bastion.connect",
+          "resource": "bastion-host",
+          "name": "bas-lab",
+          "params": {
+            "vm": "vm-lab"
+          },
+          "expect": {
+            "connected": true
+          }
+        }
+      ]
+    }
+  ]
+}
