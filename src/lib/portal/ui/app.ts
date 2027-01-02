@@ -1,6 +1,6 @@
 /** The practice portal app: routing, events, Cloud Shell panel and lab panel. Loaded only when the learner opens the portal. */
 import { Engine, PortalError, allFields, defaults, eq, type Handler, type Result } from '../engine';
-import { clearState, labKey, loadState, saveState, SANDBOX_KEY, type Props, type ResourceState, type State } from '../store';
+import { clearState, labKey, loadState, saveState, SANDBOX_KEY, type Props, type ResourceState, type Activity, type State } from '../store';
 import type { Soon } from '../schema';
 import type { ActionDef, LabDef, ManifestEntry, ResourceDef } from '../schema';
 import type { Shell, ShellResult } from '../cli';
@@ -29,7 +29,7 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
   const defs = new Map<string, ResourceDef>(), handlers = new Map<string, Handler>(), known = man.map((m) => m.id);
   const ensure = (ids: string[]) => Promise.all(ids.map((id) => loadResource(id, defs, handlers)));
   let lab: LabDef | null = null, key = SANDBOX_KEY, engine: Engine, shell: Shell | null = null, tasks: boolean[] = [], labOpen = true, /** "Show me" closed the lab panel on a small screen. */ tucked = false, /** Resources before the last change, and what the open step still misses. */ was = new Map<string, string>(), gap = '';
-  let drafts: Record<string, V.Draft> = {}, ui = { adding: false, result: null as Result | null, params: {} as Props }, deploying = false, lastRoute = '', showTarget = '', setup = '', setupName = '', hint = 0, settled = false, keepResult = false;
+  let drafts: Record<string, V.Draft> = {}, ui = { adding: false, result: null as Result | null, params: {} as Props }, deploying = false, lastRoute = '', showTarget = '', setup = '', setupName = '', hint = 0, /** Tries that went wrong on the open step; `offered`: the help line was closed or used. */ misses = 0, offered = false, seen: Activity | undefined, going: V.Going | null = null, settled = false, keepResult = false;
   const scopeId = man.find((m) => m.scope)!.id, present = opt.kind === 'present', klass = opt.kind === 'assignment';
   /** The assigned lab, from the address. Kept for this tab, so a reload returns to it. */
   let task: { lab: string; mode: AssignMode; id: string } | null = null;
@@ -40,6 +40,7 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     const s = readClass(), a = (s[task.id] ??= { code: '', runs: {} }), run = (a.runs[lab.id] ??= { started: Date.now(), done: false, score: 0 });
     run.score = Math.max(run.score, score); if (done && !run.done) { run.done = true; run.at = Date.now(); } writeClass(s);
   }
+  let realMod: typeof import('./real') | undefined; // set when its page opens
   const finished = (id: string) => { if (!present && !klass) saveLab(id); };
 
   /* ---------- environment: the sandbox, or one lab ---------- */
@@ -60,6 +61,8 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     engine = new Engine(defs, handlers, state, changed);
     shell = null; drafts = {}; ui = { adding: false, result: null, params: {} }; labOpen = true; tucked = false; hint = 0;
     if (lab?.startState.length && !state.resources.length && !state.activity.length) { const s = await getShell(); for (const c of lab.startState) s.run(c); }
+    misses = 0; offered = false; seen = engine.state.activity[0];
+    if (lab?.mode === 'exam' && $('#pp-nimbus') && !$('#pp-nimbus').hidden) toggleNimbus(false); // No help in exams, also when it was open before.
     tasks = lab ? taskStates(engine, lab) : []; was = snapshot(engine); gap = ''; tick(); record(0, false);
     $('#pp-log').replaceChildren(); print('Practice Cloud Shell. Type az --help to see what works here.', 'dim');
     if (recovered) toast(false, 'Started fresh', "Your saved environment couldn't be read, so this one is empty.");
@@ -75,13 +78,15 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     let moved = false;
     if (lab?.mode === 'exam') tasks = taskStates(engine, lab);
     else if (lab) {
-      const before = tasks; tasks = taskStates(engine, lab); moved = tasks.some((t, i) => t !== before[i]);
+      const before = tasks, last = engine.state.activity[0], failed = !!last && last !== seen && !last.ok; seen = last; let slip = failed;
+      tasks = taskStates(engine, lab); moved = tasks.some((t, i) => t !== before[i]);
       if (lab.mode === 'guided') {
         const next = snapshot(engine), open = lab.tasks[tasks.findIndex((t) => !t)];
         if (moved) gap = '';
-        else if (open && (next.size !== was.size || [...next].some(([k, v]) => was.get(k) !== v))) { gap = missing(engine, open, was); if (gap) { say(`Not done yet. ${gap}`); if (tucked) { labOpen = true; tucked = false; } } }
+        else if (open && (next.size !== was.size || [...next].some(([k, v]) => was.get(k) !== v))) { gap = missing(engine, open, was); if (gap) { slip = true; say(`Not done yet. ${gap}`); if (tucked) { labOpen = true; tucked = false; } } }
         was = next;
-      } if (tasks.findIndex((t) => !t) !== before.findIndex((t) => !t)) hint = 0;
+      } if (tasks.findIndex((t) => !t) !== before.findIndex((t) => !t)) { hint = 0; misses = 0; offered = false; }
+      else if (slip && ++misses === 2 && nudge()) say('Want a hint? Nimbus can help with this step.');
       record(Math.round((tasks.filter(Boolean).length / tasks.length) * 100), tasks.every(Boolean));
       if (tasks.every(Boolean) && !before.every(Boolean)) { finished(lab.id); if (!calm) confetti(); say(`Lab complete. ${lab.wrap}`); }
       else tasks.forEach((t, i) => { if (t && !before[i]) say(`Task ${i + 1} done.`); });
@@ -128,9 +133,19 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     const box = $('#pp-nimbus'); if (!box || box.hidden) return;
     const [, page = 'home', a, , , blade = ''] = parts(), entry = man.some((m) => m.id === a), res = page === 'res' && entry ? current() : undefined;
     const f = document.activeElement?.id;
-    $('#pp-nimbus-b').innerHTML = nimbus({ engine, page, def: entry ? defs.get(a) : undefined, res, blade, result: ui.result, lab, now: tasks.findIndex((t) => !t), hint }).s;
+    $('#pp-nimbus-b').innerHTML = nimbus({ engine, page, def: entry ? defs.get(a) : undefined, res, blade, result: ui.result, lab, now: tasks.findIndex((t) => !t), hint, next: page === 'home' && !lab && !klass ? nextUp() : undefined }).s;
     if (f === 'pp-hint') ($('#pp-hint') ?? $('#pp-nimbus-h')).focus();
   }
+  function nextUp() { const done = doneLabs(), open = labs.filter((l) => !done.has(l.id)); return { going, lab: open[0], done: labs.length - open.length, all: labs.length }; }
+  /** A typed question. A slow answer to an earlier question never replaces a newer one. */
+  let asked = 0;
+  $('#pp-askform')?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const q = $<HTMLInputElement>('#pp-askq').value.trim(), box = $('#pp-nimbus-a'), mine = ++asked; if (!q) return;
+    box.hidden = false; box.innerHTML = '<p>Looking…</p>';
+    const out = await import('./nimbus-ask').then((m) => m.reply(q, man, lab || klass ? [] : labs, doneLabs())).catch(() => html`<p>The answers couldn't load. Check your connection and ask again.</p>`);
+    if (mine === asked) { box.innerHTML = out.s; $('#pp-nimbus').scrollTop = 0; }
+  });
   function toggleNimbus(open = $('#pp-nimbus').hidden) {
     $('#pp-nimbus').hidden = !open; $('#pp-nimbusbtn').setAttribute('aria-expanded', String(open)); helper(); if (open) $('#pp-nimbus-h').focus(); else $('#pp-nimbusbtn').focus();
   }
@@ -184,7 +199,7 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
   }
   function examPanel(l: LabDef) {
     const x = engine.state.lab;
-    if (!x) return html`<p>${l.objective}</p><p>${l.tasks.length} tasks, ${l.timeLimit} minutes. You need ${PASS}% to pass. Only the final state counts.</p><div class="pp-rowact"><button type="button" class="pp-btn pp-primary" data-do="exam-start">Start</button><button type="button" class="pp-btn" data-do="exam-start" data-untimed>Practise without the clock</button></div>`;
+    if (!x) return html`<p>${l.objective}</p><p>${l.tasks.length} tasks, ${l.timeLimit} minutes. You need ${PASS}% to pass. Only the final state counts.${$('#pp-nimbusbtn') ? ' Nimbus is off until you leave this exam lab.' : ''}</p><div class="pp-rowact"><button type="button" class="pp-btn pp-primary" data-do="exam-start">Start</button><button type="button" class="pp-btn" data-do="exam-start" data-untimed>Practise without the clock</button></div>`;
     if (!x.done) return html`<p>${l.objective}</p><ol>${l.tasks.map((t, i) => html`<li><span class="pp-tick" aria-hidden="true">${i + 1}</span><div><p>${md(t.text)}</p></div></li>`)}</ol><div class="pp-rowact"><button type="button" class="pp-btn pp-primary" data-do="exam-end">Finish and see score</button></div>`;
     const pass = x.score! >= PASS;
     return html`<div class="pp-msg ${pass ? 'pp-msg-ok' : 'pp-msg-bad'}"><strong id="pp-score" tabindex="-1">${x.score}%: ${pass ? 'passed' : 'not yet'}</strong><p>${pass ? l.wrap : `You need ${PASS}%. Read the review, then restart the lab.`}</p></div>
@@ -224,6 +239,8 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     const t = l.tasks[now], one = l.tasks.length === 1, step = hint && one ? hint + 1 : hint; // With one task, the goal already says it.
     return html`<p>${l.objective}</p>${step > 0 ? html`<div class="pp-hints">${one ? '' : html`<p>${md(t.text)}</p>`}${step > 1 && t.hint ? html`<p>${t.hint}</p>` : ''}${step > 2 ? html`<p>In Cloud Shell:</p>${V.command(t)}` : ''}</div>` : ''}${step < 3 ? html`<div class="pp-rowact"><button type="button" id="pp-labhint" class="pp-btn pp-sm" data-do="hint">${['Show a hint', 'Another hint', 'Show the command'][step]}</button></div>` : ''}`;
   }
+  /** After two tries that went wrong, one line in the lab panel offers help, once for each step. Nimbus never opens by itself. */
+  const nudge = () => (misses >= 2 && !offered && !hint && $('#pp-nimbus') ? html`<div class="pp-nudge" role="group" aria-label="Help from Nimbus"><p>Want a hint for this step?</p><button type="button" class="pp-btn pp-sm" data-do="nudge-yes">Ask Nimbus</button><button type="button" class="pp-ib" data-do="nudge-no" aria-label="No hint, thanks">${icon('close')}</button></div>` : '');
   const copyBtn = (t: LabDef['tasks'][number]) => { const n = nameToCopy(engine, t); return n ? html`<button type="button" id="pp-copyname" class="pp-btn pp-sm" data-do="copy-name" data-name="${n}">Copy ${n}</button>` : ''; };
   function labPanel() {
     const box = $('#pp-lab'); box.hidden = !lab; if (!lab) return;
@@ -231,7 +248,7 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     const done = tasks.filter(Boolean).length, now = tasks.findIndex((t) => !t), all = done === tasks.length, f = (document.activeElement as HTMLElement)?.id;
     box.innerHTML = html`<div class="pp-labhead"><button type="button" id="pp-labtoggle" data-do="lab-toggle" aria-expanded="${labOpen}"><span><small>${V.MODE[lab.mode]} lab · ${!exam ? `${done} of ${tasks.length}` : !run ? `${lab.timeLimit} min` : run.done ? 'Finished' : html`<span id="pp-clock" role="timer">${clockText()}</span>`}</small><strong>${lab.title}</strong></span>${icon('up')}</button></div>
       <div class="pp-labbar" aria-hidden="true"><i style="width:${exam ? run?.score ?? 0 : (done / tasks.length) * 100}%"></i></div>
-      <div class="pp-labbody" ${labOpen ? '' : html`hidden`}>${exam ? examPanel(lab) : html`${all ? html`<div class="pp-msg pp-msg-ok"><strong>Lab complete</strong><p>${lab.wrap}</p></div><div class="pp-rowact">${nextLab()}${takeBtn()}<button type="button" class="pp-btn pp-sm" data-do="reset">${icon('reset')}Start again</button></div>${thanks()}` : guided ? html`<p>${lab.objective}</p>` : goalPanel(lab, now)}
+      <div class="pp-labbody" ${labOpen ? '' : html`hidden`}>${exam ? examPanel(lab) : html`${all ? html`<div class="pp-msg pp-msg-ok"><strong>Lab complete</strong><p>${lab.wrap}</p></div><div class="pp-rowact">${nextLab()}${takeBtn()}<button type="button" class="pp-btn pp-sm" data-do="reset">${icon('reset')}Start again</button></div>${thanks()}` : guided ? html`<p>${lab.objective}</p>` : goalPanel(lab, now)}${all ? '' : nudge()}
       ${guided || all ? html`<ol>${lab.tasks.map((t, i) => html`<li data-s="${tasks[i] ? 'done' : i === now ? 'now' : 'wait'}"><span class="pp-tick" aria-hidden="true">${tasks[i] ? icon('check') : i + 1}</span><div><p>${md(t.text)}${tasks[i] ? html`<span class="sr-only"> Done.</span>` : ''}</p>${i === now ? html`${t.hint ? html`<small>${t.hint}</small>` : ''}${gap ? html`<p class="pp-gap"><strong>Not done yet.</strong> ${gap}</p>` : ''}<div class="pp-rowact">${t.show ? html`<button type="button" id="pp-show" class="pp-btn pp-sm pp-primary" data-do="show" data-i="${i}">Show me</button>` : ''}${copyBtn(t)}<details><summary>With Cloud Shell</summary>${V.command(t)}${t.cli ? html`<button type="button" id="pp-runcli" class="pp-btn pp-sm" data-do="run-cli" data-i="${i}">${icon('shell')}Run this command</button>` : ''}</details></div>` : ''}</div></li>`)}</ol>` : ''}`}
       <div class="pp-rowact"><a href="#/leave-lab">${klass ? 'Back to the assignment' : 'Leave lab'}</a>${opt.embed ? html`<button type="button" class="pp-btn pp-sm" data-do="embed" data-lab="${lab.id}">${icon('code')}Share this lab</button>` : ''}</div></div>`.s;
     if (f && box.querySelector(`[id="${f}"]`)) box.querySelector<HTMLElement>(`[id="${f}"]`)!.focus();
@@ -268,10 +285,10 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     else if (page === 'labs') v = V.labsView(labs, doneLabs(), soon, opt.embed);
     else if (page === 'all' || (page === 'list' && entry)) v = V.list(engine, page === 'all' ? null : entry, man);
     else if (page === 'cost') v = V.cost(engine, html`<label class="pp-field"><span>Currency</span><select id="pp-currency">${new Safe(currencyOptions())}</select></label>`);
-    else if (page === 'real' && (canTake() || (!lab && opt.kind === '' && !opt.embedded))) { const m = await import('./real'); if (location.hash !== h) return; v = m.real(engine, key, opt.brand); }
+    else if (page === 'real' && (canTake() || (!lab && opt.kind === '' && !opt.embedded))) { realMod = await import('./real'); if (location.hash !== h) return; v = realMod.real(engine, key, opt.brand); }
     else if (page === 'create' && entry) { const d = defs.get(a)!, x = draft(d); if (b === 'review') x.touched = ['name', 'group', ...allFields(d).map((f) => f.id)]; v = V.create(engine, d, x, b ?? 'basics', check(d, x)); }
     else if (page === 'res' && entry) { const r = current(); v = r ? V.resource(engine, r, blade, path, ui) : { title: 'Not found', body: html`<div class="pp-empty"><p>${c} doesn't exist here. It may have been deleted.</p><a class="pp-btn" href="#/all">All resources</a></div>` }; }
-    else { const going = lab || opt.kind ? null : await unfinished(); if (location.hash !== h) return; v = V.home(engine, man, labs, doneLabs(), !!lab, opt.embed, lab ? '' : takeBtn(), going); v.body = html`${v.body}${opt.profile.home && !lab && canInvite() ? invite(opt.profile.url) : ''}${opt.embed ? html`<div class="pp-bar pp-homebar" ${setup ? '' : html`data-narrow`}><button type="button" class="pp-btn" data-do="embed">${icon('code')}Embed or share</button>${setup ? html`<a class="pp-btn" href="#/leave-setup">Back to my sandbox</a>` : ''}</div>` : ''}${opt.coffee.home ? coffee('This portal is free for everyone.') : ''}`; }
+    else { going = lab || opt.kind ? null : await unfinished(); if (location.hash !== h) return; v = V.home(engine, man, labs, doneLabs(), !!lab, opt.embed, lab ? '' : takeBtn(), going); v.body = html`${v.body}${opt.profile.home && !lab && canInvite() ? invite(opt.profile.url) : ''}${opt.embed ? html`<div class="pp-bar pp-homebar" ${setup ? '' : html`data-narrow`}><button type="button" class="pp-btn" data-do="embed">${icon('code')}Embed or share</button>${setup ? html`<a class="pp-btn" href="#/leave-setup">Back to my sandbox</a>` : ''}</div>` : ''}${opt.coffee.home ? coffee('This portal is free for everyone.') : ''}`; }
     paint(v, fresh);
   }
   function paint(v: V.View, fresh: boolean) {
@@ -365,11 +382,8 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
   root.addEventListener('change', (ev) => {
     const el = ev.target as HTMLSelectElement;
     if (el.id === 'pp-blade') go(el.value);
-    if (el.id === 're-group' || el.id === 're-address' || el.dataset.realTick) void import('./real').then((m) => {
-      if (el.dataset.realTick) return m.tick(m.listId(engine, key), Number(el.dataset.realTick), (ev.target as HTMLInputElement).checked);
-      if (el.id === 're-group') m.form.group = el.value; else m.form.address = el.value.trim();
-      void refresh();
-    });
+    if (realMod && el.dataset.realTick) realMod.tick(realMod.listId(engine, key), Number(el.dataset.realTick), (ev.target as HTMLInputElement).checked); // at once, so closing the page right after can't lose it
+    else if (realMod && (el.id === 're-group' || el.id === 're-address')) { if (el.id === 're-group') realMod.form.group = el.value; else realMod.form.address = el.value.trim(); void refresh(); }
     if (el.id === 'pp-currency') { setCurrency(el.value as never); void refresh(); }
   });
   root.addEventListener('click', (ev) => {
@@ -409,6 +423,7 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     if (act === 'em-copy') { const el = $<HTMLInputElement>(`#${b.dataset.of}`), was = b.textContent!; el.select(); void navigator.clipboard.writeText(el.value).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = was; }, 2000); }, () => { b.textContent = 'Press Ctrl/⌘ + C'; }); }
     if (act === 'invite-close') { closeInvite(); root.querySelectorAll('.pp-invite').forEach((x) => x.remove()); $('#pp-h').focus(); }
     if (act === 'nimbus') toggleNimbus();
+    if (act === 'nudge-yes' || act === 'nudge-no') { offered = true; if (act === 'nudge-yes') { hint = Math.max(hint, 1); toggleNimbus(true); } labPanel(); if (act === 'nudge-no') $('#pp-labtoggle').focus(); }
     if (act === 'hint') { hint++; labPanel(); helper(); if (b.id === 'pp-labhint' && !$('#pp-labhint')) $('#pp-labtoggle').focus(); }
     if (act === 'exam-start') startExam('untimed' in b.dataset);
     if (act === 'exam-end') dialog({ title: 'Finish the lab?', body: html`<p>Your environment is scored as it is now.</p>`, ok: 'Finish' }, () => finishExam());

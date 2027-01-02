@@ -122,6 +122,27 @@ const PARTS = {
   await p.fill('#pp-q', 'vm'); await p.press('#pp-q', 'Enter'); await sees(p.locator('#pp-h'), /Virtual machines/, 'Enter on "vm" does not open Virtual machines'); await p.context().close();
   const s = await open({ viewport: { width: 360, height: 740 }, hasTouch: true }); await fits(s, 'home 360'); await a11y(s, 'home 360'); ok(await s.locator('.pp-homebar').isVisible(), 'no Embed or share on a phone'); ok(await s.evaluate(() => document.querySelector('#h-rec').getBoundingClientRect().top < innerHeight * 1.5), 'the phone home is long again'); await shot(s, 'home-360'); await s.context().close();
  },
+ nimbus: async () => {
+  /* ---- typed questions: lessons' answers plus what the portal can do about it ---- */
+  const p = await open(), panel = p.locator('#pp-nimbus'), box = p.locator('#pp-nimbus-a');
+  const ask = async (q, x = p) => { await x.fill('#pp-askq', q); await x.press('#pp-askq', 'Enter'); await x.waitForFunction(() => { const t = document.querySelector('#pp-nimbus-a').innerText; return t && !t.startsWith('Looking'); }, null, { timeout: 30000 }); return box.innerText(); };
+  // Signing in redraws the top bar. Nimbus must still be there, whatever character the account brings.
+  for (const skin of ['cloud', 'kitten']) { await p.evaluate((x) => { localStorage.setItem('msdb-azure-plan-v1', JSON.stringify({ _coach: { skin: x, updated: Date.now() } })); window.dispatchEvent(new CustomEvent('msdb-auth', { detail: { uid: 't', name: 'Test Learner', email: 't@learn.example', photo: '' } })); window.dispatchEvent(new CustomEvent('msdb-data-change')); }, skin); await p.waitForTimeout(300); ok(await p.locator('#pp-nimbusbtn svg').isVisible(), `Nimbus is gone after sign-in (${skin})`); }
+  await p.click('#pp-nimbusbtn'); await sees(panel, /Your next step[\s\S]*Begin with[\s\S]*Set up a project resource group/, 'Nimbus gives no first step on Home');
+  for (const [q, want] of [['what is an nsg', /network security group/i], ['waht is a storge account', /storage account/i], ['difference between vnet and nsg', /virtual network|vnet/i], ['how do i stop paying for a vm', /Create: Virtual machine[\s\S]*Lab: /]]) { const t = await ask(q); ok(want.test(t), `Nimbus on "${q}": ${t.slice(0, 120)}`); }
+  await shot(p, 'nimbus-answer'); await a11y(p, 'nimbus answer'); await fits(p, 'nimbus answer');
+  ok(/don't have a good answer/.test(await ask('best pizza in chennai')), 'Nimbus answers junk'); ok(!/<img|onerror/.test(await box.innerHTML().then(async () => { await ask('<img src=x onerror=alert(1)>'); return box.innerHTML(); })), 'a question reaches the page as HTML');
+  await ask('what is a key vault'); await box.locator('a[href="#/create/key-vault"]').click(); await sees(p.locator('#pp-h'), /key vault/i, 'Create from an answer does not open the form');
+  await go(p, '#/real'); await sees(p.locator('#pp-nimbus-b'), /your own Azure subscription/, 'Nimbus describes the wrong screen on Take it to real Azure');
+  /* ---- in a lab: two wrong tries bring one offer, never in an exam ---- */
+  await go(p, '#/lab/portal-rg-project'); await p.waitForSelector('#pp-lab:not([hidden])'); await ask('what is a vm'); ok(await box.locator('a[href^="#/lab/"]').count() === 0, 'an answer inside a lab links to another lab'); await p.click('#pp-nimbus [data-do=nimbus]');
+  await sh(p, 'az group create -n rg-one -l eastus'); ok(await p.locator('.pp-nudge').count() === 0, 'help offered after one try'); await sh(p, 'az group create -n rg-two -l eastus'); ok(await p.locator('.pp-nudge').count() === 1, 'no help after two tries'); ok(await panel.isHidden(), 'Nimbus opened by itself'); await shot(p, 'nudge'); await a11y(p, 'nudge'); await fits(p, 'nudge');
+  await p.click('[data-do=nudge-no]'); ok(await p.locator('.pp-nudge').count() === 0, 'the offer does not close'); await sh(p, 'az group create -n rg-three -l eastus'); ok(await p.locator('.pp-nudge').count() === 0, 'the offer came back on the same step');
+  const t = LABS.find((l) => l.id === 'portal-rg-project').tasks; await sh(p, t[0].cli); for (const n of ['four', 'five']) await sh(p, `az group create -n rg-${n} -l eastus`); await p.click('[data-do=nudge-yes]'); ok(await panel.isVisible() && /Task 2/.test(await panel.innerText()), 'the offer does not open the hint');
+  await go(p, '#/leave-lab'); await go(p, '#/home'); await sees(p.locator('#pp-nimbus-b'), /step 2 of 3 in Set up a project resource group/, 'Nimbus does not know the unfinished lab');
+  await go(p, '#/lab/portal-nsg-exam'); await p.waitForSelector('#pp-lab:not([hidden])'); ok(await panel.isHidden() && await p.locator('#pp-nimbusbtn').isHidden(), 'Nimbus stays open in an exam'); await sees(p.locator('#pp-lab'), /Nimbus is off until you leave/, 'the exam does not say why Nimbus is gone'); await go(p, '#/leave-lab'); ok(await p.locator('#pp-nimbusbtn .pp-nlabel').isVisible(), 'Nimbus does not come back after an exam'); await p.context().close();
+  const s = await open({ viewport: { width: 360, height: 740 }, hasTouch: true }); await s.click('#pp-nimbusbtn'); await s.fill('#pp-askq', 'what is a subnet'); await s.press('#pp-askq', 'Enter'); await s.waitForSelector('#pp-nimbus-a h3', { timeout: 30000 }); await fits(s, 'nimbus 360'); await shot(s, 'nimbus-360'); await s.context().close();
+ },
  vm: async () => {
   let p;
   /* ---- VM and NSG by portal: create with companions, connect, rules, power, resize, delete ---- */
