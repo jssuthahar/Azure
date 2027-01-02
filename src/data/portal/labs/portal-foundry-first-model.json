@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-foundry-first-model",
+  "title": "Create a project and deploy a model",
+  "mode": "guided",
+  "exams": [
+    "AI-901",
+    "AI-103"
+  ],
+  "minutes": 11,
+  "objective": "A toy shop wants to try AI for the first time. Set up Microsoft Foundry, make a project for the support team and deploy a chat model.",
+  "wrap": "Three levels: the Foundry resource, its model deployments, and the projects that share them. Apps call the deployment by its name.",
+  "startState": [
+    "az group create -n rg-toys -l eastus"
+  ],
+  "tasks": [
+    {
+      "text": "Create a Foundry resource named **fdry-shop-0042** in rg-toys. Choose the region **East US**.",
+      "hint": "Search for Foundry, or find it under All services. Leave projects switched on.",
+      "cli": "az cognitiveservices account create -n fdry-shop-0042 -g rg-toys -l eastus --kind AIServices --sku S0 --custom-domain fdry-shop-0042 --assign-identity --allow-project-management true",
+      "checks": [
+        {
+          "resource": "foundry-resource",
+          "name": "fdry-shop-0042",
+          "group": "rg-toys",
+          "props": {
+            "projects": true
+          }
+        }
+      ],
+      "show": {
+        "route": "#/create/foundry-resource",
+        "target": "f-name"
+      }
+    },
+    {
+      "text": "Add a project named **support**.",
+      "hint": "Projects is in the menu of the Foundry resource.",
+      "cli": "az cognitiveservices account project create -n fdry-shop-0042 -g rg-toys --project-name support --location eastus",
+      "checks": [
+        {
+          "child": [
+            "support"
+          ],
+          "of": "foundry-resource",
+          "in": "rg-toys"
+        }
+      ],
+      "show": {
+        "route": "#/first/foundry-resource/project",
+        "target": "new-child"
+      }
+    },
+    {
+      "text": "Deploy the model **gpt-5-mini** and name the deployment **chat**. Then say hello in the **Chat playground**.",
+      "hint": "Leave the version empty to get the one in the catalog.",
+      "cli": "az cognitiveservices account deployment create -n fdry-shop-0042 -g rg-toys --deployment-name chat --model-name gpt-5-mini --model-version 2025-08-07 --model-format OpenAI --sku-name GlobalStandard --sku-capacity 10",
+      "checks": [
+        {
+          "child": [
+            "chat"
+          ],
+          "of": "foundry-resource",
+          "in": "rg-toys",
+          "props": {
+            "model": "gpt-5-mini"
+          }
+        },
+        {
+          "test": "foundry.chat",
+          "resource": "foundry-resource",
+          "name": "fdry-shop-0042",
+          "params": {
+            "deployment": "chat",
+            "message": "Hello"
+          },
+          "expect": {
+            "works": true
+          }
+        }
+      ],
+      "show": {
+        "route": "#/first/foundry-resource/deployment",
+        "target": "new-child"
+      }
+    }
+  ]
+}

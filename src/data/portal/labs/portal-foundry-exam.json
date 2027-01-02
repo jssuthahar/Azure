@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-foundry-exam",
+  "title": "Microsoft Foundry exam",
+  "mode": "exam",
+  "exams": [
+    "AI-901",
+    "AI-103"
+  ],
+  "minutes": 15,
+  "objective": "A law firm in London wants an assistant for its contracts. Hints and commands are off.",
+  "wrap": "Region and deployment type decide where data is processed. Tokens per minute decide how busy the app can be. Roles decide who may build.",
+  "startState": [
+    "az group create -n rg-law -l uksouth"
+  ],
+  "tasks": [
+    {
+      "text": "In **rg-law**, create a Foundry resource named **fdry-law-0042** in **UK South**, ready for projects.",
+      "cli": "az cognitiveservices account create -n fdry-law-0042 -g rg-law -l uksouth --kind AIServices --sku S0 --custom-domain fdry-law-0042 --assign-identity --allow-project-management true",
+      "checks": [
+        {
+          "resource": "foundry-resource",
+          "name": "fdry-law-0042",
+          "group": "rg-law",
+          "props": {
+            "projects": true
+          }
+        },
+        {
+          "test": "foundry.where",
+          "resource": "foundry-resource",
+          "name": "fdry-law-0042",
+          "params": {},
+          "expect": {
+            "location": "uksouth"
+          }
+        }
+      ]
+    },
+    {
+      "text": "The firm's contracts team gets a project named **contracts**.",
+      "cli": "az cognitiveservices account project create -n fdry-law-0042 -g rg-law --project-name contracts --location uksouth",
+      "checks": [
+        {
+          "child": [
+            "contracts"
+          ],
+          "of": "foundry-resource",
+          "in": "rg-law"
+        }
+      ]
+    },
+    {
+      "text": "Deploy **gpt-5-mini** as **reader**. Requests must be processed in **one region**, and it has to handle **60 calls of 500 tokens** a minute.",
+      "cli": "az cognitiveservices account deployment create -n fdry-law-0042 -g rg-law --deployment-name reader --model-name gpt-5-mini --model-version 2025-08-07 --model-format OpenAI --sku-name Standard --sku-capacity 30",
+      "checks": [
+        {
+          "child": [
+            "reader"
+          ],
+          "of": "foundry-resource",
+          "in": "rg-law",
+          "props": {
+            "model": "gpt-5-mini",
+            "sku": "Standard"
+          }
+        },
+        {
+          "test": "foundry.load",
+          "resource": "foundry-resource",
+          "name": "fdry-law-0042",
+          "params": {
+            "deployment": "reader",
+            "calls": "60",
+            "tokens": "500"
+          },
+          "expect": {
+            "works": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "Search needs a model that turns text into **vectors**. Deploy one as **vectors**.",
+      "cli": "az cognitiveservices account deployment create -n fdry-law-0042 -g rg-law --deployment-name vectors --model-name text-embedding-3-small --model-version 1 --model-format OpenAI --sku-name GlobalStandard --sku-capacity 10",
+      "checks": [
+        {
+          "child": [
+            "vectors"
+          ],
+          "of": "foundry-resource",
+          "in": "rg-law",
+          "props": {
+            "model": "text-embedding-3-small"
+          }
+        }
+      ]
+    },
+    {
+      "text": "**daniel@practice.example** can build in this Foundry resource, and can't manage it. Use the role made for that.",
+      "cli": "az role assignment create --assignee daniel@practice.example --role \"Foundry User\" --scope /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-law/providers/Microsoft.CognitiveServices/accounts/fdry-law-0042",
+      "checks": [
+        {
+          "resource": "foundry-resource",
+          "name": "fdry-law-0042",
+          "role": {
+            "who": "daniel@practice.example",
+            "role": "Foundry User"
+          }
+        }
+      ]
+    }
+  ],
+  "timeLimit": 15
+}

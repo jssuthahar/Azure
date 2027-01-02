@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-foundry-quota",
+  "title": "Fix a model call that hits its quota",
+  "mode": "break-fix",
+  "exams": [
+    "AI-103",
+    "AI-300"
+  ],
+  "minutes": 12,
+  "objective": "A ticket shop's assistant works in the morning and fails with 429 at noon, when 40 calls of 500 tokens arrive in one minute. The quota for this model is used up.",
+  "wrap": "A 429 comes from the limit of one deployment. That limit comes out of a quota you share in the region, so an unused deployment can block a busy one.",
+  "startState": [
+    "az group create -n rg-tickets -l eastus",
+    "az cognitiveservices account create -n fdry-tickets-0042 -g rg-tickets -l eastus --kind AIServices --sku S0 --custom-domain fdry-tickets-0042 --assign-identity --allow-project-management true",
+    "az cognitiveservices account deployment create -n fdry-tickets-0042 -g rg-tickets --deployment-name assistant --model-name gpt-5-mini --model-version 2025-08-07 --model-format OpenAI --sku-name GlobalStandard --sku-capacity 5",
+    "az cognitiveservices account deployment create -n fdry-tickets-0042 -g rg-tickets --deployment-name old-test --model-name gpt-5-mini --model-version 2025-08-07 --model-format OpenAI --sku-name GlobalStandard --sku-capacity 90"
+  ],
+  "tasks": [
+    {
+      "text": "Free the quota that nobody needs: the deployment **old-test** hasn't been used for months.",
+      "hint": "Try Send many calls on assistant, then try to raise its limit. The message says how much quota is left.",
+      "cli": "az cognitiveservices account deployment delete -n fdry-tickets-0042 -g rg-tickets --deployment-name old-test",
+      "checks": [
+        {
+          "test": "foundry.load",
+          "resource": "foundry-resource",
+          "name": "fdry-tickets-0042",
+          "params": {
+            "deployment": "old-test",
+            "calls": "1",
+            "tokens": "1"
+          },
+          "expect": {
+            "works": false
+          }
+        }
+      ]
+    },
+    {
+      "text": "The deployment **assistant** answers all **40 calls of 500 tokens** in one minute. Keep its name, because the app uses it.",
+      "hint": "40 times 500 is 20,000 tokens a minute.",
+      "cli": "az cognitiveservices account deployment create -n fdry-tickets-0042 -g rg-tickets --deployment-name assistant --model-name gpt-5-mini --model-version 2025-08-07 --model-format OpenAI --sku-name GlobalStandard --sku-capacity 20",
+      "checks": [
+        {
+          "child": [
+            "assistant"
+          ],
+          "of": "foundry-resource",
+          "in": "rg-tickets",
+          "props": {
+            "model": "gpt-5-mini"
+          }
+        },
+        {
+          "test": "foundry.load",
+          "resource": "foundry-resource",
+          "name": "fdry-tickets-0042",
+          "params": {
+            "deployment": "assistant",
+            "calls": "40",
+            "tokens": "500"
+          },
+          "expect": {
+            "works": true
+          }
+        }
+      ]
+    }
+  ]
+}

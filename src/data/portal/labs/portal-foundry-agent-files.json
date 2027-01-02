@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "id": "portal-foundry-agent-files",
+  "title": "Build an agent that uses your files",
+  "mode": "challenge",
+  "exams": [
+    "AI-901",
+    "AI-103"
+  ],
+  "minutes": 13,
+  "objective": "Customers ask the toy shop the same thing every day: how long can I return a toy? Build an agent that answers from the shop's own rules, not from a guess.",
+  "wrap": "Instructions tell an agent how to behave. Files tell it the facts. An answer that names its source is easy to check.",
+  "startState": [
+    "az group create -n rg-toys -l eastus",
+    "az cognitiveservices account create -n fdry-shop-0042 -g rg-toys -l eastus --kind AIServices --sku S0 --custom-domain fdry-shop-0042 --assign-identity --allow-project-management true",
+    "az cognitiveservices account deployment create -n fdry-shop-0042 -g rg-toys --deployment-name chat --model-name gpt-5-mini --model-version 2025-08-07 --model-format OpenAI --sku-name GlobalStandard --sku-capacity 10",
+    "az cognitiveservices account project create -n fdry-shop-0042 -g rg-toys --project-name support --location eastus"
+  ],
+  "tasks": [
+    {
+      "text": "In the project **support**, create an agent named **returns-helper**. It uses the deployment **chat**, has instructions of your own, and **File search** is on.",
+      "hint": "Open the project first. Agents are inside it.",
+      "cli": "",
+      "portalOnly": {
+        "resource": "foundry-resource",
+        "name": "fdry-shop-0042",
+        "item": "agent",
+        "path": [
+          "support",
+          "returns-helper"
+        ],
+        "props": {
+          "model": "chat",
+          "instructions": "You help customers return toys. Be short and friendly.",
+          "fileSearch": true
+        }
+      },
+      "checks": [
+        {
+          "child": [
+            "support",
+            "returns-helper"
+          ],
+          "of": "foundry-resource",
+          "in": "rg-toys",
+          "props": {
+            "model": "chat",
+            "fileSearch": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "Give the agent a file named **returns.md** that says: **Toys can be returned within 30 days.**",
+      "hint": "Open the agent and choose Upload. Then ask it a question with Ask an agent.",
+      "cli": "",
+      "portalOnly": {
+        "resource": "foundry-resource",
+        "name": "fdry-shop-0042",
+        "item": "file",
+        "path": [
+          "support",
+          "returns-helper",
+          "returns.md"
+        ],
+        "props": {
+          "text": "Toys can be returned within 30 days."
+        }
+      },
+      "checks": [
+        {
+          "child": [
+            "support",
+            "returns-helper",
+            "returns.md"
+          ],
+          "of": "foundry-resource",
+          "in": "rg-toys"
+        },
+        {
+          "test": "foundry.ask",
+          "resource": "foundry-resource",
+          "name": "fdry-shop-0042",
+          "params": {
+            "agent": "returns-helper",
+            "question": "How many days do I have to return a toy?"
+          },
+          "expect": {
+            "grounded": true
+          }
+        }
+      ]
+    },
+    {
+      "text": "**asha@practice.example** will look after the agent. Give her the role that is just enough to build with it: **Foundry User**, on the Foundry resource.",
+      "hint": "Open Access control (IAM) on the Foundry resource.",
+      "cli": "az role assignment create --assignee asha@practice.example --role \"Foundry User\" --scope /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-toys/providers/Microsoft.CognitiveServices/accounts/fdry-shop-0042",
+      "checks": [
+        {
+          "resource": "foundry-resource",
+          "name": "fdry-shop-0042",
+          "role": {
+            "who": "asha@practice.example",
+            "role": "Foundry User"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -297,6 +297,17 @@ const PARTS = {
   await status('unfilled'); await p.setViewportSize({ width: 360, height: 740 }); await go(p, '#/labs'); ok(await cards() === 1, 'phone: one coffee card'); await p.locator('.pp-cup:visible').scrollIntoViewIfNeeded(); await shot(p, 'coffee-360'); await fits(p, 'coffee 360');
   await go(p, '#/lab/portal-storage-publish-image'); await p.waitForSelector('#pp-lab:not([hidden])'); await go(p, '#/services'); ok(await cards() === 0, 'coffee card in a lab'); await p.goto(`${BASE}/embed/practice-portal/#/labs`); await p.waitForSelector('#portal-app[data-ready]'); ok(await cards() === 0, 'coffee card in an embed'); await p.context().close();
  },
+ foundry: async () => {
+  /* ---- Microsoft Foundry: resource, model, project, agent and file, all by portal. Every answer is marked as simulated ---- */
+  const p = await open(), { make, add, val } = form(p), f = '#/res/foundry-resource/rg-p/fdry-p-0042'; await sh(p, 'az group create -n rg-p -l eastus'); await p.click('#pp-shellbtn');
+  await p.fill('#pp-q', 'foundry'); await sees(p.locator('#pp-found'), /Microsoft Foundry/, 'search does not find Foundry'); await p.fill('#pp-q', '');
+  await make('foundry-resource', { basics: { 'f-name': 'fdry-p-0042', 'f-group': 'rg-p' } }); await sees(p.locator('.pp-facts'), /fdry-p-0042\.services\.ai\.azure\.com/, 'no endpoint'); await shot(p, 'foundry-overview'); await a11y(p, 'foundry');
+  await add(`${f}/deployment`, { 'c-name': 'chat' }); await sees(p.locator('#pp-main'), /2025-08-07/, 'no default version'); await shot(p, 'foundry-models'); await go(p, `${f}/test-chat`); ok(/Simplified[\s\S]*No model runs here/.test(await p.locator('[data-form=test]').innerText()), 'the playground does not say it is simulated'); await p.click('[data-form=test] button'); await sees(p.locator('.pp-result'), /Practice answer from chat/, 'no practice answer'); await shot(p, 'foundry-chat'); await a11y(p, 'foundry chat');
+  await go(p, `${f}/test-load`); await p.click('[data-form=test] button'); await sees(p.locator('.pp-result'), /429 Too Many Requests/, 'no 429');
+  await add(`${f}/project`, { 'c-name': 'support' }); await go(p, `${f}/project/support`); await p.click('[data-t=new-child]'); await val({ 'c-name': 'helper', 'c-model': 'chat', 'c-instructions': 'Be short.' }); await p.locator('#c-fileSearch').click(); await p.locator('[data-form=child] button.pp-primary').click(); await p.waitForTimeout(150);
+  await add(`${f}/project/support/helper`, { 'c-name': 'returns.md', 'c-text': 'Toys can be returned within 30 days.' }); await shot(p, 'foundry-agent'); await go(p, `${f}/test-ask`); await val({ 't-agent': 'helper' }); await p.click('[data-form=test] button'); await sees(p.locator('.pp-result'), /30 days[\s\S]*returns\.md/, 'the agent does not use its file'); await shot(p, 'foundry-ask'); await a11y(p, 'foundry agent');
+  await p.setViewportSize({ width: 360, height: 740 }); for (const h of ['deployment', 'project', 'project/support/helper']) { await go(p, `${f}/${h}`); await fits(p, `foundry ${h} 360`); } await p.context().close();
+ },
  data: async () => {
   /* ---- SQL, Cosmos DB, container app, peering ---- */
   const p = await open(), { val, make, add } = form(p);

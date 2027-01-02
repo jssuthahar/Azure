@@ -1,0 +1,536 @@
+{
+  "schemaVersion": 1,
+  "id": "foundry-resource",
+  "name": "Foundry resource",
+  "plural": "Microsoft Foundry",
+  "tileName": "Microsoft Foundry",
+  "category": "AI and machine learning",
+  "icon": "bolt",
+  "summary": "Deploy AI models and build agents. Answers here are simulated.",
+  "search": [
+    "foundry",
+    "ai foundry",
+    "azure ai foundry",
+    "ai studio",
+    "ai services",
+    "agent",
+    "agents",
+    "model",
+    "gpt",
+    "llm",
+    "generative ai"
+  ],
+  "armType": "Microsoft.CognitiveServices/accounts",
+  "apiVersion": "2026-11-01",
+  "cliGroup": "cognitiveservices account",
+  "parentFlag": "--name",
+  "cliConfirm": false,
+  "locationFlag": "--location",
+  "roles": [
+    "Foundry User",
+    "Foundry Project Manager",
+    "Foundry Account Owner",
+    "Foundry Owner"
+  ],
+  "nameRule": "^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}[a-zA-Z0-9]$",
+  "nameScope": "global",
+  "nameError": {
+    "text": "Use 2 to 64 letters, numbers and hyphens. Start and end with a letter or number."
+  },
+  "takenNames": [
+    "foundry",
+    "contoso",
+    "openai",
+    "my-foundry-resource"
+  ],
+  "takenError": {
+    "text": "The subdomain {name} is already in use. Choose another name.",
+    "code": "CustomDomainInUse"
+  },
+  "nameExample": "fdry-shop-0142",
+  "ignoredFlags": [
+    "--yes"
+  ],
+  "tabs": [
+    {
+      "id": "basics",
+      "label": "Basics",
+      "fields": [
+        {
+          "id": "kind",
+          "label": "Kind",
+          "type": "select",
+          "default": "AIServices",
+          "cliRequired": true,
+          "cli": "--kind",
+          "arm": "kind",
+          "editable": false,
+          "options": [
+            {
+              "value": "AIServices",
+              "label": "Microsoft Foundry (AIServices)"
+            }
+          ]
+        },
+        {
+          "id": "sku",
+          "label": "Pricing tier",
+          "type": "select",
+          "default": "S0",
+          "cliRequired": true,
+          "cli": "--sku",
+          "arm": "sku.name",
+          "options": [
+            {
+              "value": "S0",
+              "label": "Standard S0"
+            }
+          ]
+        },
+        {
+          "id": "projects",
+          "label": "Allow projects",
+          "type": "toggle",
+          "default": true,
+          "cli": "--allow-project-management",
+          "arm": "properties.allowProjectManagement",
+          "help": "A project holds the agents and files of one team or one app."
+        },
+        {
+          "id": "identity",
+          "label": "System-assigned identity",
+          "type": "toggle",
+          "default": true,
+          "principal": true,
+          "cli": "--assign-identity",
+          "cliOn": "create",
+          "armTrue": {
+            "identity.type": "SystemAssigned"
+          },
+          "help": "Projects need it. With a role, the resource can reach storage or a key vault without a password."
+        },
+        {
+          "id": "domain",
+          "label": "Custom subdomain",
+          "type": "text",
+          "cli": "--custom-domain",
+          "arm": "properties.customSubDomainName",
+          "editable": false,
+          "validation": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$",
+            "message": "Use 2 to 64 small letters, numbers and hyphens."
+          },
+          "help": "Leave it empty to use the name of the resource."
+        }
+      ]
+    }
+  ],
+  "children": [
+    {
+      "id": "deployment",
+      "name": "Model deployment",
+      "plural": "Model deployments",
+      "menu": "Models",
+      "cliGroup": "cognitiveservices account deployment",
+      "resourceFlag": "--name",
+      "nameFlag": "--deployment-name",
+      "grouped": true,
+      "upsert": true,
+      "cliOnly": [
+        "create",
+        "list",
+        "show",
+        "delete"
+      ],
+      "createLabel": "Deploy model",
+      "planes": {
+        "create": "control",
+        "update": "control",
+        "delete": "control"
+      },
+      "nameRule": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,63}$",
+      "nameError": {
+        "text": "Use 2 to 64 letters, numbers, periods, underscores or hyphens. Start with a letter or number."
+      },
+      "nameExample": "chat",
+      "guard": "foundry.deployGuard",
+      "armResource": "deployments",
+      "about": "A deployment is your own copy of an address for a model. Apps call the name of the deployment.",
+      "fields": [
+        {
+          "id": "model",
+          "label": "Model",
+          "type": "select",
+          "default": "gpt-5-mini",
+          "cliRequired": true,
+          "cli": "--model-name",
+          "arm": "properties.model.name",
+          "editable": false,
+          "options": [
+            {
+              "value": "gpt-5-mini",
+              "label": "gpt-5-mini: chat"
+            },
+            {
+              "value": "gpt-5.4-mini",
+              "label": "gpt-5.4-mini: chat"
+            },
+            {
+              "value": "gpt-4.1-mini",
+              "label": "gpt-4.1-mini: chat"
+            },
+            {
+              "value": "text-embedding-3-small",
+              "label": "text-embedding-3-small: search"
+            }
+          ]
+        },
+        {
+          "id": "version",
+          "label": "Model version",
+          "type": "text",
+          "cliRequired": true,
+          "cli": "--model-version",
+          "arm": "properties.model.version",
+          "editable": false,
+          "help": "Leave it empty for the version in the catalog."
+        },
+        {
+          "id": "format",
+          "label": "Provider",
+          "type": "select",
+          "default": "OpenAI",
+          "cliRequired": true,
+          "cli": "--model-format",
+          "arm": "properties.model.format",
+          "editable": false,
+          "column": false,
+          "options": [
+            {
+              "value": "OpenAI",
+              "label": "OpenAI"
+            }
+          ]
+        },
+        {
+          "id": "sku",
+          "label": "Deployment type",
+          "type": "select",
+          "default": "GlobalStandard",
+          "cliRequired": true,
+          "cli": "--sku-name",
+          "arm": "sku.name",
+          "options": [
+            {
+              "value": "GlobalStandard",
+              "label": "Global Standard"
+            },
+            {
+              "value": "DataZoneStandard",
+              "label": "Data Zone Standard"
+            },
+            {
+              "value": "Standard",
+              "label": "Standard (one region)"
+            }
+          ],
+          "help": "Global can process a request in any Azure region. Standard keeps it in the region of the resource."
+        },
+        {
+          "id": "capacity",
+          "label": "Tokens per minute (thousands)",
+          "type": "number",
+          "required": true,
+          "default": 10,
+          "cliRequired": true,
+          "cli": "--sku-capacity",
+          "arm": "sku.capacity",
+          "validation": {
+            "min": 1,
+            "max": 1000,
+            "message": "Use 1 to 1000."
+          },
+          "help": "The rate limit of this deployment. It comes out of your quota: 100 thousand here for each region, model and type."
+        }
+      ]
+    },
+    {
+      "id": "project",
+      "name": "Project",
+      "plural": "Projects",
+      "menu": "Resource Management",
+      "cliGroup": "cognitiveservices account project",
+      "parentFlag": "--project-name",
+      "resourceFlag": "--name",
+      "nameFlag": "--project-name",
+      "grouped": true,
+      "planes": {
+        "create": "control",
+        "update": "control",
+        "delete": "control"
+      },
+      "nameRule": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,63}$",
+      "nameError": {
+        "text": "Use 2 to 64 letters, numbers, periods, underscores or hyphens. Start with a letter or number."
+      },
+      "nameExample": "support",
+      "guard": "foundry.projectGuard",
+      "armResource": "projects",
+      "ignoredFlags": [
+        "--location",
+        "--assign-identity"
+      ],
+      "about": "A project keeps the agents and files of one app together. All projects share the model deployments of the resource.",
+      "fields": [
+        {
+          "id": "display",
+          "label": "Display name",
+          "type": "text",
+          "cli": "--display-name",
+          "arm": "properties.displayName"
+        },
+        {
+          "id": "endpoint",
+          "label": "Project endpoint",
+          "type": "text",
+          "system": true
+        },
+        {
+          "id": "region",
+          "label": "Region",
+          "type": "text",
+          "system": true,
+          "column": false,
+          "arm": "location"
+        },
+        {
+          "id": "identity",
+          "label": "Identity",
+          "type": "text",
+          "system": true,
+          "column": false,
+          "arm": "identity.type"
+        }
+      ],
+      "children": [
+        {
+          "id": "agent",
+          "name": "Agent",
+          "plural": "Agents",
+          "cliGroup": "cognitiveservices account project agent",
+          "cliOnly": [],
+          "planes": {
+            "create": "data",
+            "update": "data",
+            "delete": "data"
+          },
+          "nameRule": "^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$",
+          "nameError": {
+            "text": "Use up to 63 letters, numbers and hyphens. Start and end with a letter or number."
+          },
+          "nameExample": "returns-helper",
+          "guard": "foundry.agentGuard",
+          "about": "An agent is a model with instructions and tools. You build it in the Foundry portal or in code.",
+          "fields": [
+            {
+              "id": "model",
+              "label": "Model deployment",
+              "type": "select",
+              "source": "items:deployment",
+              "required": true
+            },
+            {
+              "id": "instructions",
+              "label": "Instructions",
+              "type": "text",
+              "required": true,
+              "column": false,
+              "help": "Such as: You help customers return toys. Be short and friendly."
+            },
+            {
+              "id": "fileSearch",
+              "label": "File search",
+              "type": "toggle",
+              "default": false,
+              "help": "Lets the agent look things up in the files you give it."
+            }
+          ],
+          "children": [
+            {
+              "id": "file",
+              "name": "File",
+              "plural": "Files",
+              "cliGroup": "cognitiveservices account project agent file",
+              "cliOnly": [],
+              "createLabel": "Upload",
+              "planes": {
+                "create": "data",
+                "update": "data",
+                "delete": "data"
+              },
+              "nameRule": "^[a-zA-Z0-9][a-zA-Z0-9_ -]{0,80}\\.(md|txt|pdf|docx)$",
+              "nameError": {
+                "text": "Use a name that ends in .md, .txt, .pdf or .docx."
+              },
+              "nameExample": "returns.md",
+              "about": "The agent searches these files before it answers.",
+              "fields": [
+                {
+                  "id": "text",
+                  "label": "What the file says",
+                  "type": "text",
+                  "required": true,
+                  "validation": {
+                    "pattern": "^.{1,600}$",
+                    "message": "Use up to 600 characters."
+                  },
+                  "help": "One or two sentences are enough, such as: Toys can be returned within 30 days."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "hooks": {
+    "create": "foundry.create",
+    "facts": "foundry.facts"
+  },
+  "tests": [
+    {
+      "id": "chat",
+      "label": "Chat playground",
+      "help": "Sends one message to a deployment, to see that it answers.",
+      "simplified": "No model runs here. The simulator writes the answer, and nothing you type leaves your browser.",
+      "handler": "foundry.chat",
+      "fields": [
+        {
+          "id": "deployment",
+          "label": "Deployment",
+          "type": "select",
+          "source": "items:deployment",
+          "required": true
+        },
+        {
+          "id": "message",
+          "label": "Message",
+          "type": "text",
+          "required": true,
+          "default": "What is a resource group?"
+        }
+      ]
+    },
+    {
+      "id": "load",
+      "label": "Send many calls",
+      "help": "Shows what happens in a busy minute, when many people use your app.",
+      "simplified": "Azure also limits the number of calls a minute. This tool counts tokens only.",
+      "handler": "foundry.load",
+      "fields": [
+        {
+          "id": "deployment",
+          "label": "Deployment",
+          "type": "select",
+          "source": "items:deployment",
+          "required": true
+        },
+        {
+          "id": "calls",
+          "label": "Calls in one minute",
+          "type": "number",
+          "required": true,
+          "default": 40,
+          "validation": {
+            "min": 1,
+            "max": 100000,
+            "message": "Use 1 to 100000."
+          }
+        },
+        {
+          "id": "tokens",
+          "label": "Tokens per call",
+          "type": "number",
+          "required": true,
+          "default": 500,
+          "validation": {
+            "min": 1,
+            "max": 100000,
+            "message": "Use 1 to 100000."
+          }
+        }
+      ]
+    },
+    {
+      "id": "ask",
+      "label": "Ask an agent",
+      "help": "Asks one of your agents a question and shows where the answer comes from.",
+      "simplified": "No model runs here. The simulator writes the answer, and nothing you type leaves your browser.",
+      "handler": "foundry.ask",
+      "fields": [
+        {
+          "id": "agent",
+          "label": "Agent name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "id": "question",
+          "label": "Question",
+          "type": "text",
+          "required": true,
+          "default": "How many days do I have to return a toy?"
+        }
+      ]
+    }
+  ],
+  "help": [
+    {
+      "code": "DeploymentModelNotSupported",
+      "why": "This model, version or deployment type isn't offered in the region of your resource.",
+      "fix": "Check the version in the model catalog, or use az cognitiveservices model list in Azure, and try again.",
+      "section": "deployment"
+    },
+    {
+      "code": "CustomDomainInUse",
+      "why": "The name becomes part of a web address, so it has to be unique in all of Azure.",
+      "fix": "Choose another name, for example with your team or a number in it."
+    }
+  ],
+  "cost": {
+    "baseUsd": 0,
+    "basis": "The resource is free. In Azure you pay for the tokens your models read and write."
+  },
+  "labs": [
+    "portal-foundry-first-model",
+    "portal-foundry-agent-files",
+    "portal-foundry-quota",
+    "portal-foundry-exam"
+  ],
+  "lessons": [
+    {
+      "title": "What is Microsoft Foundry? (AI-901)",
+      "url": "/ai-901/foundry/what-is-microsoft-foundry/"
+    },
+    {
+      "title": "Build an agent in Foundry (AI-901)",
+      "url": "/ai-901/foundry/build-an-agent-in-foundry/"
+    },
+    {
+      "title": "Deploy and consume models (AI-103)",
+      "url": "/ai-103/generative-ai-and-agents/deploy-and-consume-models/"
+    }
+  ],
+  "sourceUrl": [
+    "https://learn.microsoft.com/azure/foundry/tutorials/quickstart-create-foundry-resources",
+    "https://learn.microsoft.com/azure/foundry/how-to/create-projects",
+    "https://learn.microsoft.com/azure/foundry/openai/how-to/quota",
+    "https://learn.microsoft.com/azure/foundry/concepts/rbac-foundry",
+    "https://learn.microsoft.com/azure/foundry/agents/how-to/tools/file-search",
+    "https://learn.microsoft.com/cli/azure/cognitiveservices/account",
+    "https://learn.microsoft.com/cli/azure/cognitiveservices/account/deployment",
+    "https://learn.microsoft.com/cli/azure/cognitiveservices/account/project",
+    "https://learn.microsoft.com/azure/templates/microsoft.cognitiveservices/accounts"
+  ],
+  "lastChecked": "2027-01-02"
+}
