@@ -7,6 +7,7 @@ import { getCollection } from 'astro:content';
 import { getNav } from '../lib/learn';
 import { SITE } from '../config';
 import { getExam, liveExams } from '../data/exams';
+import { GUIDES } from '../data/search-guides';
 import { VERSUS } from '../data/exam-versus';
 import { EXAM_CHANGES, EXAM_UPDATES, VERIFIED, niceDate } from '../data/exam-changes';
 
@@ -61,6 +62,8 @@ export const GET: APIRoute = async () => {
   for (const up of EXAM_UPDATES) lines.push(`- ${up.code}: ${up.text}`);
   for (const v of VERSUS) lines.push(`- [${v.old.code} vs ${v.next.toUpperCase()}](${u(v.path)}): ${v.answer}`);
   lines.push(`- [Exam dumps: risks and free alternatives](${u('/exam-dumps/')}): Microsoft treats brain dumps as misconduct (scores cancelled, certifications revoked, exam bans). Every question on MSDEVBUILD is original, never a dump.`);
+  lines.push('', '## Guides: free Azure access and exam changes', '');
+  for (const g of GUIDES) lines.push(`- [${g.crumb}](${u(g.path)}): ${g.answer}`);
   lines.push('', '## Practice and tools', '',
     ...liveExams().filter((e) => !e.sim).map((e) => `- [${e.code} Azure Architecture Builder](${u(`/${e.slug}/architect/`)}): drag-and-drop Azure network designer in the browser; checks subnets, NSGs, load balancers, peering and private endpoints, simulates traffic hop by hop and explains the design in plain English (rule-based, not AI).`),
     `- [All certification courses](${u('/certifications/')}): every Microsoft certification course on the site by level, with which ones are live and which are planned.`,

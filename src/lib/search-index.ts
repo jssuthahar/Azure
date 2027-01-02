@@ -3,6 +3,7 @@
  * comparisons, glossary terms and study tools, plus every certification.
  * Small enough (a few hundred rows) to ship inline and filter in the browser.
  */
+import { GUIDES } from '../data/search-guides';
 import { getCollection } from 'astro:content';
 import { CERTIFICATIONS } from '../data/certifications';
 import { ERROR_PAGES, SERVICE_PAGES } from '../data/portal-pages';
@@ -56,6 +57,7 @@ export async function buildSearchIndex(): Promise<SearchRow[]> {
     ];
     for (const [t, u, x] of tools) rows.push({ t, k: 'Tool', u, m: exam.code, x });
   }
+  for (const g of GUIDES) rows.push({ t: g.crumb, k: 'Guide', u: g.path, m: g.card, x: g.h1 });
   rows.push({ t: 'Practice Azure portal', k: 'Tool', u: '/portal/', m: 'Create, break and fix resources, free', x: 'free azure account without credit card practice azure for free playground simulator sandbox cloud shell cli labs vm storage nsg hands-on' });
   for (const p of SERVICE_PAGES) rows.push({ t: p.h1, k: 'Tool', u: p.path, m: 'Practice portal · steps, commands and labs' });
   for (const p of ERROR_PAGES) rows.push({ t: `${p.code} error`, k: 'Fix', u: p.path, m: p.short, x: p.code.replace(/([a-z])([A-Z])/g, '$1 $2') });

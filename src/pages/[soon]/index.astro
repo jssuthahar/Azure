@@ -16,6 +16,7 @@ import { SITE } from '../../config';
 import { CERTIFICATIONS, difficulty, type Certification } from '../../data/certifications';
 import { PLANNED_OUTLINES } from '../../data/planned-outlines';
 import { liveExams } from '../../data/exams';
+import { GUIDES } from '../../data/search-guides';
 
 export function getStaticPaths() {
   return CERTIFICATIONS.filter((c) => c.status === 'planned').map((c) => ({ params: { soon: c.slug }, props: { cert: c } }));
@@ -23,6 +24,7 @@ export function getStaticPaths() {
 const { cert: c } = Astro.props as { cert: Certification };
 const o = PLANNED_OUTLINES[c.slug];
 const x = `/${c.slug}`;
+const retire = GUIDES.find((g) => g.path === `${x}-retirement/`);
 const isGitHub = c.code.startsWith('GH-');
 const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -105,9 +107,9 @@ const schema = [
     </div>
   </Fragment>
 
-  {(c.verifyNote || o?.note) && (
+  {(c.verifyNote || o?.note || retire) && (
     <section class="cs-sec" aria-label="Status note">
-      <p class="cs-caution"><span aria-hidden="true">⚠️</span><span>{o?.note ?? c.verifyNote}</span></p>
+      <p class="cs-caution"><span aria-hidden="true">⚠️</span><span>{o?.note ?? c.verifyNote}{retire && <> {retire.card} <a class="underline" href={retire.path}>What to do now</a></>}</span></p>
     </section>
   )}
 

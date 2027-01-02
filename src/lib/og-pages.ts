@@ -5,6 +5,7 @@ import type { Card } from './og';
 import { ERROR_PAGES, SERVICE_PAGES } from '../data/portal-pages';
 import { LAB_PAGES } from '../data/portal-lab-pages';
 import { ORG_PAGES } from '../data/portal-orgs';
+import { GUIDES } from '../data/search-guides';
 import { getExam, liveExams } from '../data/exams';
 
 const exam = getExam();
@@ -58,6 +59,7 @@ export async function ogPages(): Promise<Map<string, Card>> {
   hub('/exam-changes-2026/', { eyebrow: 'Exam changes 2026', title: 'Retired Azure exams and what replaced them', text: 'AI-900 → AI-901 · AI-102 → AI-103 · DP-100 → AI-300 · AZ-204 → AI-200 · AZ-500 → SC-500', accent: '#ffd75e' });
   hub('/ai-900-vs-ai-901/', { eyebrow: 'Exam changes 2026', title: 'AI-900 vs AI-901', text: 'Five describe-only domains became two, and most of the new exam is building with Microsoft Foundry.', accent: '#c9b3ff' });
   hub('/az-204-vs-ai-200/', { eyebrow: 'Exam changes 2026', title: 'AZ-204 vs AI-200', text: 'The developer core stays; vector search in Cosmos DB, PostgreSQL and Redis moves in.', accent: '#9fe870' });
+  for (const g of GUIDES) hub(g.path, { eyebrow: g.eyebrow, title: g.h1, text: g.card, accent: '#8fcbf7', badge: 'Free guide' });
   hub('/exam-dumps/', { eyebrow: 'Exam integrity', title: 'Azure exam dumps: the real cost', text: 'Score cancelled, certifications revoked, exam ban. Free original practice tests instead.', accent: '#ff9f7a' });
   hub('/ai-certifications/', { eyebrow: 'AI certification roadmap', title: 'Which Azure AI certification fits your role?', text: 'AI-103 apps and agents · AI-200 cloud dev · AI-300 MLOps · AB-620 Copilot Studio agents · SC-500 security · AB-100 and AI-500 experts.', accent: '#c9b3ff' });
   hub('/architect-certifications/', { eyebrow: 'Azure Architect Prep', title: 'Azure Architect Prep: which exams, and in what order?', text: 'AZ-900 basics · AZ-104 platform · AZ-305 Solutions Architect Expert · AI-200, SC-500 and AI-103 for depth · AI-500 and SC-100 experts.', accent: '#ffd08a' });

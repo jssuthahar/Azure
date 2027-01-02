@@ -1,0 +1,83 @@
+---
+/** One search guide: short answer, table, steps, FAQ and sources. Text lives in src/data/search-guides.ts. */
+import { ENTITY } from '@msdevbuild/config';
+import PublicLayout from '../layouts/PublicLayout.astro';
+import BrandLine from './BrandLine.astro';
+import { GUIDES, guide } from '../data/search-guides';
+import { niceDate } from '../data/exam-changes';
+import { SITE } from '../config';
+
+interface Props { path: string }
+const g = guide(Astro.props.path);
+const more = GUIDES.filter((x) => x.path !== g.path);
+const crumbs = [{ name: 'Home', url: '/' }, { name: g.crumb, url: g.path }];
+const schema = [
+  { '@type': 'TechArticle', headline: g.h1, description: g.description, datePublished: g.updated, dateModified: g.updated, url: `${SITE.url}${g.path}`, author: { '@id': ENTITY.personId }, publisher: { '@id': ENTITY.orgId } },
+  { '@type': 'FAQPage', mainEntity: g.faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
+];
+---
+<PublicLayout title={g.title} description={g.description} breadcrumbs={crumbs} schema={schema}>
+  <div class="sg mx-auto max-w-4xl px-4 py-10 sm:px-6">
+    <p class="eyebrow">{g.eyebrow}</p>
+    <h1 class="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">{g.h1}</h1>
+    <div class="mt-3"><BrandLine variant="byline" /></div>
+    <div class="answer-box mt-6" data-speakable><p class="answer-text"><strong>Short answer:</strong> {g.answer}</p></div>
+
+    <h2 class="sg-h2">{g.table.h}</h2>
+    <div class="sg-wrap" tabindex="0" role="region" aria-label={g.table.h}><table>
+      <thead><tr>{g.table.head.map((h) => <th scope="col">{h}</th>)}</tr></thead>
+      <tbody>{g.table.rows.map(([a, ...c]) => <tr><th scope="row" set:html={a} />{c.map((x) => <td>{x}</td>)}</tr>)}</tbody>
+    </table></div>
+
+    {g.sections.map((s) => (
+      <section>
+        <h2 class="sg-h2">{s.h}</h2>
+        {s.p?.map((t) => <p class="sg-p" set:html={t} />)}
+        {s.steps && <ol class="sg-steps">{s.steps.map(([t, d]) => <li><strong>{t}</strong><span set:html={d} /></li>)}</ol>}
+      </section>
+    ))}
+
+    <section class="sg-cta">
+      <h2>{g.cta.h}</h2>
+      <p>{g.cta.p}</p>
+      <p class="mt-4 flex flex-wrap gap-3">{g.cta.links.map(([t, u], i) => <a href={u} class:list={['btn', i ? 'btn-outline' : 'btn-accent']}>{t}</a>)}</p>
+    </section>
+
+    <h2 class="sg-h2">Frequently asked questions</h2>
+    <div class="sg-faq">{g.faq.map((f) => <details><summary><h3>{f.q}</h3></summary><p>{f.a}</p></details>)}</div>
+
+    <h2 class="sg-h2">Read next</h2>
+    <ul class="sg-more">{more.map((m) => <li><a href={m.path}><strong>{m.crumb}</strong><span>{m.card}</span></a></li>)}</ul>
+    <p class="mt-8 text-sm text-muted">Checked on {niceDate(g.updated)}: {g.sources.map(([t, u], i) => <Fragment>{i > 0 && ', '}<a class="underline" href={u} target="_blank" rel="noopener">{t}<span class="sr-only"> (opens in a new tab)</span></a></Fragment>)}. Offers can change, so read Microsoft’s page before you sign up or book. MSDEVBUILD is independent and not affiliated with Microsoft.</p>
+  </div>
+</PublicLayout>
+
+<style>
+  .sg-h2 { margin-top: 2.5rem; font-size: 1.45rem; font-weight: 800; letter-spacing: -.02em; }
+  .sg-p { margin-top: .75rem; line-height: 1.65; }
+  .sg :global(.sg-p a), .sg :global(.sg-steps a), .sg :global(th a) { font-weight: 650; color: var(--accent-deep); text-decoration: underline; }
+  .sg-wrap { margin-top: 1rem; overflow-x: auto; border: 1px solid var(--card-line); border-radius: 14px; background: var(--card); }
+  table { width: 100%; min-width: 34rem; border-collapse: collapse; font-size: .94rem; line-height: 1.5; }
+  th, td { padding: .75rem .9rem; text-align: left; vertical-align: top; }
+  thead th { font-size: .82rem; color: var(--text-muted); background: var(--band-subtle); }
+  tbody tr { border-top: 1px solid var(--border); }
+  tbody th { font-weight: 700; }
+  .sg-steps { margin-top: 1rem; display: grid; gap: .9rem; counter-reset: sg; }
+  .sg-steps li { position: relative; padding-left: 2.9rem; line-height: 1.6; counter-increment: sg; }
+  .sg-steps li::before { content: counter(sg); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: #0f6cbd; color: #fff; font-weight: 750; }
+  .sg-steps strong, .sg-steps span { display: block; }
+  .sg-steps span { color: var(--text-muted); }
+  .sg-cta { margin-top: 2.5rem; padding: 1.25rem; border-radius: 16px; background: linear-gradient(135deg, rgb(0 120 212 / .1), rgb(91 63 184 / .08)); border: 1px solid rgb(0 120 212 / .25); }
+  .sg-cta h2 { font-size: 1.2rem; font-weight: 800; }
+  .sg-cta h2 + p { margin-top: .4rem; line-height: 1.6; }
+  .sg-faq { margin-top: 1rem; }
+  .sg-faq details { border-top: 1px solid var(--border); padding: .85rem 0; }
+  .sg-faq summary { cursor: pointer; }
+  .sg-faq summary h3 { display: inline; font-size: 1.02rem; font-weight: 750; }
+  .sg-faq details p { margin-top: .5rem; color: var(--text-muted); line-height: 1.6; }
+  .sg-more { margin-top: 1rem; display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+  .sg-more a { display: block; height: 100%; padding: 1rem; border-radius: 14px; border: 1px solid var(--card-line); background: var(--card); }
+  .sg-more a:hover { border-color: var(--accent); }
+  .sg-more strong { color: var(--accent-deep); }
+  .sg-more span { display: block; margin-top: .25rem; font-size: .9rem; color: var(--text-muted); }
+</style>

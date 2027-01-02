@@ -21,7 +21,7 @@ const walk = (dir) => readdirSync(dir).forEach((f) => {
 });
 walk(new URL('./src/content/tutorials', import.meta.url).pathname);
 // Practice portal pages carry their own `updated` date beside their path.
-for (const file of ['portal-pages', 'portal-lab-pages', 'portal-orgs']) for (const [, path, date] of readFileSync(new URL(`./src/data/${file}.ts`, import.meta.url), 'utf8').matchAll(/path: '([^']+)',\s*updated: '([^']+)'/g)) lastmod.set(SITE_URL + path, new Date(date).toISOString());
+for (const file of ['portal-pages', 'portal-lab-pages', 'portal-orgs', 'search-guides']) for (const [, path, date] of readFileSync(new URL(`./src/data/${file}.ts`, import.meta.url), 'utf8').matchAll(/path: '([^']+)',\s*updated: '([^']+)'/g)) lastmod.set(SITE_URL + path, new Date(date).toISOString());
 // Pages without a date of their own: a course hub gets its newest lesson's date, everything else gets none.
 // A made-up date teaches search engines to ignore all of them.
 for (const [url, date] of [...lastmod]) {
