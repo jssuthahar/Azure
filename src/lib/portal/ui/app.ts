@@ -281,7 +281,7 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
     if (entry) await ensure([entry.id]);
     let v: V.View;
     if (page === 'create' && !entry) v = V.createAny(man);
-    else if (page === 'services') v = V.services(man, engine, soon);
+    else if (page === 'services') { v = V.services(man, engine, soon, a); if (a && fresh) showTarget = `soon:${a}`; }
     else if (page === 'labs') v = V.labsView(labs, doneLabs(), soon, opt.embed);
     else if (page === 'all' || (page === 'list' && entry)) v = V.list(engine, page === 'all' ? null : entry, man);
     else if (page === 'cost') v = V.cost(engine, html`<label class="pp-field"><span>Currency</span><select id="pp-currency">${new Safe(currencyOptions())}</select></label>`);
@@ -452,7 +452,7 @@ export async function start(root: HTMLElement, man: ManifestEntry[], labs: V.Lab
       ...found.filter((x) => x.rank > 0 && x.rank < 4).map(service),
       ...(klass ? [] : labs).filter((l) => l.title.toLowerCase().includes(s) || topics.has(l.topic ?? '')).map((l) => ({ h: `#/lab/${l.id}`, i: 'lab', t: l.title, k: 'Lab' })),
       ...found.filter((x) => x.rank === 4).map(service),
-      ...soon.filter((x) => !x.resource && x.name.toLowerCase().includes(s)).map((x) => ({ h: '#/labs', i: x.icon, t: x.name, k: 'Coming soon' })),
+      ...(s ? V.findSoon(soon.filter((x) => !x.resource), s) : []).map((x) => ({ h: `#/services/${encodeURIComponent(x.name)}`, i: x.icon, t: x.name, k: 'Coming soon' })),
     ].slice(0, 8);
     box.hidden = !s;
     box.innerHTML = (hits.length ? html`<ul>${hits.map((x) => html`<li><a href="${x.h}">${icon(x.i)}<span>${x.t}</span><small>${x.k}</small></a></li>`)}</ul>` : html`<p>No match for "${q}". This portal has ${man.filter((m) => !m.supporting).map((m) => m.plural.toLowerCase()).join(', ')} so far.</p>`).s;

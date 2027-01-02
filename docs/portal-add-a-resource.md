@@ -87,7 +87,7 @@ Every lab that isn't an exam also needs its own page in `src/data/portal-lab-pag
 
 ## 5. Take it off "Coming soon"
 
-`src/data/portal/coming-soon.json` lists the services and labs that are planned. Remove each lab there once its file exists, and the whole entry when nothing is left. It is empty now (2 January 2027): add new plans there first. The check fails if a finished lab or service is still listed.
+`src/data/portal/coming-soon.json` lists the services and labs that are planned. Remove each lab there once its file exists, and the whole entry when nothing is left. Each entry has a `category`, an `icon`, a one-line `summary`, `search` words and at least one lab. It was filled on 2 January 2027 with the Azure services the portal doesn't have yet. Leave out services Microsoft has retired or closed to new customers. The check fails if a finished lab or service is still listed.
 
 ## 6. Test
 

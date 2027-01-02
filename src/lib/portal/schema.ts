@@ -239,7 +239,9 @@ export interface ManifestEntry { id: string; name: string; plural: string; categ
 
 /** src/data/portal/coming-soon.json: services and labs that are planned, shown as "Coming soon". Delete a lab here when its file exists. */
 export const soonSchema = z.array(z.object({
-  name: z.string(), icon: z.string(), summary: z.string(),
+  name: z.string(), category: z.string(), icon: z.string(), summary: z.string(),
+  /** Other words people type in the search box, such as aks or redis. */
+  search: z.array(z.string()).default([]),
   /** Set when the resource already works and only its labs are missing. */
   resource: z.string().optional(),
   labs: z.array(z.object({ title: z.string(), mode: z.enum(['guided', 'challenge', 'break-fix', 'exam']) }).strict()),
