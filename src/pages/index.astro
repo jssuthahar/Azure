@@ -88,6 +88,8 @@ const flow = [
   ['💡', 'Exam tip', 'The trap Microsoft likes to set, and how to spot it.'],
   ['✅', 'Quiz', 'Check yourself. A good score marks the lesson complete.'],
 ];
+/** The exam being built next. Read from the exam list, so the answer never goes out of date. */
+const nextUp = roadmap.filter((c) => c.next);
 const faq = [
   { q: 'Is MSDEVBUILD Azure free?', a: 'Yes. Every course, lesson, simulation, lab, quiz, mock exam and the practice certificate is free. There is no paid plan and nothing is locked.' },
   { q: 'Which certification should I start with?', a: `Pick by the work you want to do. For AI roles, our AI certification roadmap maps AI-103, AI-200, AI-300, AB-620 and SC-500 to real jobs. If you are new to the cloud, ${exam.code} (${exam.name}) or AI-901 (Azure AI Fundamentals) needs no experience and gives you the vocabulary the Associate exams build on.` },
@@ -98,7 +100,7 @@ const faq = [
   { q: 'Is there a free Azure practice test?', a: 'Yes. Every live course here has a free, timed practice test in the style of the real exam, plus quizzes in each lesson and a smart practice mode. All questions are original, never exam dumps.' },
   { q: 'Can I practise Azure without an Azure account?', a: 'Yes. The Azure portal, Cloud Shell, Foundry, 3D scenes and the Architecture Builder are simulators that run in your browser, so there is no subscription and no bill.' },
   ...PORTAL_FAQ.filter((f) => /credit card|sandbox still/.test(f.q)),
-  { q: 'When will SC-500 and AB-620 be ready?', a: 'They are planned. Each course opens once its lessons, questions and mock exam are complete and the exam has been checked on Microsoft Learn.' },
+  { q: 'Which certification exams can I study for here?', a: `${lives.length} courses are open now: ${lives.map((e) => `${e.code} (${e.name.replace(/^Microsoft /, '')})`).join(', ')}.${nextUp.length ? ` Next on our list: ${nextUp.map((c) => c.code).join(', ')}.` : ''} A course opens once its lessons, questions and mock exam are complete and we have checked the exam on Microsoft Learn.` },
 ];
 
 // Home targets the queries learners type (exam code, free, practice exam, labs), not just the brand name.
@@ -106,7 +108,7 @@ const homeTitle = `Free Azure Practice Tests, Labs & Courses ${THIS_YEAR} | MSDE
 const homeDescription = liveCodes((c) => `Free ${c} courses with practice tests, simulator labs and mock exams. No Azure account needed.`);
 const schema = [
   { '@type': 'WebPage', '@id': `${SITE.url}/#home`, name: homeTitle, description: homeDescription, url: `${SITE.url}/`, publisher: { '@id': ENTITY.orgId }, author: { '@id': ENTITY.personId } },
-  { '@type': 'ItemList', name: 'Featured certification courses', itemListElement: featured.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: `${c.code}: ${c.name}`, url: c.status === 'active' ? `${SITE.url}/${c.slug}/` : `${SITE.url}/certifications/#${c.slug}` })) },
+  { '@type': 'ItemList', name: 'Certification courses', itemListElement: [...liveCerts, ...featured.filter((c) => c.status !== 'active')].map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: `${c.code}: ${c.name}`, url: c.status === 'active' ? `${SITE.url}/${c.slug}/` : `${SITE.url}/certifications/#${c.slug}` })) },
   { '@type': 'FAQPage', '@id': `${SITE.url}/#faq`, mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
 ];
 ---
@@ -212,7 +214,15 @@ const schema = [
   </section>
 
   <!-- What to do here: profile, certificate, share -->
-  <div class="mx-auto max-w-6xl px-4 pb-10 sm:px-6"><ProfilePromo variant="path" pinned certHref="#certifications" certLabel="Choose your certification" /></div>
+  <div class="mx-auto max-w-6xl px-4 pb-10 sm:px-6"><ProfilePromo variant="path" pinned certHref="#certifications" certLabel="Choose your certification" />
+    <aside class="h-comm" aria-labelledby="comm-h">
+      <div>
+        <h2 id="comm-h" class="h-comm-t"><span aria-hidden="true">👥</span> Join the MSDEVBUILD community</h2>
+        <p class="h-comm-d">Publish your profile and other people can find you by skill, role or country. You can look around first, without signing in.</p>
+      </div>
+      <a href={SITE.community} class="btn btn-outline h-cta">Explore the community <span aria-hidden="true">→</span></a>
+    </aside>
+  </div>
 
   <!-- Simulator showcase -->
   <section id="simulators" class="h-sec sx scroll-mt-28" aria-labelledby="sx-h">
@@ -496,6 +506,12 @@ const schema = [
   .h-strip dd { font-size: clamp(1.6rem, 3vw, 2.1rem); font-weight: 800; line-height: 1.05; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--text); }
   .h-strip dt { margin-top: .2rem; font-size: .85rem; color: var(--text-muted); }
   .h-strip dl > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+
+  /* Community invitation, under the profile steps */
+  .h-comm { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding: 1.2rem clamp(1.2rem, 3vw, 1.9rem); border: 1px solid var(--border); border-radius: 1.2rem; background: var(--card); }
+  .h-comm > div { flex: 1 1 20rem; }
+  .h-comm-t { font-size: 1.15rem; font-weight: 750; }
+  .h-comm-d { margin-top: .3rem; line-height: 1.55; color: var(--text-muted); }
 
   /* Sections */
   .h-sec { padding-block: 3.5rem; }

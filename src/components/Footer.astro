@@ -5,20 +5,24 @@ import { BRAND } from '@msdevbuild/config';
 import SocialLinks from './SocialLinks.astro';
 import SupportCoffee from './SupportCoffee.astro';
 import SponsorStrip from './monetization/SponsorStrip.astro';
-import { examFromPath } from '../data/exams';
+import { examFromPath, liveExams } from '../data/exams';
 interface Props { /** Learning environment: one quiet row instead of the full site footer. */ compact?: boolean }
 const { compact = false } = Astro.props;
 const exam = examFromPath(Astro.url.pathname);
+const courses = liveExams();
+/** Only a course's own pages show its module links. Site-wide pages list every course instead. */
+const onCourse = Astro.url.pathname.split('/')[1] === exam.slug;
+const shortName = (name: string) => name.replace(/^Microsoft /, '');
 const year = new Date().getFullYear();
 ---
 {compact ? (
 <footer class="learn-foot mt-16 border-t border-default bg-[var(--bg)]">
-  <ProfilePromo variant="strip" topic={exam.code} />
+  <ProfilePromo variant="strip" topic={onCourse ? exam.code : undefined} />
   <div class="mx-auto max-w-7xl px-4 pt-6 sm:px-6"><SponsorStrip track={exam.slug} class="mb-3" /><SupportCoffee variant="strip" /></div>
   <div class="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-6 text-sm text-muted sm:px-6 lg:flex-row lg:items-center lg:justify-between">
     <p class="font-semibold text-[var(--text)]">{SITE.brandLine}</p>
     <ul class="flex flex-wrap gap-x-5 gap-y-1">
-      <li><a class="hover:text-[var(--accent-deep)]" href={`/${exam.slug}/`}>{exam.code} course details</a></li>
+      {onCourse && <li><a class="hover:text-[var(--accent-deep)]" href={`/${exam.slug}/`}>{exam.code} course details</a></li>}
       <li><a class="hover:text-[var(--accent-deep)]" href="/">All certifications</a></li>
       <li><a class="hover:text-[var(--accent-deep)]" href="/progress/">My progress</a></li>
       <li><a class="hover:text-[var(--accent-deep)]" href="/privacy/">Privacy</a></li>
@@ -30,8 +34,14 @@ const year = new Date().getFullYear();
 ) : (
 
 <footer class="mt-20 border-t border-default bg-[var(--bg)]/80">
-  <ProfilePromo variant="strip" topic={exam.code} />
+  <ProfilePromo variant="strip" topic={onCourse ? exam.code : undefined} />
   <div class="mx-auto max-w-7xl px-4 pt-10 sm:px-6"><SupportCoffee /></div>
+  <nav class="mx-auto max-w-7xl px-4 pt-10 sm:px-6" aria-labelledby="foot-courses">
+    <p id="foot-courses" class="text-sm font-semibold">Free certification courses</p>
+    <ul class="mt-3 grid gap-x-6 text-sm text-muted sm:grid-cols-2 lg:grid-cols-3">
+      {courses.map((c) => <li class="py-1"><a class="hover:text-[var(--accent-deep)]" href={`/${c.slug}/`}><span class="font-semibold text-[var(--text)]">{c.code}</span>{` ${shortName(c.name)}`}</a></li>)}
+    </ul>
+  </nav>
   <div class="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:grid-cols-2 sm:px-6 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1fr]">
     <div>
       <p class="font-semibold"><span class="header-ms">MS</span>DEVBUILD <span class="font-normal text-muted">/ azure</span></p>
@@ -54,12 +64,13 @@ const year = new Date().getFullYear();
         <li><a class="hover:text-[var(--accent-deep)]" href="/security-certifications/">Security certification roadmap</a></li>
         <li><a class="hover:text-[var(--accent-deep)]" href="/architect-certifications/">Azure Architect Prep roadmap</a></li>
         <li><a class="hover:text-[var(--accent-deep)]" href="/github-certifications/">GitHub and Copilot roadmap</a></li>
-        <li><a class="hover:text-[var(--accent-deep)]" href={`/${exam.slug}/`}>{`${exam.code} ${exam.name.replace(/^Microsoft /, '')}`}</a></li>
-        {exam.modules.map((m) => <li><a class="hover:text-[var(--accent-deep)]" href={`/${exam.slug}/#${m.slug}`}>{m.shortTitle}</a></li>)}
-        <li><a class="hover:text-[var(--accent-deep)]" href={`/${exam.slug}/mock-exam/`}>{exam.code} mock exam</a></li>
-        <li><a class="hover:text-[var(--accent-deep)]" href={`/${exam.slug}/interview/`}>{exam.code} interview questions</a></li>
-        <li><a class="hover:text-[var(--accent-deep)]" href={`/${exam.slug}/study-plan/`}>{exam.code} study plan</a></li>
-        <li><a class="hover:text-[var(--accent-deep)]" href={`/${exam.slug}/exam-day/`}>{exam.code} exam day guide</a></li>
+        {onCourse && (<>
+          {exam.modules.map((m) => <li><a class="hover:text-[var(--accent-deep)]" href={`/${exam.slug}/#${m.slug}`}>{m.shortTitle}</a></li>)}
+          <li><a class="hover:text-[var(--accent-deep)]" href={`/${exam.slug}/mock-exam/`}>{exam.code} mock exam</a></li>
+          <li><a class="hover:text-[var(--accent-deep)]" href={`/${exam.slug}/interview/`}>{exam.code} interview questions</a></li>
+          <li><a class="hover:text-[var(--accent-deep)]" href={`/${exam.slug}/study-plan/`}>{exam.code} study plan</a></li>
+          <li><a class="hover:text-[var(--accent-deep)]" href={`/${exam.slug}/exam-day/`}>{exam.code} exam day guide</a></li>
+        </>)}
       </ul>
     </div>
     <div>
@@ -69,6 +80,7 @@ const year = new Date().getFullYear();
         <li><a class="hover:text-[var(--accent-deep)]" href="/about/">About</a></li>
         <li><a class="hover:text-[var(--accent-deep)]" href="/platform/">The platform</a></li>
         <li><a class="hover:text-[var(--accent-deep)]" href={BRAND.myProfile}>My profile &amp; certificates</a></li>
+        <li><a class="hover:text-[var(--accent-deep)]" href={SITE.community}>Developer community</a></li>
         <li><a class="hover:text-[var(--accent-deep)]" href={SITE.profile}>About Suthahar</a></li>
         <li><a class="hover:text-[var(--accent-deep)]" href="https://www.youtube.com/@MSDEVBUILD?sub_confirmation=1" target="_blank" rel="noopener">YouTube channel</a></li>
         <li><a class="hover:text-[var(--accent-deep)]" href="https://blog.msdevbuild.com/contact/">Contact</a></li>

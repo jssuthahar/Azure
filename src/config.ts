@@ -17,6 +17,8 @@ export const SITE = {
   authorImage: '/images/author.jpg',
   authorImageSmall: '/images/author-160.jpg',
   profile: BRAND.profile,
+  /** Public directory of published MSDEVBUILD profiles. */
+  community: 'https://www.msdevbuild.com/u/',
   /** Brand line. Shown everywhere as: MSDEVBUILD · Multi-Stack Dev Build (no author name; owner's decision, 13 Nov 2026) */
   orgFull: BRAND.orgFull,
   tagline: BRAND.orgFull,
